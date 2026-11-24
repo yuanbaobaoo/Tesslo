@@ -29,6 +29,7 @@ signing.*.local.json
 .toolchain/
 .zcode
 .hvigor
+.openidea
 
 apps/host/ohos/entry/libs/
 apps/host/ohos/entry/src/main/resources/rawfile/
