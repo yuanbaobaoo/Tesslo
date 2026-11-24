@@ -1,6 +1,8 @@
 # P1：作品管理（项目列表 + 作品库 + 版本管理 + 导出）
 
 > 优先级 1 · 规模 L（4–8 周） · 前置：无
+> · 状态：已交付（2026-11-24 真机验收，HAD-W32）；验收标准全部通过，
+>   遗留项见文内 ⏳ / ☐ 标记
 > · 故事线：**打开见作品，存得下、悔得了、带得走**
 
 ## 目标
@@ -447,6 +449,12 @@ Launcher 与作品库：
 
 ## 风险与备注
 
+- 隐藏引擎菜单栏（`menuBarHidden`）带走了两个功能的入口：Turbo 模式
+  开关与"恢复刚删除的角色 / 造型 / 声音"只存在于被隐藏的 Edit 菜单
+  （`scratch-gui/src/components/menu-bar/menu-bar.jsx`，2026-11-24 复核
+  发现）。同一次复核还确认撤销 / 重做不在菜单栏里、触屏下没有可见入口。
+  这三项此前没有任何方案登记，现由 P2 承接：撤销 / 重做是其首项任务，
+  另两项进了滚动清单（见 [P2-touch.md](P2-touch.md)）
 - 授权持久化依赖 `fileShare.persistPermission` + `activatePermission`
   （module.json5 已声明 `ohos.permission.FILE_ACCESS_PERSIST`；重启后
   首次列表/打开时激活）：持久化失败的项目需重新选择目录，UI 有稳定引导

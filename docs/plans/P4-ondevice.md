@@ -2,6 +2,7 @@
 
 > 优先级 4 · 规模 L（4–8 周） · 前置：无 · 内部顺序：先传感器（独立可交付）后 AI（共用桥骨架）
 > · 差异关键词：零外设体感、离线、中文、低延迟
+> · 状态：未开工 · 2026-11-24 按代码复核锚点，并补上 P1 后生效的架构约束
 
 ## 目标
 
@@ -15,13 +16,37 @@
 
 ## 现状与锚点
 
-- 平台桥统一为回环 TCP（`Ports.ets` 登记 20111–20114，本迭代新增
-  20115/20116），WS 连 127.0.0.1 已有先例（编辑器 → Scratch Link）。
-- 扩展机制现成：`scratch-vm/src/extensions/` + gui 扩展库入口
-  （`libraries/extensions/index.jsx`，faceSensing / text2speech /
-  translate / videoSensing 已启用）。
+- 平台桥统一为回环 TCP / WS：`Ports.ets` 现登记 20111（Scratch Link）/
+  20113（BLE 桥）/ 20114（素材）/ 20117（P1 作品库），本迭代新增
+  20115 / 20116；WS 连 127.0.0.1 已有先例（编辑器 → Scratch Link）。
+  宿主服务的公共 HTTP 骨架已由 P1 抽出
+  （`apps/host/ohos/entry/src/main/ets/common/MiniHttp.ets`），新服务按
+  "`<域>/` 目录 + `Ports.ets` 登记 + Ability 成对启停"落地。
+- 扩展机制现成，但**扩展库入口当前只启用了 music**
+  （`scratch-gui/src/lib/libraries/extensions/index.jsx`）：pen /
+  micro:bit / faceSensing / text2speech / translate / videoSensing /
+  makeymakey / LEGO 系列的入口自初版起被注释隐藏，扩展代码仍在
+  `scratch-vm/src/extensions/`。原方案写的"faceSensing / text2speech /
+  translate / videoSensing 已启用"已不成立。
 - 加速度 / 陀螺仪 / 方向 / 旋转矢量免权限；CAMERA / MICROPHONE
-  已声明，授权流程现成（`WebPermissionHandler`）。
+  已声明（另有 P1 新增的 `FILE_ACCESS_PERSIST`），授权流程现成
+  （`apps/host/ohos/entry/src/main/ets/common/WebPermissionHandler.ets`）。
+
+架构约束（P1 后生效；本方案初稿早于架构 v4 / v6）：
+
+- Tesslo 扩展的积木实现落产品层包 `packages/extensions`，经引擎
+  extension API 注册；不往 `packages/engine/scratch/scratch-vm/src/
+  extensions/` 里加新实现（引擎目录只出不进，D7）。注册所需的嵌入面
+  通路开工时补，做法同 E6 / E7（登记 `engine-rewrite.md`）。
+- 产品层不直连回环服务：编码规范 §10.2 与 eslint 规则禁止产品包出现
+  `127.0.0.1` / 端口字面量，回环访问只走 `platform-adapter`；而
+  boundaries 现规则只允许 `extensions → engine`。传感器 / AI 数据流
+  怎么经 adapter 到达扩展（改 allow 规则，还是由 `app` 接线）开工时定。
+- HarmonyOS 专有能力只在宿主层：三原生壳共用同一份 web dist
+  （架构 D9），新服务按 `apps/host/common/README.md` 的桥协议规格
+  登记端口与信封；换壳时相关积木要有降级表现。
+- 导出的执行文件（.html）没有宿主：含传感器 / 端侧 AI 积木的作品
+  导出后要降级或提示（见 [P1-works.md](P1-works.md)「执行文件边界」）。
 
 ## 技术设计
 
@@ -34,9 +59,9 @@
 
 ### 传感器部分
 
-- `entry/ets/sensors/SensorServer.ets`：`@ohos.sensor` 订阅，
-  原始 50Hz 聚合为 20Hz 事件流；连接即订阅、断连即退订
-  （无连接不耗电，hilog 留痕）；消息格式：
+- `apps/host/ohos/entry/src/main/ets/sensors/SensorServer.ets`：
+  `@ohos.sensor` 订阅，原始 50Hz 聚合为 20Hz 事件流；连接即订阅、
+  断连即退订（无连接不耗电，hilog 留痕）；消息格式：
 
 ```json
 {"source": "local", "type": "sensor",
@@ -44,8 +69,9 @@
  "x": 0.1, "y": -0.2, "z": 0.98, "ts": 1763000000000}
 ```
 
-- `scratch3_tesslo_sensors` 扩展：hat（当平板被倾斜 / 被晃动 /
-  翻转时）+ reporter（倾斜角前后 / 左右、旋转角、加速度峰值）；
+- `scratch3_tesslo_sensors` 扩展（实现落产品层
+  `packages/extensions`，见上文"架构约束"）：hat（当平板被倾斜 /
+  被晃动 / 翻转时）+ reporter（倾斜角前后 / 左右、旋转角、加速度峰值）；
   手势去抖参考 microbit gesture 实现；reporter 读最新缓存按
   VM 帧取数，不轮询
 - gui 扩展库入口 + zh-CN / en-US 词条 + 图标；传感器缺失 /
@@ -81,7 +107,8 @@
 
 - [ ] SensorServer 骨架：端口登记、WS 服务、订阅与退订
 - [ ] 20Hz 聚合与消息协议联调（Web 端临时页验证数据流）
-- [ ] scratch-vm 扩展：hat / reporter 积木 + 去抖
+- [ ] 传感器扩展（`packages/extensions`）：hat / reporter 积木 + 去抖
+      + 引擎嵌入面的注册通路
 - [ ] gui 扩展库入口 + 词条 + 图标 + 灰化提示
 - [ ] 样例工程：倾斜走迷宫
 - [ ] 真机验证：360° 读数单调连续；卸载扩展后订阅确已取消
@@ -89,6 +116,7 @@
 AI（后接）：
 
 - [ ] Kit 对 API 26 支持矩阵核查（不支持的能力直接降级，不带病开发）
+- [ ] 恢复 AI 四扩展的扩展库入口（当前为注释隐藏）
 - [ ] 现状摸底表（四扩展真机离线测试）
 - [ ] AiServer 骨架：tts.synthesize / asr 会话接口
 - [ ] text2speech 后端替换 + 音色映射

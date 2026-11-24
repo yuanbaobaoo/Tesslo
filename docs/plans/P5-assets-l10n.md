@@ -1,6 +1,7 @@
 # P5：素材本土化
 
 > 优先级 5 · 规模 S–M · 前置：无 · 纯内容型工作，可在任意迭代期间碎片时间并行
+> · 状态：未开工 · 2026-11-24 按代码复核锚点，并补上 P1 后生效的约束
 
 ## 目标
 
@@ -10,10 +11,31 @@
 ## 现状与锚点
 
 - 素材 1328 个文件已离线入库（`apps/host/ohos/assets/fetched/`），
-  AssetServer（回环 20114）提供，无外网依赖。
-- 素材元数据在 `scratch-gui/src/lib/libraries/`（sprites /
-  backdrops / sounds JSON），当前为英文；scratch-l10n zh-CN 有
+  AssetServer（回环 20114）提供，无外网依赖；库缩略图地址取自装配层
+  注入的 `window.__TESSLO_ASSET_ORIGIN__`，不回退官方 CDN
+  （`scratch-gui/src/components/library/library.jsx`、
+  `scratch-gui/src/lib/legacy-storage.ts`）。
+- 素材元数据在
+  `packages/engine/scratch/scratch-gui/src/lib/libraries/`
+  （sprites / backdrops / sounds / costumes 四个 JSON，另有
+  `*-tags.js` 分类标签），当前为英文；scratch-l10n zh-CN 有
   部分词条可复用。
+
+P1 后生效的约束（2026-11-24 补）：
+
+- 界面文案受品牌化约束（编码规范 §7.2）：不得出现 Scratch 立场的表述。
+  引擎自带文案经 `scratch-gui/src/lib/tesslo-brand.ts` 覆盖层替换，
+  `tests/product-branding.test.js` 守护——P5 的词条同样适用。
+- 设备目录读写有已验证的固定做法：目录 URI 必须经
+  `fileUri.FileUri(uri).path` 转真实路径，外部目录要
+  `persistPermission` + `activatePermission`（P1 真机实证，见
+  [P1-works.md](P1-works.md)）。主题包安装落盘照此办理；目录选择器
+  与下载落盘的先例在 `apps/host/ohos/entry/src/main/ets/` 下的
+  `works/ProjectServer.ets` 与 `common/DownloadSaver.ets`。
+- 现有设置入口是工作台导航条的下拉面板（颜色模式 / 语言）与作品
+  列表页，没有独立的"设置页"；主题包管理放哪开工时定。
+- 导出的执行文件（.html）会把作品用到的素材全部内联（P1），作品里
+  用到的主题包素材随导出带走，播放端不依赖主题包。
 
 ## 技术设计
 
