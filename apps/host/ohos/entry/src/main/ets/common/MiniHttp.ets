@@ -21,12 +21,20 @@ export interface HttpErrorBody {
   retryable: boolean;
 }
 
-// 业务处理器返回值：ok 时 payload 进 data 字段
+// 业务处理器返回值：ok 时 payload 进 data 字段；大响应改用 body 分段产出（chunked 发送）
 export interface HttpResult {
   status: number;
   ok: boolean;
   payload?: Object;
+  body?: HttpBodyStream;
   error?: HttpErrorBody;
+}
+
+// 大响应（如带全部素材的作品 bundle）的分段产出器：依次返回下一段响应体字节，
+// 取尽后返回 null。响应以 Transfer-Encoding: chunked 逐段发送，内存占用与响应大小无关——
+// 整包 JSON 序列化后一次性编码，30MB 素材的作品在真机触发 ArkTS 堆 OOM（不可捕获，应用被杀）
+export interface HttpBodyStream {
+  next(): Uint8Array | null;
 }
 
 // 业务路由函数
@@ -46,6 +54,15 @@ const LISTEN_RETRY: number = 5;
 const LISTEN_RETRY_DELAY_MS: number = 1000;
 // 响应后等对端关闭的兜底时长
 const RESPONSE_CLOSE_GUARD_MS: number = 5000;
+// 请求头上限（请求行 + 全部头）：仍未见到结束空行即视为异常请求，直接断开
+const MAX_HEADER_BYTES: number = 64 * 1024;
+
+// 已解析的请求头
+interface RequestHead {
+  // 头部总长（含结尾空行）
+  length: number;
+  contentLength: number;
+}
 
 /**
  * 构造 200 信封结果。
@@ -89,15 +106,87 @@ function envelopeResponse(result: HttpResult): Uint8Array {
     bodyText = `{"ok":false,"error":${JSON.stringify(error)}}`;
   }
   const body: Uint8Array = encoder.encode(bodyText);
-  const headers: string = `HTTP/1.1 ${result.status} ${result.status === 200 ? 'OK' : 'Error'}\r\n` +
-    'Content-Type: application/json; charset=utf-8\r\n' +
-    `Content-Length: ${body.byteLength}\r\n` +
-    'Access-Control-Allow-Origin: *\r\n' +
-    'Connection: close\r\n\r\n';
-  const head: Uint8Array = encoder.encode(headers);
+  const head: Uint8Array = encoder.encode(responseHead(result.status, body.byteLength));
   const output: Uint8Array = new Uint8Array(head.byteLength + body.byteLength);
   output.set(head, 0);
   output.set(body, head.byteLength);
+  return output;
+}
+
+/**
+ * 构造响应头。contentLength 为负表示 chunked（正文长度由分段产出器决定）。
+ *
+ * @param status - HTTP 状态码。
+ * @param contentLength - 正文长度；负数为 chunked。
+ * @returns 响应头文本。
+ */
+function responseHead(status: number, contentLength: number): string {
+  const lengthLine: string = contentLength >= 0
+    ? `Content-Length: ${contentLength}\r\n`
+    : 'Transfer-Encoding: chunked\r\n';
+  return `HTTP/1.1 ${status} ${status === 200 ? 'OK' : 'Error'}\r\n` +
+    'Content-Type: application/json; charset=utf-8\r\n' +
+    lengthLine +
+    'Access-Control-Allow-Origin: *\r\n' +
+    'Connection: close\r\n\r\n';
+}
+
+/**
+ * 把一段响应体包装成一个 HTTP chunk（十六进制长度 + CRLF + 数据 + CRLF）。
+ *
+ * @param piece - 一段响应体字节。
+ * @returns 可直接发送的完整 chunk。
+ */
+function chunkFrame(piece: Uint8Array): ArrayBuffer {
+  const head: Uint8Array = new util.TextEncoder().encode(`${piece.byteLength.toString(16)}\r\n`);
+  const frame: Uint8Array = new Uint8Array(head.byteLength + piece.byteLength + 2);
+  frame.set(head, 0);
+  frame.set(piece, head.byteLength);
+  frame[head.byteLength + piece.byteLength] = 13;
+  frame[head.byteLength + piece.byteLength + 1] = 10;
+  return frame.buffer;
+}
+
+/**
+ * 解析请求头：定位头部结束，取 Content-Length。
+ *
+ * @param headText - 累计收到的文本（至少含请求行与全部头）。
+ * @returns 头部总长与 body 长度；头部尚未结束返回 null。
+ */
+function parseHead(headText: string): RequestHead | null {
+  const headerEnd: number = headText.indexOf('\r\n\r\n');
+  if (headerEnd < 0) {
+    return null;
+  }
+  let contentLength: number = 0;
+  const lines: Array<string> = headText.substring(0, headerEnd).split('\r\n');
+  for (let index: number = 1; index < lines.length; index += 1) {
+    const line: string = lines[index];
+    const colon: number = line.indexOf(':');
+    if (colon > 0 && line.substring(0, colon).trim().toLowerCase() === 'content-length') {
+      const parsed: number = Number(line.substring(colon + 1).trim());
+      if (!Number.isNaN(parsed) && parsed >= 0) {
+        contentLength = parsed;
+      }
+    }
+  }
+  return {length: headerEnd + 4, contentLength: contentLength};
+}
+
+/**
+ * 把先后收到的字节块拼成一段连续字节（只在请求收全后调用一次）。
+ *
+ * @param chunks - 字节块。
+ * @param total - 总字节数。
+ * @returns 连续的字节视图。
+ */
+function concatChunks(chunks: Array<Uint8Array>, total: number): Uint8Array {
+  const output: Uint8Array = new Uint8Array(new ArrayBuffer(total));
+  let offset: number = 0;
+  for (const chunk of chunks) {
+    output.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
   return output;
 }
 
@@ -177,6 +266,34 @@ const finishResponse = (name: string, client: socket.TCPSocketConnection): void 
 };
 
 /**
+ * 发送响应：普通信封一次性发送；带分段产出器的响应用 chunked 逐段发送
+ * （内存占用与响应大小无关）。
+ *
+ * @param name - 服务名（日志）。
+ * @param client - 客户端连接。
+ * @param result - 处理结果。
+ */
+async function sendResult(name: string, client: socket.TCPSocketConnection,
+  result: HttpResult): Promise<void> {
+  const encoder: util.TextEncoder = new util.TextEncoder();
+  const stream: HttpBodyStream | undefined = result.body;
+  if (stream === undefined) {
+    await client.send({data: envelopeResponse(result).buffer});
+  } else {
+    await client.send({data: encoder.encode(responseHead(result.status, -1)).buffer});
+    let piece: Uint8Array | null = stream.next();
+    while (piece !== null) {
+      if (piece.byteLength > 0) {
+        await client.send({data: chunkFrame(piece)});
+      }
+      piece = stream.next();
+    }
+    await client.send({data: encoder.encode('0\r\n\r\n').buffer});
+  }
+  finishResponse(name, client);
+}
+
+/**
  * 启动一个具名回环 HTTP 服务（幂等：已启动则先停再启，
  * 覆盖 Ability 销毁重建时 onCreate 重跑的常态场景）。
  *
@@ -218,14 +335,38 @@ export async function startMiniHttp(name: string, port: number, handler: HttpHan
     }
     entry.clients.add(client);
     const decoder: util.TextDecoder = util.TextDecoder.create('utf-8');
-    let pending: string = '';
-    let pendingBytes: number = 0;
+    // 请求体按块收集、收全后一次性拼接再整体解码。此前逐块追加到字符串：大请求体下是平方级
+    // 拷贝（真机实测 44MB 的保存请求耗时 185s，主线程全程被占），且逐块解码会切坏
+    // 跨块的多字节字符
+    const chunks: Array<Uint8Array> = [];
+    let receivedBytes: number = 0;
+    let headText: string = '';
+    let head: RequestHead | null = null;
     client.on('message', (info: socket.SocketMessageInfo) => {
       const chunk: Uint8Array = new Uint8Array(info.message);
-      pendingBytes += chunk.byteLength;
-      pending += decoder.decodeToString(chunk);
-      const request: HttpRequest | null = parseRequest(pending, pendingBytes);
+      chunks.push(chunk);
+      receivedBytes += chunk.byteLength;
+      if (head === null) {
+        // 头部是 ASCII：只累积到头部结束为止，不参与后面的整体解码
+        headText += decoder.decodeToString(chunk);
+        head = parseHead(headText);
+        if (head === null) {
+          if (headText.length > MAX_HEADER_BYTES) {
+            log(`mini-http [${name}] request header too large; closing`);
+            client.close();
+          }
+          return;
+        }
+      }
+      if (receivedBytes < head.length + head.contentLength) {
+        return; // body 未收全
+      }
+      const raw: string = decoder.decodeToString(concatChunks(chunks, receivedBytes));
+      chunks.length = 0;
+      const request: HttpRequest | null = parseRequest(raw, receivedBytes);
       if (request === null) {
+        // 头部已完整却解析不出请求行：请求非法，不必再等
+        client.close();
         return;
       }
       // CORS 预检：ArkWeb fetch 的 JSON POST 会先发 OPTIONS（非简单请求），
@@ -248,18 +389,13 @@ export async function startMiniHttp(name: string, port: number, handler: HttpHan
         return;
       }
       handler(request).then((result: HttpResult) => {
-        client.send({data: envelopeResponse(result).buffer}).then(() => {
-          finishResponse(name, client);
-        }).catch((error: Error) => {
+        sendResult(name, client, result).catch((error: Error) => {
           log(`mini-http [${name}] response failed: ${error.message}`);
           client.close();
         });
       }).catch((error: Error) => {
         log(`mini-http [${name}] handler failed: ${error.message}`);
-        const fallback: Uint8Array = envelopeResponse(fail(500, 'E_IO', error.message));
-        client.send({data: fallback.buffer}).then(() => {
-          finishResponse(name, client);
-        }).catch(() => {
+        sendResult(name, client, fail(500, 'E_IO', error.message)).catch(() => {
           client.close();
         });
       });

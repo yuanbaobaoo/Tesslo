@@ -120,6 +120,11 @@ test('readLegacyTess：解包 {tessBase64}', async () => {
 });
 
 test('exportHtmlProject：请求宿主侧组装端点并按 void 成功', async () => {
-    await assert.doesNotReject(harmonyAdapter.projects.exportHtmlProject?.('p-1'));
+    // 接口上该方法是可选的；harmony 实现必须提供，先收窄再断言
+    const exportHtml = harmonyAdapter.projects.exportHtmlProject;
+    if (exportHtml === undefined) {
+        assert.fail('harmony 实现应提供 exportHtmlProject');
+    }
+    await assert.doesNotReject(exportHtml('p-1'));
     assert.ok(calls.some(url => url.endsWith('/projects/p-1/export-html')), '请求了 HTML 导出端点');
 });

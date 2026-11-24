@@ -2,19 +2,13 @@
 // 输入是**目录工作区 bundle**（tesslo.json + project.json + assets），导出时才组装
 // .tess / .sb3 单文件；模板经存量 AssetServer（20114 rawfile）取用。
 // 装配层是 adapter 初始化处，允许感知宿主静态资源（规范 §10.2 仅约束 packages/**）。
-import {buildExportedHtml, assetsToDataUriMap} from '@tesslo/app';
+import {buildExportedHtml, assetsToDataUriMap, sanitizeExportFileName} from '@tesslo/app';
 import {buildSb3, validateTessloMeta, writeTess} from '@tesslo/formats';
 import type {PlatformAdapter, ProjectSummary} from '@tesslo/platform-adapter';
 import {ASSET_ORIGIN} from './constants';
 
 // 导出格式（菜单三选一，默认 .tess）
 export type ExportFormat = 'tess' | 'sb3' | 'html';
-
-// 文件名清洗（与列表页同规则，导出落盘最终防线）
-// eslint-disable-next-line no-control-regex -- 清洗控制字符是该函数的职责
-const FILENAME_FORBIDDEN = /[\\/:*?"<>|\u0000-\u001f]/g;
-const sanitize = (name: string): string =>
-    name.replace(FILENAME_FORBIDDEN, '').trim().slice(0, 60) || '未命名作品';
 
 /**
  * 取播放端模板（构建产物入 rawfile，AssetServer 静态服务）。
@@ -41,7 +35,8 @@ export const exportProject = async (
     project: ProjectSummary,
     format: ExportFormat
 ): Promise<void> => {
-    const name: string = sanitize(project.name);
+    // 文件名清洗在 @tesslo/app（跨平台合法）；宿主 FileName.ts 再兜底一次
+    const name: string = sanitizeExportFileName(project.name);
     // 执行文件优先走宿主侧组装：13MB 模板只存在于 rawfile，不经过页面内存；
     // 页面内组装的旧路径保留给没有该能力的实现（如浏览器适配器）
     if (format === 'html' && adapter.projects.exportHtmlProject !== undefined) {
@@ -69,13 +64,13 @@ export const exportProject = async (
         await adapter.saveDownload(`${name}.sb3`, bytes, 'application/zip');
         return;
     }
-    // 执行文件：模板 + 内嵌数据（素材 dataURI 全量内联，零网络）
+    // 执行文件：模板 + 内嵌数据（素材 dataURI 全量内联，零网络）；favicon 取作品封面
     const template: string = await fetchPlayerTemplate();
     const html: string = buildExportedHtml(template, {
         meta: {name: meta.name, projectId: meta.projectId},
         project: bundle.project,
         assets: assetsToDataUriMap(assets)
-    });
+    }, meta.thumbnail);
     const bytes: ArrayBuffer = new TextEncoder().encode(html).buffer;
     await adapter.saveDownload(`${name}.html`, bytes, 'text/html');
 };

@@ -16,6 +16,7 @@ import {ExportDialog} from '../launcher/export-dialog.tsx';
 import type {ExportFormatChoice} from '../launcher/export-dialog.tsx';
 import {presentError} from '../error-text.ts';
 import type {ErrorPresentation} from '../error-text.ts';
+import {gateSave, readLoadingState} from './save-gate.ts';
 import {Toast} from '../ui/toast.tsx';
 import AboutModal from '../ui/about-modal.tsx';
 import './editor-pane.css';
@@ -40,6 +41,9 @@ interface SaveableVm extends VmHandle {
     toJSON(): string;
 }
 
+// 读取当前引擎状态的函数（会话挂载时注入，卸载时清空）；返回值的形状由 readLoadingState 校验
+type StateReader = () => unknown;
+
 /**
  * 单个项目的工作台：Tesslo 导航条 + Scratch 工作区（积木/舞台/画板）。
  * 卸载即销毁会话（D2）。
@@ -55,6 +59,7 @@ export const EditorPane = ({project, adapter, locale, logo, onExit,
     exitRef.current = onExit;
     const vmRef = useRef<SaveableVm | null>(null);
     const storageRef = useRef<TessloStorage | null>(null);
+    const stateReaderRef = useRef<StateReader | null>(null);
 
     // 浮层状态（渲染在外层 React 树，与工作台 root 独立）
     const [exportOpen, setExportOpen] = React.useState(false);
@@ -63,12 +68,18 @@ export const EditorPane = ({project, adapter, locale, logo, onExit,
     // 成功提示（导出完成）
     const [toast, setToast] = React.useState<string | null>(null);
 
-    // 保存当前版（导航条保存 / 返回 / 导出前共用）：null = 成功，否则返回可展示错误
+    // 保存当前版（导航条保存 / 返回 / 导出前共用）：null = 成功，否则返回可展示错误。
+    // 作品未成功加载或仍在加载时拒绝保存——此时 VM 里是空 / 不完整的状态，写回去会覆盖原作品
+    // （返回列表照常退出，只是不保存）
     const saveCurrent = async (): Promise<ErrorPresentation | null> => {
         const vm = vmRef.current;
         const storage = storageRef.current;
         if (vm === null || storage === null) {
             return {title: '保存失败', text: '编辑器还没准备好，请稍后再试。', action: 'retry'};
+        }
+        const gate = gateSave(readLoadingState(stateReaderRef.current?.()));
+        if (gate.kind === 'blocked') {
+            return {title: gate.title, text: gate.text, action: 'none'};
         }
         try {
             await storage.saveProject(project.id, vm.toJSON(), {});
@@ -93,6 +104,7 @@ export const EditorPane = ({project, adapter, locale, logo, onExit,
         // 自持 EditorState：Provider 包住导航条 + GUI，导航条可直接 dispatch 设置
         const editorState = new EditorState({locale}, () => ({storage}));
         const store = editorState.store;
+        stateReaderRef.current = (): unknown => store.getState();
         setAppElement(container);
 
         const root = createRoot(container);
@@ -137,6 +149,7 @@ export const EditorPane = ({project, adapter, locale, logo, onExit,
             </Provider>
         );
         return () => {
+            stateReaderRef.current = null;
             root.unmount();
         };
         // 项目 ID 变化 = 新会话；其余依赖经 ref 取最新（刻意窄依赖，不随文案/logo 重建编辑器）

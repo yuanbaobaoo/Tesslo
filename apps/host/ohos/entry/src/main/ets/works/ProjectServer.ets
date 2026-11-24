@@ -12,7 +12,7 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { log } from '../common/AppLog';
 import { PROJECT_SERVER_PORT } from '../common/Ports';
 import { fail, ok, startMiniHttp, stopMiniHttp } from '../common/MiniHttp';
-import type { HttpHandler, HttpRequest, HttpResult } from '../common/MiniHttp';
+import type { HttpBodyStream, HttpHandler, HttpRequest, HttpResult } from '../common/MiniHttp';
 import { sanitizeFileName } from '../common/FileName';
 
 // 服务名（MiniHttp 具名启停）
@@ -36,9 +36,20 @@ const TMP_EXT: string = '.tesslo-tmp';
 const LEGACY_SNAPSHOT_PREFIX: string = 'legacy-';
 // 单文件 HTML 导出：播放器模板在 rawfile（构建时内联 player bundle）
 const PLAYER_TEMPLATE_PATH: string = 'static/fetched/player-template.html';
+// 导出 HTML 的分块字节数：素材 base64 与落盘拷贝都按它切块，内存占用与作品大小无关。
+// 必须是 3 的倍数——否则相邻块的 base64 会带填充符，拼接后损坏
+const EXPORT_CHUNK_BYTES: number = 3 * 1024 * 1024;
 // 模板占位符（与 packages/app/src/export/exported-html.ts 对齐）
 const PLAYER_DATA_PLACEHOLDER: string = '/*__TESSLO_PLAYER_DATA__*/';
 const PLAYER_TITLE_PLACEHOLDER: string = '__TESSLO_PLAYER_TITLE__';
+// favicon 占位：<head> 内独占一行，导出时整段替换为 <link rel="icon"> 或空串
+const PLAYER_ICON_PLACEHOLDER: string = '__TESSLO_PLAYER_ICON__';
+// 作品封面 dataURI 白名单：thumbnail 可能来自导入的 .tess，不可信——字符集之外的内容
+// （引号 / 尖括号 / 空白）一律拒绝，防止逃出 href 属性
+const THUMBNAIL_DATAURI_PATTERN: RegExp =
+  /^data:image\/(?:png|jpe?g|gif|webp);base64,[A-Za-z0-9+\/=]+$/;
+// 封面 dataURI 长度上限：320×240 JPEG 约 10–20KB，超限视为异常数据
+const THUMBNAIL_MAX_LENGTH: number = 262144;
 // 素材扩展名 → MIME（内联 dataURI 用，与 web 侧协议一致）
 const ASSET_MIME: Map<string, string> = new Map([
   ['png', 'image/png'],
@@ -91,11 +102,90 @@ interface ProjectSummaryBody {
   thumbnail?: string;
 }
 
-// 工作区响应体（meta/project 为解析后的 JSON 对象）
-interface BundleBody {
-  meta: Record<string, Object>;
-  project: Record<string, Object>;
-  assets: Array<AssetBody>;
+// GET /projects/:id 的分段响应体：{"ok":true,"data":{meta,project,assets:[…]}}。
+// 素材逐个读取、base64 按块编码，内存占用与作品大小无关——整包序列化后一次性编码曾让
+// 30MB 素材的作品在真机触发 ArkTS 堆 OOM（不可捕获，应用被杀），"打开作品"直接崩溃。
+// JSON 键序与原先整包序列化完全一致，对客户端透明。
+class BundleBodyStream implements HttpBodyStream {
+  // 复用 ProjectServer 的工作区文件读取与素材名校验
+  private readonly reader: ProjectServer;
+  private readonly assetsDir: string;
+  private readonly encoder: util.TextEncoder = new util.TextEncoder();
+  private readonly base64: util.Base64Helper = new util.Base64Helper();
+  // 待处理素材名（目录列举顺序）
+  private names: Array<string> = [];
+  private index: number = 0;
+  // 首段（信封头 + meta + project + assets 数组开头），发出后置 null
+  private lead: string | null;
+  // 进行中素材的字节与已编码偏移；current 为 null 表示没有进行中的素材
+  private current: Uint8Array | null = null;
+  private offset: number = 0;
+  // 是否已写出素材项（决定分隔逗号）、结尾是否已写出
+  private started: boolean = false;
+  private finished: boolean = false;
+
+  constructor(reader: ProjectServer, dirPath: string, meta: Record<string, Object>,
+    project: Record<string, Object>) {
+    this.reader = reader;
+    this.assetsDir = `${dirPath}/${ASSETS_DIR}`;
+    this.lead = `{"ok":true,"data":{"meta":${JSON.stringify(meta)},"project":${JSON.stringify(project)}` +
+      `,"assets":[`;
+    try {
+      this.names = fs.listFileSync(this.assetsDir);
+    } catch (error) {
+      this.names = [];
+    }
+  }
+
+  /**
+   * 取下一段响应体字节；取尽返回 null。素材读取失败时跳过该素材（与此前整包读取一致）。
+   *
+   * @returns 响应体字节或 null。
+   */
+  next(): Uint8Array | null {
+    if (this.lead !== null) {
+      const piece: Uint8Array = this.encoder.encode(this.lead);
+      this.lead = null;
+      return piece;
+    }
+    if (this.current !== null) {
+      if (this.offset >= this.current.length) {
+        // 素材对象结束：闭合 base64 字符串与对象字面量
+        this.current = null;
+        return this.encoder.encode('"}');
+      }
+      // 分块必须是 3 的倍数，否则相邻块的 base64 会带填充符、拼接后损坏
+      const end: number = Math.min(this.offset + EXPORT_CHUNK_BYTES, this.current.length);
+      const piece: Uint8Array = this.encoder.encode(
+        this.base64.encodeToStringSync(this.current.subarray(this.offset, end)));
+      this.offset = end;
+      return piece;
+    }
+    while (this.index < this.names.length) {
+      const name: string = this.names[this.index];
+      this.index += 1;
+      if (!this.reader.isValidAssetName(name)) {
+        continue;
+      }
+      let bytes: Uint8Array;
+      try {
+        bytes = this.reader.readFileBytes(`${this.assetsDir}/${name}`);
+      } catch (error) {
+        log(`read asset failed: ${name}: ${(error as BusinessError).message}`);
+        continue;
+      }
+      this.current = bytes;
+      this.offset = 0;
+      const separator: string = this.started ? ',' : '';
+      this.started = true;
+      return this.encoder.encode(`${separator}{"md5ext":${JSON.stringify(name)},"bytesBase64":"`);
+    }
+    if (!this.finished) {
+      this.finished = true;
+      return this.encoder.encode(']}}');
+    }
+    return null;
+  }
 }
 
 // 单个素材的传输体
@@ -137,18 +227,6 @@ interface FindBody {
 // 旧 .tess 文件响应体
 interface TessBase64Body {
   tessBase64: string;
-}
-
-// 单文件 HTML 的内嵌数据（与 web 侧 EmbeddedProjectData 同形）
-interface HtmlExportMeta {
-  name: string;
-  projectId: string;
-}
-
-interface HtmlExportData {
-  meta: HtmlExportMeta;
-  project: Record<string, Object>;
-  assets: Record<string, string>;
 }
 
 // 持久授权结果（code=0 成功；否则携带底层 BusinessError 码与信息）
@@ -416,8 +494,13 @@ export class ProjectServer {
       return fail(404, 'E_DIR_MISSING', 'project workspace not saved yet');
     }
     try {
-      const bundle: BundleBody = this.readBundle(record);
-      return ok(bundle);
+      // meta / project 先读好并校验（缺失按读取失败报错）；素材在响应阶段逐个读取、分段发送
+      const meta: Record<string, Object> | null = this.readJson(`${dirPath}/${META_FILE}`);
+      const project: Record<string, Object> | null = this.readJson(`${dirPath}/${PROJECT_FILE}`);
+      if (meta === null || project === null) {
+        return fail(500, 'E_IO', 'read failed: workspace incomplete', true);
+      }
+      return {status: 200, ok: true, body: new BundleBodyStream(this, dirPath, meta, project)};
     } catch (error) {
       return fail(500, 'E_IO', `read failed: ${(error as BusinessError).message}`, true);
     }
@@ -827,8 +910,8 @@ export class ProjectServer {
 
   /**
    * POST /projects/:id/export-html：宿主侧组装单文件 HTML。
-   * 模板（约 13MB）留在 rawfile，工作区数据和素材直接在宿主读取，
-   * 避免页面组装/base64 传输造成长时间主线程冻结；组装完直接弹保存选择器。
+   * 模板留在 rawfile，工作区数据和素材直接在宿主读取并分段写入缓存文件（不整份驻留
+   * 内存）；写完弹保存选择器，再由缓存分块拷贝到用户目录。
    */
   private async handleExportHtml(id: string): Promise<HttpResult> {
     const record: ProjectRecord | null = this.findRecord(id);
@@ -853,29 +936,77 @@ export class ProjectServer {
     if (meta === null || project === null) {
       return fail(404, 'E_DIR_MISSING', 'project workspace incomplete');
     }
+    const fileName: string = `${sanitizeFileName(record.name)}.html`;
+    const cachePath: string = `${this.context.cacheDir}/${fileName}`;
     try {
-      const template: string = this.readPlayerTemplate();
-      const dataText: string = this.buildHtmlData(meta, project, dirPath);
-      const rawTitle: string = this.fieldString(meta, 'name').replace(/[<>&]/g, '');
-      const safeTitle: string = rawTitle.length > 0 ? rawTitle : sanitizeFileName(record.name);
-      const html: string = template.split(PLAYER_DATA_PLACEHOLDER).join(dataText)
-        .split(PLAYER_TITLE_PLACEHOLDER).join(safeTitle);
-      const bytes: Uint8Array = new util.TextEncoder().encode(html);
-      log(`export html: ${record.name} (${bytes.byteLength} bytes)`);
-      return await this.saveBytesToUser(`${sanitizeFileName(record.name)}.html`, bytes);
+      const bytes: number = this.writeExportHtml(cachePath, record, project, meta, dirPath);
+      log(`export html: ${record.name} (${bytes} bytes)`);
     } catch (error) {
+      // 半截的缓存文件不能留给保存选择器
+      this.removeFileQuietly(cachePath);
       return fail(500, 'E_IO',
         `export html failed (${(error as BusinessError).code}): ${(error as BusinessError).message}`,
         true);
     }
+    return this.saveCacheFileToUser(cachePath, fileName);
   }
 
   /**
-   * 组装导出 HTML 的内嵌数据 JSON：meta + 纯净 project + 素材 dataURI。
-   * 素材缺失时跳过（与页面内导出保持一致的容错）。
+   * 分段写出导出 HTML 到缓存文件，内存占用与作品大小无关（与 web 侧 buildExportedHtml 同一协议）。
+   * 此前整份拼接：模板 + 素材 base64 + 整份 JSON + 成品 HTML 同时驻留，末尾还一次性编码成
+   * 字节数组——30MB 素材的作品在真机触发 ArkTS 堆 OOM（不可捕获，应用被系统杀掉）。
+   * 产物与整份拼接逐字节一致：内嵌 JSON 的键序同 JSON.stringify，素材 base64 按 3 的倍数
+   * 分块（各块无填充符，无缝拼接）。
+   * 数据块只注入模板自身的占位处，标题 / favicon 只作用于数据块之前的 <head>——项目内容
+   * 里即使出现占位符串也不会被误替换。模板缺少数据占位符视为模板与协议不匹配，抛错。
+   *
+   * @param cachePath - 输出文件路径（已存在的同名文件会被覆盖）。
+   * @param record - 项目注册记录（作品名 / 项目 ID 以它为准：重命名只改注册表、下次保存才
+   *   写回 tesslo.json，否则重命名后直接导出会出现"文件名是新名、<title> 是旧名"）。
+   * @param project - 纯净项目 JSON。
+   * @param meta - 工作区 tesslo.json（取封面）。
+   * @param dirPath - 工作区目录真实路径。
+   * @returns 写入的字节数。
    */
-  private buildHtmlData(meta: Record<string, Object>, project: Record<string, Object>,
-    dirPath: string): string {
+  private writeExportHtml(cachePath: string, record: ProjectRecord, project: Record<string, Object>,
+    meta: Record<string, Object>, dirPath: string): number {
+    const template: string = this.readPlayerTemplate();
+    const dataIndex: number = template.indexOf(PLAYER_DATA_PLACEHOLDER);
+    if (dataIndex < 0) {
+      throw new Error('player template lacks data placeholder');
+    }
+    // favicon 先替换（图标内容是 base64，不含占位符串）；后替换的标题即使含占位符串
+    // 也只会作为字面文本保留
+    const head: string = template.substring(0, dataIndex)
+      .split(PLAYER_ICON_PLACEHOLDER).join(this.buildIconLink(meta))
+      .split(PLAYER_TITLE_PLACEHOLDER).join(record.name.replace(/[<>&]/g, ''));
+    const tail: string = template.substring(dataIndex + PLAYER_DATA_PLACEHOLDER.length);
+    const file: fs.File = fs.openSync(cachePath, fs.OpenMode.READ_WRITE |
+      fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
+    try {
+      this.writeText(file.fd, head);
+      this.writeText(file.fd, `{"meta":{"name":${this.escapeClosingScript(JSON.stringify(record.name))}` +
+        `,"projectId":${JSON.stringify(record.id)}},"project":`);
+      this.writeText(file.fd, this.escapeClosingScript(JSON.stringify(project)));
+      this.writeText(file.fd, ',"assets":{');
+      this.writeAssetsData(file.fd, dirPath);
+      this.writeText(file.fd, '}}');
+      this.writeText(file.fd, tail);
+      return fs.statSync(file.fd).size;
+    } finally {
+      fs.closeSync(file);
+    }
+  }
+
+  /**
+   * 写出内嵌数据里的素材映射（`"<md5ext>":"data:<mime>;base64,…"`，键序同目录列举顺序）。
+   * 素材读取失败时跳过该素材（与页面内导出保持一致的容错）；开始写入后任一步失败直接抛出，
+   * 否则 JSON 会残缺。
+   *
+   * @param fd - 输出文件描述符。
+   * @param dirPath - 工作区目录真实路径。
+   */
+  private writeAssetsData(fd: number, dirPath: string): void {
     const assetsDir: string = `${dirPath}/${ASSETS_DIR}`;
     let names: Array<string> = [];
     try {
@@ -883,29 +1014,69 @@ export class ProjectServer {
     } catch (error) {
       names = [];
     }
-    const assets: Record<string, string> = {};
+    let isFirst: boolean = true;
     for (const name of names) {
       if (!this.isValidAssetName(name)) {
         continue;
       }
+      let bytes: Uint8Array;
       try {
-        const bytes: Uint8Array = this.readFileBytes(`${assetsDir}/${name}`);
-        assets[name] = `data:${this.assetMime(name)};base64,` +
-          this.base64.encodeToStringSync(bytes);
+        bytes = this.readFileBytes(`${assetsDir}/${name}`);
       } catch (error) {
         log(`export html: read asset failed: ${name}: ${(error as BusinessError).message}`);
+        continue;
       }
+      this.writeText(fd, `${isFirst ? '' : ','}${JSON.stringify(name)}:"data:${this.assetMime(name)};base64,`);
+      for (let offset: number = 0; offset < bytes.length; offset += EXPORT_CHUNK_BYTES) {
+        const end: number = Math.min(offset + EXPORT_CHUNK_BYTES, bytes.length);
+        this.writeText(fd, this.base64.encodeToStringSync(bytes.subarray(offset, end)));
+      }
+      this.writeText(fd, '"');
+      isFirst = false;
     }
-    const data: HtmlExportData = {
-      meta: {
-        name: this.fieldString(meta, 'name'),
-        projectId: this.fieldString(meta, 'projectId')
-      },
-      project: project,
-      assets: assets
-    };
-    // `</script>` 会提前闭合内联 JSON 标签：转成 JSON 等价的 `<\/`
-    return JSON.stringify(data).split('</').join('<\\/');
+  }
+
+  /**
+   * 把文本全部写入文件描述符（UTF-8）；短写时接着写，直到写完。
+   *
+   * @param fd - 目标文件描述符。
+   * @param text - 文本。
+   */
+  private writeText(fd: number, text: string): void {
+    let offset: number = 0;
+    while (offset < text.length) {
+      offset += fs.writeSync(fd, text.substring(offset));
+    }
+  }
+
+  /**
+   * 内联 <script> 安全转义：`</script>` 会提前闭合标签。
+   * JSON 文本用 `<\/`（JSON 合法转义，parse 后与 `</` 等价）。
+   *
+   * @param text - 已序列化的 JSON 文本。
+   * @returns 转义后文本。
+   */
+  private escapeClosingScript(text: string): string {
+    return text.split('</').join('<\\/');
+  }
+
+  /**
+   * 生成 favicon <link>：作品封面（tesslo.json.thumbnail）为位图 dataURI 时注入，否则留空。
+   * 与 web 侧 buildIconLink 同一规则。
+   *
+   * @param meta - 工作区 tesslo.json。
+   * @returns <link rel="icon"> 标签或空串。
+   */
+  private buildIconLink(meta: Record<string, Object>): string {
+    const raw: Object | undefined = meta['thumbnail'];
+    if (typeof raw !== 'string') {
+      return '';
+    }
+    const thumbnail: string = raw as string;
+    if (thumbnail.length > THUMBNAIL_MAX_LENGTH || !THUMBNAIL_DATAURI_PATTERN.test(thumbnail)) {
+      return '';
+    }
+    return `<link rel="icon" href="${thumbnail}">`;
   }
 
   /**
@@ -933,10 +1104,24 @@ export class ProjectServer {
   private async saveBytesToUser(fileName: string, bytes: Uint8Array): Promise<HttpResult> {
     const cachePath: string = `${this.context.cacheDir}/${fileName}`;
     try {
-      const cacheFile: fs.File = fs.openSync(cachePath, fs.OpenMode.READ_WRITE |
-        fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
-      fs.writeSync(cacheFile.fd, bytes.buffer.slice(0, bytes.byteLength));
-      fs.closeSync(cacheFile);
+      this.writeFileDirect(cachePath, bytes);
+    } catch (error) {
+      return fail(500, 'E_IO',
+        `download failed (${(error as BusinessError).code}): ${(error as BusinessError).message}`, true);
+    }
+    return this.saveCacheFileToUser(cachePath, fileName);
+  }
+
+  /**
+   * 把缓存文件交给系统保存选择器，确认后分块拷贝到用户选定的位置；无论成败都清理缓存。
+   * 所有错误转成信封结果。
+   *
+   * @param cachePath - 已写好的缓存文件。
+   * @param fileName - 保存选择器的建议文件名。
+   * @returns 信封结果；用户取消为 E_CANCELLED。
+   */
+  private async saveCacheFileToUser(cachePath: string, fileName: string): Promise<HttpResult> {
+    try {
       const docPicker: picker.DocumentViewPicker = new picker.DocumentViewPicker(this.context);
       const saveOptions: picker.DocumentSaveOptions = new picker.DocumentSaveOptions();
       saveOptions.newFileNames = [fileName];
@@ -944,56 +1129,67 @@ export class ProjectServer {
       if (targetUris.length === 0) {
         return fail(400, 'E_CANCELLED', 'save cancelled');
       }
-      // 保存选择器返回 docs URI：copyFileSync 不接受 URI，改用 open+write（真机实证）
+      // 保存选择器返回 docs URI：copyFileSync 不接受 URI，改用 open + 分块 read/write（真机实证）
       log(`download target uri: ${targetUris[0]}`);
-      this.writeFileDirect(targetUris[0], bytes);
+      this.copyFileDirect(targetUris[0], cachePath);
     } catch (error) {
       return fail(500, 'E_IO',
         `download failed (${(error as BusinessError).code}): ${(error as BusinessError).message}`, true);
     } finally {
-      try {
-        fs.unlinkSync(cachePath);
-      } catch (error) {
-        // 临时文件清理失败不影响结果
-      }
+      this.removeFileQuietly(cachePath);
     }
     return ok();
   }
 
-  // —— 工作区读写 ——
+  /**
+   * 分块拷贝文件到目标路径（CREATE|TRUNC），不把整个文件读进内存。
+   *
+   * @param targetPath - 目标路径（可为 docs URI）。
+   * @param sourcePath - 源文件路径。
+   */
+  private copyFileDirect(targetPath: string, sourcePath: string): void {
+    const source: fs.File = fs.openSync(sourcePath, fs.OpenMode.READ_ONLY);
+    let target: fs.File | null = null;
+    try {
+      target = fs.openSync(targetPath, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE |
+        fs.OpenMode.TRUNC);
+      const total: number = fs.statSync(source.fd).size;
+      const buffer: ArrayBuffer = new ArrayBuffer(EXPORT_CHUNK_BYTES);
+      let copied: number = 0;
+      while (copied < total) {
+        const readLength: number = fs.readSync(source.fd, buffer, {offset: copied});
+        if (readLength <= 0) {
+          break;
+        }
+        let written: number = 0;
+        while (written < readLength) {
+          written += fs.writeSync(target.fd, buffer.slice(written, readLength));
+        }
+        copied += readLength;
+      }
+      if (copied !== total) {
+        throw new Error(`short write: ${copied}/${total} bytes`);
+      }
+    } finally {
+      fs.closeSync(source);
+      if (target !== null) {
+        fs.closeSync(target);
+      }
+    }
+  }
 
   /**
-   * 读取工作区 bundle（meta/project JSON + assets 全量）。
+   * 删除临时文件（不存在 / 删除失败都静默）。
    */
-  private readBundle(record: ProjectRecord): BundleBody {
-    const dirPath: string = this.dirPath(record);
-    const meta: Record<string, Object> | null = this.readJson(`${dirPath}/${META_FILE}`);
-    const project: Record<string, Object> | null = this.readJson(`${dirPath}/${PROJECT_FILE}`);
-    if (meta === null || project === null) {
-      throw new Error('workspace incomplete');
-    }
-    const assets: Array<AssetBody> = [];
-    const assetsDir: string = `${dirPath}/${ASSETS_DIR}`;
-    let names: Array<string> = [];
+  private removeFileQuietly(path: string): void {
     try {
-      names = fs.listFileSync(assetsDir);
+      fs.unlinkSync(path);
     } catch (error) {
-      names = [];
+      // 临时文件清理失败不影响结果
     }
-    for (const name of names) {
-      if (!this.isValidAssetName(name)) {
-        continue;
-      }
-      const assetPath: string = `${assetsDir}/${name}`;
-      try {
-        const bytes: Uint8Array = this.readFileBytes(assetPath);
-        assets.push({md5ext: name, bytesBase64: this.base64.encodeToStringSync(bytes)});
-      } catch (error) {
-        log(`read asset failed: ${name}: ${(error as BusinessError).message}`);
-      }
-    }
-    return {meta: meta, project: project, assets: assets};
   }
+
+  // —— 工作区读写 ——
 
   /**
    * 当前版本转存快照（snapshots/<timestamp>/{tesslo.json,project.json}）。
@@ -1332,7 +1528,7 @@ export class ProjectServer {
   /**
    * 全量读文件字节（先 open 再按 fd 取大小）。
    */
-  private readFileBytes(path: string): Uint8Array {
+  readFileBytes(path: string): Uint8Array {
     const file: fs.File = fs.openSync(path, fs.OpenMode.READ_ONLY);
     try {
       const stat: fs.Stat = fs.statSync(file.fd);
@@ -1390,7 +1586,7 @@ export class ProjectServer {
   /**
    * 素材成员名校验：<32位小写md5>.<扩展名>。
    */
-  private isValidAssetName(name: string): boolean {
+  isValidAssetName(name: string): boolean {
     const dot: number = name.lastIndexOf('.');
     if (dot !== 32 || name.length <= 33) {
       return false;

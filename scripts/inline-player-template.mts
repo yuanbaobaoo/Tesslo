@@ -1,5 +1,6 @@
 // 播放端模板内联：web/dist/static/fetched/player.js → player-template.html。
-// 模板结构 = 骨架 + 占位数据块 + 内联 bundle；导出器（web 装配层）替换占位符。
+// 模板结构 = 骨架 + 占位数据块 + 内联 bundle；导出器（web 装配层 / 宿主）替换占位符
+// （标题、数据块、favicon；协议见 packages/app/src/export/exported-html.ts）。
 // 运行：node scripts/inline-player-template.mts（build:player 链自动调用）
 import fs from 'node:fs';
 import path from 'node:path';
@@ -28,6 +29,7 @@ const template: string = `<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <meta name="generator" content="Tesslo">
 <title>__TESSLO_PLAYER_TITLE__</title>
+__TESSLO_PLAYER_ICON__
 <style>
 html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#4d97ff}
 #app{width:100vw;height:100vh}

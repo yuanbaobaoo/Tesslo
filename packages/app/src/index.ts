@@ -15,7 +15,8 @@ export {Toast} from './ui/toast.tsx';
 export type {ToastProps} from './ui/toast.tsx';
 export {presentError} from './error-text.ts';
 export type {ErrorPresentation} from './error-text.ts';
-export {assetsToDataUriMap, buildExportedHtml, PLAYER_DATA_ELEMENT_ID,
-    PLAYER_PLACEHOLDER_DATA, PLAYER_PLACEHOLDER_TITLE} from './export/exported-html.ts';
+export {assetsToDataUriMap, buildExportedHtml, buildIconLink, PLAYER_DATA_ELEMENT_ID,
+    PLAYER_PLACEHOLDER_DATA, PLAYER_PLACEHOLDER_TITLE, PLAYER_PLACEHOLDER_ICON} from './export/exported-html.ts';
 export type {EmbeddedProjectData} from './export/exported-html.ts';
+export {sanitizeExportFileName} from './export/file-name.ts';
 export {ExportedAssetHelper} from './player/exported-asset-helper.ts';

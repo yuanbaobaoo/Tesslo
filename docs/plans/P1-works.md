@@ -152,8 +152,11 @@
     `GET /projects/:id/snapshots/:snap`（快照内容，回滚在客户端合成
     后经 PUT 保存）、
     `POST /projects/:id/relink`（重新关联目录）、
+    `POST /projects/:id/duplicate`（复制到默认库位置）、
+    `POST /projects/:id/export-html`（宿主侧组装单文件 HTML 并弹保存选择器）、
     `POST /pick-dir`（目录选择器 + 持久授权）、
-    `POST /projects/import`（.tess / .sb3 入库转换）
+    `POST /download`（页面组装的导出产物落用户目录）；
+    导入无独立端点——`.tess` / `.sb3` 由 web 侧 `@tesslo/formats` 解析后经新建 + PUT 入库
 - 写入原子性：临时文件 + rename（同目录内，保证原子）
 - 外部目录 IO 一律 try-catch 出结构化错误（只读 / 已拔出 / 无授权），
   不让单个坏项目拖垮列表页
@@ -163,14 +166,14 @@
 - 实现 `TessloStorage implements GUIConfig['storage']`
   （上游接口见 `scratch-gui/src/gui-config.ts`）：
   - `saveProject(projectId, vmState, params)` → `ProjectStore.save`
-    写 .tess（vmState 即序列化项目字节）
+    写目录工作区 bundle（tesslo.json + project.json + assets；vmState 即序列化项目）
   - `scratchStorage` 配 WebStorageHelper 同语义的 AssetStore
     （素材仍走 20114）
   - 以 `storage` prop 注入 GUI（legacy 路径同样生效，
     `containers/gui.jsx:57`），gui 内部零改动
-- 新增 `packages/platform-adapter`（接口冻结 v1，见
-  [IDE 架构](../ide-architecture.md) §8）与 `packages/tesslo-shell`
-  （Launcher 落于此），harmony + browser 双实现
+- 新增 `packages/platform-adapter`（协议版本随接口变更递增，见
+  [IDE 架构](../ide-architecture.md) §8）、`packages/formats`、`packages/state` 与
+  `packages/app`（Launcher 落于此），adapter 有 harmony + browser 双实现
 - 导出菜单（编辑器内 + 列表页）：
   - 导出工程文件 → 格式选择（**默认 .tess**，可选 .sb3）
   - 导出执行文件（.html）
@@ -215,6 +218,9 @@
 - [x] 工程配置统一：根 eslint + boundaries（D8 双向拦截已验证）、
       tsconfig（per-package strict + `typecheck:product`）、CI lint 门禁 ✅
       （tsconfig references 链未做，以逐包 tsc 替代，够用不追）
+      （2026-11-23：`typecheck:product` 此前不在 `pnpm test` 链内、CI 未执行，且在 HEAD 上
+      即红——`read-bytes.test.ts` 对可选方法 `exportHtmlProject` 未收窄类型；类型已修，
+      **是否纳入 `pnpm test` 门禁待定**）
 - [x] 兼容回归体系 v1（部分）：语料 24 官方固定件入库
       （`tests/corpus/`，独立于引擎）+ 格式往返金测入 CI ✅
       （行为金测/舞台视觉回归待 U8 基线）
@@ -231,15 +237,19 @@ Launcher 与作品库：
 
 - [x] ProjectServer 骨架：端口登记（20117）、路由、JSON 信封协议、
       原子写（tmp+rename）、快照转存与裁剪、picker、persistPermission ✅
-      ArkTS 编译通过（hvigor）；真机行为验收 ⏳
+      ArkTS 编译通过（hvigor）；真机行为验收 ✅（2026-11-24，HAD-W32：
+      `tests/verify-projectserver-device.sh` 24/24，MiniHttp 分段改造后复跑仍全过）
 - [x] .tess 容器读写器（`@tesslo/formats`：STORE 压缩 zip 组装/解析/
       formatVersion 前向拒绝）+ 注册表（library.json）✅ 7 单测
 - [x] 新建流程：默认位置 + 自定义目录（目录 picker + 空目录校验 +
       持久授权；v4 真机实证：URI→FileUri.path 后目录 IO 全可用）✅
 - [x] `<ProjectList>` 首屏（`@tesslo/app`）：列表 + 新建 + 重命名 /
       删除（确认，含是否连目录删除）/ 复制 / 收藏 / 导入（.tess/.sb3，
-      sb3 经 formats 转换后入库）✅ 类型与构建验证；真机验收 ⏳
-- [x] 目录缺失态 + 重新关联（列表置灰 + relink 端点）✅ ⏳
+      sb3 经 formats 转换后入库）✅ 类型与构建验证；真机验收 ✅（2026-11-23，HAD-W32
+      经 ArkWeb CDP：列表 / 缩略图 / 缺失态 / 新建弹窗 / 卡片打开）
+- [x] 目录缺失态 + 重新关联（列表置灰 + relink 端点）✅
+      缺失态真机实证 ✅（2026-11-23：外部目录作品在列表显示"目录缺失"）；
+      重新关联 ⏳（需系统目录选择器，本轮未跑）
 - [x] 编辑器接通（`EditorPane`：产品层自持 EditorState + Provider、logo 返回前
       保存等待）✅ 真机触摸链路实证
 - [x] **修复：打开已保存项目崩溃**（2026-11-19）：harmony adapter
@@ -286,7 +296,9 @@ Launcher 与作品库：
 - [x] `packages/platform-adapter`（接口 v1 + harmony/browser 双实现）✅
       协议 v1 冻结（ADAPTER_PROTOCOL=1）
 - [x] Web 端 `TessloStorage`（GUIConfig.storage：saveProject 组 .tess、
-      Helper 服务项目/素材、脏素材 store 语义、默认项目回落）✅ ⏳
+      Helper 服务项目/素材、脏素材 store 语义、默认项目回落）✅
+      真机实证 ✅（2026-11-23/24：新建保存 / 已有作品保存 / logo 返回自动保存；
+      合规的 30MB 作品在真实编辑器里 4.1s 打开、保存正常）
 - [x] 快照列表 + 一键回滚（回滚前转存当前版）✅；差异摘要 ✅
       （积木总数/角色数/新积木类别，孩子友好文案；adapter 协议 v2 增
       `readSnapshot`，真机验证快照字节往返；4 单测）
@@ -307,7 +319,12 @@ Launcher 与作品库：
 - [x] HTML 导出器（web 装配层 `exporter.ts`：模板经 AssetServer rawfile 通道
       取用，adapter 接口零改动）+ ExportedAssetHelper + 零网络 ✅
       桌面 Chrome 实测：绿旗启动、角色渲染、performance 资源请求 = 0
-- [x] 全屏自适应 + 绿旗启动页 + title 注入 ✅（favicon/缩略图 P2）
+- [x] 全屏自适应 + 绿旗启动页 + title 注入 + favicon ✅
+      （2026-11-23 favicon 落地：模板新增图标占位，web 装配层与宿主 ProjectServer 共用
+      `buildIconLink` 规则——封面为位图 dataURI 才注入 `<link rel="icon">`，导入文件里的
+      thumbnail 不可信、按字符白名单校验；占位符改为按位置单点注入，项目内容含占位符串
+      不再被误替换。桌面 Chrome 与真机导出均实证图标注入——真机产物里的封面是
+      编辑器保存时截取的真实舞台截图）
 - [x] **导出 HTML 第二轮验证 + 两处修复**（2026-11-20）：桌面 Chrome 通过
       （全屏 885×664、绿旗运行、零网络）；手机视口修复 480px 固定舞台裁切
       （`createPlayerStore` 初始化 fullscreen，390×664 视口舞台 390×293 不裁切）；
@@ -318,21 +335,84 @@ Launcher 与作品库：
       夹具修正：导出验证改用产品默认大象作品（`default-project`），此前误用
       `tests/corpus/default.sb3` 的 Scratch 猫，非产品默认；模拟器上的 Scratch
       WebGL 文案来自旧 v1.0.0 安装包，当前源码弹窗已 Tesslo 品牌化（见 E8）。
-- [ ] 三端验证：桌面 Chrome ✅ / 手机浏览器 ✅（Chrome 390×664 模拟视口；
-      真机待补）/ HarmonyOS 浏览器 ☐（模拟器无 WebGL，应用自身同样不可用）
-      （断网验证经"零资源请求"结构性证明）
+- [ ] 三端验证：桌面 Chrome ✅ / HarmonyOS 浏览器 ✅（2026-11-24，HAD-W32 华为浏览器
+      ArkWeb 7.0.0.109：真机导出的 HTML 绿旗运行、监视器 4242、说话气泡；全程仅
+      文档本身 1 次请求）/ 手机浏览器 ✅（Chrome 390×664 模拟视口；**真机 ☐ 待补**）。
+      注：HarmonyOS 一项是把「下载」目录里那份导出文件经 hdc 反向端口以 HTTP 提供给
+      浏览器打开的；"在文件管理里点开"未验——浏览器直读 `file:///storage/...` 被系统
+      拒绝（ERR_ACCESS_DENIED），需 FileKit 授权路径
 - [x] 体积基线入档并优化（2026-11-18）：42.5MB → **12.3MB 模板 / 12.2MB 产物**
       （-71%）。手段：①gui 源码级 player 出口 `index-player.tsx`（只挂
       舞台+监视器，不含积木/画板/素材库）②播放端 createPlayerStore（去掉
       scratch-paint reducer ~3.8MB）③语言裁剪 zh-cn+en（74 语言 4.3MB→101KB，
       `scripts/trim-player-locales.mts`）④react/redux 走 external 单实例。
       桌面 Chrome 实证：canvas 渲染、绿旗运行、零网络请求、零报错。
-      剩余 2.2MB 距 ≤10MB 目标：vm/render/blocks(vm 内) 为必需内核，
-      后续可在 vm 层做扩展懒加载（face-detection ~4.7MB 未进 player）
+      **去重（2026-11-23）**：dist-player 构建开 `resolve.symlinks: true`——pnpm 下基础配置的
+      `symlinks:false` 把同一包按多个软链路径重复打包（render-fonts / css-tree / tslog 各 ×3，
+      字体重复 2.61 MiB base64，压缩器压不掉）。player 包 12.10 → **8.90 MiB**，
+      模板 12.34 → **9.13 MiB（9.58 MB）**，达 ≤10MB 目标；桌面 Chrome 新旧模板对照冒烟
+      （820×640 与 390×664：绿旗运行 / 角色渲染 / 零网络 / 零报错逐项一致）。
+      构成分析留档：TensorFlow 全家（源码 4.79 MiB）只被 faceSensing 引用，Blockly
+      （1.81 MiB）经完整 gui reducer 进入播放端——后续再瘦身的两个方向（均未做）。
+- [x] 真机验收脚本同步到目录工作区协议（2026-11-23）：
+      `tests/verify-projectserver-device.sh` 原先仍用 v5 之前的 `tessBase64` PUT 与已删除的
+      `/restore` 路由（跑必失败），改为 bundle PUT / find / duplicate / 快照读取 + 客户端回滚 /
+      路由守卫；本地 mock 预演 24/24。真机 24/24（2026-11-24；只验服务端端点，
+      选择器类端点走人工清单）
+- [x] **真机验收发现并修复的六个问题**（2026-11-23/24，HAD-W32，中型作品夹具 =
+      60 角色 × 约 400 积木 + 10–40MB 素材；详见下方"中型作品"小节）：
+      导出 / 打开触发 ArkTS 堆 OOM 杀进程、保存平方级卡顿、加载失败后保存覆盖作品、
+      导出 HTML 多一次 fetch-worker 404、重命名后导出标题仍旧名、全量列出见小节
 - [x] 兼容矩阵实测：**五行全部机器验证**（`tests/compat-matrix.test.ts`：
       用官方语义引擎 scratch-vm node dist 加载 Tesslo 全部产物，
       targets/blocks/名称 deepEqual 等价；行 4 剥离静默成员降级不崩溃；
       行 5 .tess 格式身份断言；audioEngine Proxy stub 处理 node 无声卡）✅
+
+## 中型作品真机矩阵（2026-11-23/24）
+
+设备 HAD-W32（HarmonyOS 7.0.0.115），dev 构建。"修复前"为 11-20 的 v1.1.2 代码。
+夹具：60 角色 × 约 400 积木（项目 JSON 约 3.7MB）+ 若干素材；耗时含 hdc 转发链路。
+
+| 场景 | 修复前 | 修复后 |
+| --- | --- | --- |
+| 导出 HTML：10MB 素材（产物 27MB） | 组装 375ms | 182–196ms |
+| 导出 HTML：30MB 素材（产物 55MB） | **ArkTS 堆 OOM，应用被系统杀掉** | 338–374ms |
+| 导出 HTML：40MB 素材、含单个 20MB 文件（产物 69MB） | — | 334ms |
+| 保存（PUT）：17.6MB 请求体 | 30–35s（主线程全程被占） | 1.5s |
+| 保存（PUT）：43.7MB 请求体 | 185s（远超页面 30s 保存超时） | 3.9s |
+| 打开作品（GET bundle）：30MB 素材（响应 45.7MB） | **OOM，应用被杀** | 1.9s |
+| 打开作品：40MB 素材、含跨 3MB 分块的大文件（响应 59.6MB） | — | 2.4s |
+| 合规的 30MB 作品在真实编辑器里打开 / 保存 / 返回 | 打开即崩 | 打开 4.1s（61 角色），保存与返回自动保存正常 |
+
+对应的修复（前三项都是"分段处理、内存与作品大小无关"，产物与旧实现逐字节一致）：
+
+1. **导出 HTML 崩溃**（`ProjectServer.writeExportHtml`）：此前模板、素材 base64、整份
+   JSON、成品 HTML 全部驻留内存，末尾再一次性编码成字节数组（真机日志
+   `OutOfMemory … 110129736 bytes` @ `handleExportHtml`）。改为分段写入缓存文件，
+   保存时由缓存分块拷贝到用户目录（`copyFileDirect`）。
+2. **打开作品崩溃**（`BundleBodyStream` + `MiniHttp` 的 chunked 响应）：此前整包 JSON
+   序列化后一次性编码（`envelopeResponse` OOM）。改为逐个素材读取、base64 按 3MB
+   （3 的倍数）分块产出。
+3. **保存平方级卡顿**（`MiniHttp` 请求体累积）：此前 `pending += chunk` 逐块追加字符串，
+   耗时随请求体平方增长（17.6MB→30s、43.7MB→185s，与平方律吻合）。改为按块收集、
+   收全后一次拼接；顺带消除逐块解码切坏跨块多字节字符的隐患。
+4. **加载失败后保存会覆盖作品**（`packages/app/src/editor/save-gate.ts`）：项目加载失败或
+   仍在加载时，保存（含 logo 返回的自动保存、导出前保存）会把空状态写进工作区（真机
+   复现：`project=220B assets+0`）。改为仅当作品处于"已加载并显示"状态才保存，其余
+   情况拒绝并提示可从「历史版本」回滚，返回列表照常退出。真机验证：坏作品点保存 →
+   弹"这次没有保存"，宿主无写入、工作区文件未变。
+5. **导出 HTML 多一次网络请求**（`apps/host/ohos/web/src/player.tsx` 的
+   `createPlayerStorage`）：`ScratchStorage` 构造时会无条件起 fetch worker，脚本地址是
+   相对路径 `chunks/fetch-worker.<hash>.js`，导出文件里没有——经 HTTP 打开会多一次 404
+   （真机华为浏览器与桌面 Chrome 均复现；此前只用 `file://` 验证，看不到这次请求）。
+   构造期间屏蔽全局 Worker，请求从 2 次降到 1 次（仅文档本身）。
+6. **重命名后导出标题仍是旧名**（`ProjectServer.handleExportHtml`）：文件名取注册表、
+   `<title>` 取工作区 `tesslo.json`，而重命名只改注册表。统一以注册表为准。
+
+等价性证据：脚本作品的导出产物在旧实现与分段实现下 SHA-256 相同（`987af49b…`）；
+边界夹具（20MB / 7MB / 5MB+1 / 3MB / 3MB+1 / 1 / 2 / 3 字节的素材）的导出产物与旧算法
+离线重算逐字节一致；读回的 28 个素材 base64 与原始文件精确一致；完整保存到「下载」
+目录的 69MB 文件与缓存成品哈希一致；小作品的读取响应与整包序列化逐字节一致。
 
 ## 验收标准
 
@@ -353,9 +433,17 @@ Launcher 与作品库：
       （矩阵行 2/3）
 - [x] 单 HTML 双击即玩，断网可用，全程零网络请求
       （桌面 Chrome 实证：绿旗运行、角色渲染、performance 资源请求=0；
-      ArkWeb 内核侧由触摸链路编辑器全功能运行覆盖（同一 WebView 内核）；
+      2026-11-24 真机华为浏览器实证：绿旗运行、监视器与说话气泡正常，服务器访问日志
+      仅文档本身 1 次请求——修复了此前经 HTTP 打开会多一次 fetch-worker 404 的问题；
       手机浏览器端留待后续真机补充）
-- [ ] 中型作品导出 < 30s；引擎 ≤ 10MB；中文文件名跨平台合法
+- [x] 中型作品导出 < 30s ✅（2026-11-24 真机 HAD-W32：10 / 30 / 40MB 素材的宿主组装
+      0.18–0.37s，产物 27–69MB；打开与保存同样在数秒内，见"中型作品真机矩阵"）；
+      引擎 ≤ 10MB ✅（9.13 MiB 模板，2026-11-23）；中文文件名跨平台合法
+      ✅（2026-11-23：宿主 `FileName.ts` 与 web 侧 `sanitizeExportFileName` 两侧清洗——控制
+      字符、结尾点/空格、Windows 保留设备名、UTF-8 字节上限且不劈开代理对，单测 17 例；
+      2026-11-24 真机：`CON`→`_CON.html`、`我的作品... `→`我的作品.html`、120 字长名截到
+      80 字、`坏\x01名:?*`→`坏名___.html`，宿主导出与 `/download` 两条路径的保存框建议名
+      均已核对）
 
 ## 风险与备注
 
@@ -372,3 +460,17 @@ Launcher 与作品库：
   与上游 scratch-gui 行为对齐
 - .tess 与 .sb3 双格式导出维持同一导出器骨架，只换容器组装层，
   避免两套代码
+- 播放端项目加载失败（`loadingState=ERROR`，如 project.json 语义非法）时只显示空白
+  舞台：无提示、控制台无输出（2026-11-23 构造非法监视器描述时复现）。建议比照 WebGL
+  预检补一个失败页（不在 P1 验收内）
+- 宿主侧的保存 / 导出 / 读取在主线程上同步执行（ArkTS 主线程即 UI 线宿主）：分段改造后
+  30–40MB 的作品约 0.2–4s。按架构推断这期间宿主窗口无响应（未实测；WebView 页面在
+  独立进程，页面侧的"保存中…"反馈正常）。更大的作品考虑移到 TaskPool，未做
+- 0 字节的素材在保存时被忽略（`parseAssets` 要求 `bytesBase64` 非空），读回与导出里
+  也不会出现它——既有行为，读写两侧一致
+- 同名作品的两次导出若并发（仅 API 并发调用时可能；UI 有模态对话框挡着）会写同一个
+  缓存文件，后发起的可能覆盖先发起的内容，未处理
+- 真机自动化验收的坑（2026-11-23/24 实测）：系统保存框可以接受合成点击
+  （`uitest uiInput click`，与此前"不接受"的记录相反），但应用必须在前台且设备未锁屏；
+  hdc 的端口转发表会被清空，应用重启后 CDP 套接字名里的 pid 会变；
+  `hdc file recv` 目录不会复制空目录（备份比对时注意）
