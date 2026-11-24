@@ -156,7 +156,11 @@ const distPlayerConfig = baseConfig.clone()
         resolve: {
             alias: {
                 'scratch-l10n/locales/editor-msgs$': pathToTrimmedLocales
-            }
+            },
+            // pnpm 下每个依赖方各有自己的软链路径；基础配置的 symlinks:false 会把同一个包
+            // 按路径计成多份（render-fonts / css-tree / tslog 各 ×3，字体 base64 压不掉）。
+            // 播放端按真实路径归并：实测 player 包 12.10 → 8.90 MiB。主出口保持上游行为。
+            symlinks: true
         }
     })
     // react/redux 与主出口一致走 external：消费者（player bundle）提供单实例，
