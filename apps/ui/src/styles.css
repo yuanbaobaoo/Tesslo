@@ -1230,3 +1230,66 @@ button.sidebar__sound {
 .player-view__button--stop {
     background: #e8590c;
 }
+
+.history-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgb(0 0 0 / 45%);
+}
+
+.history-modal__panel {
+    width: min(92vw, 28rem);
+    max-height: 80vh;
+    display: flex;
+    flex-direction: column;
+    gap: var(--t-space-md);
+    padding: var(--t-space-lg);
+    border-radius: var(--t-radius-lg);
+    background: var(--t-ui-white);
+    box-shadow: var(--t-shadow-card);
+}
+
+.history-modal__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.history-modal__close {
+    border: 0;
+    background: transparent;
+    font-size: 1.2rem;
+    cursor: pointer;
+}
+
+.history-modal__list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    overflow: auto;
+}
+
+.history-modal__item {
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+    padding: 0.6rem 0.4rem;
+    border: 0;
+    border-bottom: 1px solid var(--t-border);
+    background: transparent;
+    font-family: inherit;
+    cursor: pointer;
+}
+
+.history-modal__restore {
+    color: var(--t-brand, #855cd6);
+}
+
+.history-modal__hint {
+    color: var(--t-text-secondary);
+    font-size: var(--t-font-size-sm);
+}

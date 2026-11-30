@@ -1152,6 +1152,13 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
     ![拖动前：X/Y=0，步数 6798](assets/p3-ohos-patch-drag-before-2026-12-01.jpg)
     ![拖动后：X/Y=121/38，步数仍 6798](assets/p3-ohos-patch-drag-after-2026-12-01.jpg)
 
+- **历史版本恢复（2026-12-01）**：编辑器“历史”列出项目库快照（每次
+  保存自动生成），点“恢复”读回快照并重建编辑器。模拟器验证：保存两次
+  → 历史列表 10 条 → 恢复一条后工具栏显示“已恢复历史版本”。
+
+    ![模拟器：历史版本列表](assets/p3-ohos-history-list-2026-12-01.jpg)
+    ![模拟器：恢复历史版本](assets/p3-ohos-history-restore-2026-12-01.jpg)
+
 - **S6 独立 HTML 播放器导出（2026-12-01）**：编辑器头部“HTML”把当前
   工程导出为**单文件、离线**播放器：内联应用 bundle/CSS、核心 wasm、
   工程 JSON 与全部素材 dataURL；启动时 `__TESSLO_EMBED__` 走嵌入播放

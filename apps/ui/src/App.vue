@@ -6,6 +6,7 @@ import {
     desktopProjects,
     isTauriHost,
     type DesktopProjectMeta,
+    type DesktopProjectSnapshot,
     type DesktopProjectSummary
 } from '@tesslo/platform-adapter';
 
@@ -38,6 +39,9 @@ const embedded = (window as unknown as {__TESSLO_EMBED__?: EmbedPayload}).__TESS
 const host = isTauriHost() ? desktopProjects : null;
 // 是否处于整屏播放器
 const playing = ref(false);
+// 历史版本
+const historyOpen = ref(false);
+const historyItems = shallowRef<readonly DesktopProjectSnapshot[]>([]);
 // 当前视图
 const view = ref<'library' | 'editor'>('editor');
 // 作品库列表
@@ -227,6 +231,42 @@ const importSb3 = async (file: File): Promise<void> => {
         await open(summary.id);
     } catch (cause) {
         failure.value = cause instanceof Error ? cause.message : String(cause);
+    }
+};
+
+/** 打开历史版本。 */
+const openHistory = async (): Promise<void> => {
+    const project = current.value;
+    if (host === null || project === null) {
+        return;
+    }
+    hostError.value = '';
+    try {
+        historyItems.value = await host.snapshots(project.id);
+        historyOpen.value = true;
+    } catch (cause) {
+        hostError.value = cause instanceof Error ? cause.message : String(cause);
+    }
+};
+
+/**
+ * 恢复一个历史版本。
+ *
+ * @param snapshot - 快照 ID。
+ */
+const restoreSnapshot = async (snapshot: string): Promise<void> => {
+    const project = current.value;
+    if (host === null || project === null) {
+        return;
+    }
+    try {
+        const restored = await host.readSnapshot(project.id, snapshot);
+        current.value = {...project, projectJson: JSON.stringify(restored)};
+        editorKey.value += 1;
+        historyOpen.value = false;
+        savedLabel.value = '已恢复历史版本';
+    } catch (cause) {
+        hostError.value = cause instanceof Error ? cause.message : String(cause);
     }
 };
 
@@ -521,6 +561,7 @@ onMounted(async () => {
         @save="save"
         @play="playing = true"
         @export-html="exportHtml"
+        @history="openHistory"
         @export="exportSb3"
         @update="updateProject"
         @back="toLibrary"
@@ -533,4 +574,46 @@ onMounted(async () => {
             {{ failure }}
         </p>
     </main>
+    <div
+        v-if="historyOpen"
+        class="history-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="历史版本"
+    >
+        <div class="history-modal__panel">
+            <header class="history-modal__head">
+                <h2>历史版本</h2>
+                <button
+                    type="button"
+                    class="history-modal__close"
+                    aria-label="关闭"
+                    @click="historyOpen = false"
+                >
+                    ✕
+                </button>
+            </header>
+            <p
+                v-if="historyItems.length === 0"
+                class="history-modal__hint"
+            >
+                还没有历史版本（每次保存会留一份快照）。
+            </p>
+            <ul class="history-modal__list">
+                <li
+                    v-for="item in historyItems"
+                    :key="item.id"
+                >
+                    <button
+                        type="button"
+                        class="history-modal__item"
+                        @click="restoreSnapshot(item.id)"
+                    >
+                        <span>{{ item.updatedAt }}</span>
+                        <span class="history-modal__restore">恢复</span>
+                    </button>
+                </li>
+            </ul>
+        </div>
+    </div>
 </template>
