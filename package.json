@@ -12,8 +12,6 @@
         "postinstall": "node scripts/env.ts ensure",
         "env:status": "node scripts/env.ts status",
         "env:install": "node scripts/env.ts install",
-        "build:editor": "pnpm build:blocks && pnpm build:storage && pnpm build:svg-renderer && pnpm build:render && pnpm build:vm && pnpm build:audio && pnpm build:l10n && pnpm build:paint && pnpm build:gui",
-        "build:compat-deps": "pnpm build:storage && pnpm build:svg-renderer && pnpm build:render && pnpm build:vm",
         "build:blocks": "pnpm --filter scratch-blocks build",
         "build:storage": "pnpm --filter scratch-storage build",
         "build:svg-renderer": "pnpm --filter @scratch/scratch-svg-renderer exec webpack",
@@ -23,15 +21,8 @@
         "build:l10n": "pnpm --filter scratch-l10n build",
         "build:paint": "pnpm --filter scratch-paint build",
         "build:gui": "pnpm --filter @scratch/scratch-gui run clean && pnpm --filter @scratch/scratch-gui run build:dist",
-        "build:web": "pnpm --filter @tesslo/hap build:web",
-        "build:player": "node scripts/trim-player-locales.mts && pnpm --filter @scratch/scratch-gui run build:dist-player && pnpm --filter @tesslo/hap build:player && node scripts/inline-player-template.mts",
         "lint": "eslint . && eslint -c eslint.config.engine.mjs vendor/scratch",
-        "lint:product": "eslint packages apps/host/ohos/web/src",
         "lint:engine": "eslint -c eslint.config.engine.mjs vendor/scratch",
-        "build:link:csharp": "node scripts/env.ts ensure --for link && node scripts/build-link-csharp.ts",
-        "build:hap": "node scripts/build-hap.ts",
-        "build:app": "node scripts/build-hap.ts --app --product release",
-        "dev:ohos": "node scripts/env.ts ensure --for signed && node scripts/dev-ohos.ts",
         "typecheck:scripts": "tsc -p scripts",
         "typecheck:product": "tsc -p packages/platform-adapter && tsc -p packages/formats && tsc -p packages/state && tsc -p packages/runtime && tsc -p packages/codegen && tsc -p packages/app",
         "test": "pnpm typecheck:scripts && pnpm typecheck:ui && pnpm test:product && pnpm test:compat && pnpm test:link && pnpm check:core && pnpm test:runtime",
@@ -50,7 +41,8 @@
         "sync:core-wasm": "node scripts/sync-core-wasm.mts",
         "build:desktop:ohos": "node scripts/build-desktop-ohos.mts",
         "sync:media-library": "node scripts/sync-media-library.mts",
-        "build:audio-wasm": "cargo build --manifest-path packages/Cargo.toml -p tesslo-audio-wasm --release --target wasm32-unknown-unknown && cp packages/target/wasm32-unknown-unknown/release/tesslo_audio_wasm.wasm apps/ui/public/wasm/tesslo_audio.wasm"
+        "build:audio-wasm": "cargo build --manifest-path packages/Cargo.toml -p tesslo-audio-wasm --release --target wasm32-unknown-unknown && cp packages/target/wasm32-unknown-unknown/release/tesslo_audio_wasm.wasm apps/ui/public/wasm/tesslo_audio.wasm",
+        "lint:product": "eslint packages apps/ui/src apps/desktop/src"
     },
     "engines": {
         "node": ">=22.18.0"

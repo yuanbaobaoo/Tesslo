@@ -83,20 +83,20 @@ loadDotEnv('.env');
 loadDotEnv('.env.toolchain');
 
 // HAP 工程根（hvigor 工作目录）
-export const appRoot = path.join(repoRoot, 'apps/host/ohos');
+export const appRoot = path.join(repoRoot, 'apps/desktop/gen/ohos');
 export const hapRoot = appRoot;
 // 离线编辑器源码与 webpack 产物
-export const webRoot = path.join(appRoot, 'web');
-export const webDist = path.join(webRoot, 'dist');
+export const webRoot = path.join(repoRoot, 'apps/ui/dist');
+export const webDist = webRoot;
 // HAP 内置资源目录（构建时生成，不入库）
 export const rawfileRoot = path.join(appRoot, 'entry/src/main/resources/rawfile');
 // 已入库的离线媒体库源目录（硬链接进 rawfile）
 export const mediaFetched = path.join(repoRoot, 'packages/assets/library');
 // 设备上应用包名与入口 Ability（hdc 启动/卸载用）
-export const bundleName = 'io.github.yuanbaobaoo.tesslo';
+export const bundleName = 'com.tesslo.desktop';
 // 调试身份（dev product）的包名：独立于正式版，可同机共存。须与
 // build-profile.template.json5 里 dev product 的 bundleName 一致（ensureDevProduct 校验）
-export const devBundleName = 'io.github.yuanbaobaoo.tesslo.dev';
+export const devBundleName = 'com.tesslo.desktop';
 export const abilityName = 'EntryAbility';
 
 // Windows 下 pnpm 是 .cmd，spawnSync 需要显式带后缀
@@ -370,7 +370,7 @@ function linkOrCopy(source: string, target: string): void {
 
 // 把离线素材以硬链接方式铺进 rawfile：不产生第二份数据。
 // rawfile 在 hvigor 打包期间只读；不要在 rawfile 内原地修改素材，
-// 否则硬链接会同时改到 apps/host/ohos/assets/fetched 的源文件。
+// 否则硬链接会同时改到离线素材源文件。
 function linkDir(source: string, target: string): void {
   fs.mkdirSync(target, {recursive: true});
   for (const entry of fs.readdirSync(source, {withFileTypes: true})) {
@@ -423,7 +423,7 @@ export function stageWebPayload(): void {
   if (fs.existsSync(mediaFetched)) {
     linkDir(mediaFetched, path.join(rawfileRoot, 'static/fetched'));
   } else {
-    console.warn('[ohos] apps/host/ohos/assets/fetched is missing; the offline library will be empty');
+    console.warn('[ohos] packages/assets/library is missing; the offline library will be empty');
   }
   removeMaps(rawfileRoot);
 }

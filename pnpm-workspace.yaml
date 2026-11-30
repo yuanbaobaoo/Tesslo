@@ -4,8 +4,6 @@ packages:
   # Rust crate（Cargo 工作区成员，不是 npm 包）
   - "!packages/core"
   - "!packages/core-wasm"
-  # 三原生壳：ohos = HarmonyOS HAP 工程(workspace 包)；android/ios 暂为规划文档
-  - "apps/host/*"
   # 兼容引擎：绞杀者收缩区，包名与 import 不变，仅目录归组（D7）
   - "vendor/scratch/*"
   - "apps/*"

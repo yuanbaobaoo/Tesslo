@@ -13,10 +13,10 @@
 
 | 分区 | 路径 | 语言政策 | 修改政策 |
 | --- | --- | --- | --- |
-| 产品层 | `packages/app` `state` `ui` `formats` `extensions` `platform-adapter`、`apps/host/ohos/web` | **TypeScript（strict）无例外**（D4'） | 自有代码，完全适用本规范 |
+| 产品层 | `packages/app` `state` `ui` `formats` `extensions` `platform-adapter`、`apps/ui` | **TypeScript（strict）无例外**（D4'） | 自有代码，完全适用本规范 |
 | 核心引擎 | `packages/core` `packages/core-wasm`（Rust，**Cargo 工作区根为 `packages/`**） | **Rust**（edition 2024） | 自有代码；语义移植处标注官方出处（§15） |
 | 兼容引擎 | `vendor/scratch/**`（gui/vm/render/blocks/paint/storage/…；迁移期仍在 `packages/scratch-*`） | 现状 JS；**接触即 TS**：改到的文件顺手迁移类型，不做专项 | **绞杀者（D7）**：引擎只出不进——新实现落产品层，被替换模块删除并登记 `docs/engine-rewrite.md`；引擎改动必跑兼容回归（§11） |
-| 宿主 | `apps/host/ohos/entry/**`（harmony 壳 = ArkTS+ArkWeb，**永久主线**，D9 v6 三原生壳）；Android 壳 `apps/host/android`（Kotlin）、iOS 壳 `apps/host/ios`（Swift）按需启动 | harmony 用 ArkTS；Android 用 Kotlin；iOS 用 Swift | 自有代码；服务成对启停、仅回环监听（§10）；三壳共用桥协议规格 |
+| 宿主 | `apps/desktop`（Tauri 2 + Rust，OHOS 生成工程在 `gen/ohos`） | Rust；生成的 ArkTS 壳不手改 | 自有代码；平台能力经 Tauri command / platform-adapter 封装，组件不直接 import Tauri API |
 | C# Link | `packages/scratch-link/{scratch-link-ohos,napi,src,test}` | C# / C++ | 自有实现，适用 §12/§13 |
 | C# Link 上游 | `packages/scratch-link/{scratch-link-common,scratch-link-win,scratch-link-mac,scratch-link-win-msix,ohos-net/runtime}` | — | 保持上游/外部原样；必要修改单独说明并评估 win/mac 影响 |
 
@@ -266,8 +266,8 @@ JSX/TSX 同理：
   `{ok:true,data} | {ok:false,error:PlatformError}`；二进制走
   `application/octet-stream`。
 - **只绑定 127.0.0.1**；不加鉴权逻辑（回环内无敏感面），不监听非回环地址。
-- 三原生壳共用桥协议规格（信封格式/端口表，见 `apps/host/common/`）；
-  harmony 壳在 `apps/host/ohos/entry`，Android/iOS 壳在 `apps/host/{android,ios}`
+- 平台能力统一经 `platform-adapter` → Tauri command；组件不直接 import Tauri API
+- OHOS 壳工程由 Tauri 生成到 `apps/desktop/gen/ohos`，视为生成物，不手工改
   （D9 v6：不引入跨平台 UI/壳框架）。
 
 ## 11. 测试与兼容回归
@@ -398,7 +398,7 @@ platform-adapter：零运行时依赖，不 import 产品层
 ### 14.3 生成物与密钥
 
 - 不提交生成物：`rawfile/`、`build/`、`dist/`、`oh_modules/`、
-  `node_modules/`、`*.hap`、`apps/host/**/build 产物`、
+  `node_modules/`、`*.hap`、`apps/desktop/gen/**/build 产物`、
   `packages/scratch-link/ohos-net/runtime/`、
   `packages/scratch-link/scratch-link-ohos/bin|obj/`、
   `packages/scratch-link/napi/*.so`。

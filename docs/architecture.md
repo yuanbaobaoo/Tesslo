@@ -8,31 +8,29 @@ Electron；编辑器作为 Web 应用运行在系统 ArkWeb 中，平台能力�
 ## 分层
 
 ```text
-packages/scratch-gui / scratch-vm / scratch-render / ...   Scratch 编辑器源码
-apps/host/ohos
-  web/                                                     编辑器 Web 入口与打包
-  entry/                                                   HAP entry 模块
-    src/main/ets/pages/Index.ets                           ArkWeb 页面
-    src/main/ets/entryability                              EntryAbility
-    src/main/ets/ble                                       BLE TCP 桥
-    src/main/ets/assets                                    离线素材 HTTP 服务
-  AppScope/                                                HAP 应用配置
-packages/scratch-link                                      Scratch Link（上游 common + OHOS 平台实现）
+apps/ui                     Vue 3 + TS 编辑器（Tauri WebView）
+apps/desktop                Tauri 2 + Rust 宿主；gen/ohos 为生成的 ArkTS 壳
+packages/                   引擎与产品域包
+  core / core-wasm          Rust 运行时（原生 + wasm）
+  render / blocks / paint / svg / audio-engine / audio-wasm
+  runtime / formats / project / assets / platform-adapter / app / scratch-link
+vendor/scratch              仅兼容测试与历史对照（R6 待删）
 ```
 
 ## 运行链路
 
 ```text
-UIAbility (ArkTS)
-  ├─ ArkWeb Web 组件 ── rawfile/index.html + main.js
-  │     └─ scratch-gui + scratch-vm + scratch-render
-  ├─ C# Scratch Link (NativeAOT) ── WebSocket 127.0.0.1:20111
-  ├─ BLE TCP 桥 ── 127.0.0.1:20113 ── @ohos.bluetooth.ble
-  └─ 素材服务 ── 127.0.0.1:20114 ── rawfile/static/fetched
+Tauri OHOS 壳（ArkTS，生成）
+  └─ WebView ── apps/ui（内嵌前端，custom-protocol）
+        ├─ CoreSession（wasm）── packages/core-wasm
+        ├─ Canvas2D / WebGL 渲染器
+        └─ AudioWorklet（JS + Rust audio-wasm）
+  └─ Rust 宿主（apps/desktop）── 项目库 / 素材 / 导出等 Tauri commands
 ```
 
-- 编辑器通过 `ws://127.0.0.1:20111/scratch/ble` 连接 C# Scratch Link。
-- Link 通过 20113 把扫描与 GATT 命令交给 ArkTS；ArkTS 负责系统蓝牙 API。
+- UI 只经 `platform-adapter` 调宿主，不直接 import Tauri API。
+- 旧 ArcWeb/ArkTS 三壳与 C# Link 流水线已删除，保留在 git 历史；
+  BLE/Link 接入新壳仍待办。
 - 默认素材库不入 JS bundle。Web 端 `WebStorageHelper` 从 20114 读取
   `rawfile/static/fetched`，避免依赖 `resource://` 的 fetch 行为。
 - 角色/造型/背景库的缩略图使用同一个 20114 服务；`/internalapi/asset/` 请求

@@ -939,7 +939,7 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
 | --- | --- | --- |
 | UI / 壳骨架 | ✅（2026-11-30） | `apps/ui`：Vue 3.5 + TS + Vite，typecheck/build 通过；`apps/desktop`（无 `src-tauri`）`cargo check` 与 debug 构建通过；正式壳 + Vue UI + wasm 运行时在鸿蒙模拟器跑通（IPC + 舞台渲染） |
 | Vue 舞台（示例作品） | ✅（2026-11-30） | 示例 `.sb3` 资产随 UI 提供；`CoreSession`（`renderer: true`）驱动拍，Canvas2D 按帧画舞台/角色/气泡/画笔；绿旗/停止/角色列表/步数与线程 |
-| D 宿主迁移与删壳 | 进行中 | D2 项目库、D4 `.sb3` 导入（选择器/去重/带脚本运行）、D1 全量素材库（341 角色/85 背景/896 造型/354 声音）、封面缩略图已在模拟器验证；剩 D3 BLE/Link、HTML 播放器导出、D5–D6 删壳 |
+| D 宿主迁移与删壳 | 基本完成 | D2/D4/D1 与 HTML 导出已验证；**D5/D6 已删除 `apps/host`**，`apps/` 只剩 `ui` + `desktop`。剩 D3 BLE/Link 接入新壳、发布 CI/签名迁移 |
 | R0 技术验证 | ✅ | 模型 + 代表 opcode + 调度器 + 逐拍差分；原生 0.137µs/步，wasm 5 万步 13.7ms |
 | R1 模型与积木数据桥 | ✅（变量/注释事件待补） | XML↔积木、影子块、mutation、事件增量；迁移期桥，S2 由 Rust 积木引擎取代 |
 | R2 调度与编译 | ✅ 主体 | 单执行体、帽子重启/忽略、克隆上限、广播并等待、边沿帽子、发光数据 |
@@ -1214,6 +1214,16 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
   收藏“示例作品” → 只看收藏 → 仅剩该卡片；按钮切换为“显示全部”。
 
     ![模拟器：只看收藏](assets/p3-ohos-favorites-filter-2026-12-01.jpg)
+
+- **D5/D6 删除旧壳（2026-12-01）**：`apps/host`（926 MB，含 ohos/
+  android/ios）整体删除，`apps/` 只剩 `ui` 与 `desktop`；pnpm
+  workspace/锁文件移除 host，删除 `build:hap`/`build:web`/`build:player`/
+  `dev:ohos`/`build:link:csharp`/`build:compat-deps` 等旧脚本、旧
+  `ohos-hap.yml` 与两个只测旧壳的单测；`ohos-common` 路径改到
+  `apps/desktop/gen/ohos`，coding-rules 的宿主层说明改为 Tauri。
+  删除后 `pnpm test`、`pnpm build:ui`、`build-desktop-ohos`、HAP 安装
+  启动均通过。旧代码保留在 git 历史（tag `pre-d5-host-delete`）。
+  **遗留**：D3 BLE/Link 与发布签名/CI 仍需迁到新壳。
 
 - **R6 素材元数据固化（2026-12-01）**：`sprites/backdrops/costumes/sounds`
   四份清单复制到 `packages/assets/library-meta/`，`sync-media-library`

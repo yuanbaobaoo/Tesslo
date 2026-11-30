@@ -1,7 +1,7 @@
 // 单文件 HTML 执行文件的组装协议（P1 导出线）。
 // 结构：player 模板（含内联 bundle）+ <script type="application/json"> 内嵌项目数据。
 // 模板由 webpack.player 构建产物内联生成，宿主 AssetServer 从 rawfile 服务；
-// 组装在 web 装配层（apps/host/ohos/web/src/exporter.ts）或宿主 ProjectServer 完成，
+// 组装在 apps/ui 的导出流程或宿主 ProjectServer 完成，
 // 两侧共用本模块定义的占位符协议；本模块只做纯字符串处理。
 
 // 数据块成员名（player.html 内嵌数据）
