@@ -166,7 +166,8 @@ export class Player {
         this.skins = await ProjectSkins.load(
             project,
             assets,
-            (bytes, width, height) => this.session?.rasterizeSvg(bytes, width, height) ?? null
+            (bytes, width, height) => this.session?.rasterizeSvg(bytes, width, height) ?? null,
+            bytes => this.session?.measureSvg(bytes) ?? null
         );
         this.session.loadProject(projectJson);
         // 造型尺寸与皮肤几何回填核心：渲染决策与边缘反弹都在 Rust 侧。
@@ -205,7 +206,8 @@ export class Player {
             const skins = await ProjectSkins.load(
                 JSON.parse(projectJson) as ProjectJson,
                 this.assets,
-                (bytes, width, height) => this.session?.rasterizeSvg(bytes, width, height) ?? null
+                (bytes, width, height) => this.session?.rasterizeSvg(bytes, width, height) ?? null,
+                bytes => this.session?.measureSvg(bytes) ?? null
             );
             if (token !== this.reloadToken) {
                 return;
@@ -252,6 +254,11 @@ export class Player {
     /** 载入像素到画板。 */
     public paintLoad(data: Uint8ClampedArray): boolean {
         return this.session?.paintLoad(data) ?? false;
+    }
+
+    /** Rust SVG 固有尺寸。 */
+    public measureSvg(bytes: Uint8Array): {width: number; height: number} | null {
+        return this.session?.measureSvg(bytes) ?? null;
     }
 
     /** Rust SVG 栅格化。 */

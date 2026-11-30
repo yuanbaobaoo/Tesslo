@@ -991,6 +991,44 @@ pub unsafe extern "C" fn tesslo_svg_rasterize(
     }
 }
 
+thread_local! {
+    /// 最近一次 SVG 固有尺寸。
+    static SVG_SIZE: std::cell::Cell<(f32, f32)> = const { std::cell::Cell::new((0.0, 0.0)) };
+}
+
+/// 读取 SVG 固有尺寸。
+///
+/// # Safety
+///
+/// `pointer` 必须指向至少 `length` 字节的有效 wasm 线性内存。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tesslo_svg_measure(pointer: *const u8, length: usize) -> i32 {
+    if pointer.is_null() {
+        return -1;
+    }
+    // SAFETY: 调用方保证 [pointer, pointer+length) 在 wasm 线性内存内。
+    let bytes = unsafe { std::slice::from_raw_parts(pointer, length) };
+    match tesslo_svg::intrinsic_size(bytes) {
+        Some((width, height)) => {
+            SVG_SIZE.with(|size| size.set((width as f32, height as f32)));
+            0
+        }
+        None => -1,
+    }
+}
+
+/// 固有尺寸宽。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_svg_intrinsic_width() -> f32 {
+    SVG_SIZE.with(std::cell::Cell::get).0
+}
+
+/// 固有尺寸高。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_svg_intrinsic_height() -> f32 {
+    SVG_SIZE.with(std::cell::Cell::get).1
+}
+
 /// 栅格化结果宽度。
 #[unsafe(no_mangle)]
 pub extern "C" fn tesslo_svg_width() -> u32 {

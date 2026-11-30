@@ -96,7 +96,8 @@ export class ProjectSkins {
     static async load(
         project: ProjectJson,
         assets: AssetCache,
-        rasterizeSvg?: (bytes: Uint8Array, width: number, height: number) => {width: number; height: number; data: Uint8ClampedArray} | null
+        rasterizeSvg?: (bytes: Uint8Array, width: number, height: number) => {width: number; height: number; data: Uint8ClampedArray} | null,
+        measureSvg?: (bytes: Uint8Array) => {width: number; height: number} | null
     ): Promise<ProjectSkins> {
         const skins = new Map<string, Skin>();
         const failures: string[] = [];
@@ -110,7 +111,7 @@ export class ProjectSkins {
                 const id = nextId;
                 nextId += 1;
                 jobs.push(
-                    ProjectSkins.loadOne(costume, assets, id, rasterizeSvg).then(
+                    ProjectSkins.loadOne(costume, assets, id, rasterizeSvg, measureSvg).then(
                         skin => {
                             skins.set(costume.md5ext, skin);
                         },
@@ -137,7 +138,8 @@ export class ProjectSkins {
         costume: CostumeJson,
         assets: AssetCache,
         id: number,
-        rasterizeSvg?: (bytes: Uint8Array, width: number, height: number) => {width: number; height: number; data: Uint8ClampedArray} | null
+        rasterizeSvg?: (bytes: Uint8Array, width: number, height: number) => {width: number; height: number; data: Uint8ClampedArray} | null,
+        measureSvg?: (bytes: Uint8Array) => {width: number; height: number} | null
     ): Promise<Skin> {
         const bytes = await assets.get(costume.md5ext);
         const resolution = costume.bitmapResolution ?? 1;
@@ -146,9 +148,10 @@ export class ProjectSkins {
         let width: number;
         let height: number;
         if (svg && rasterizeSvg !== undefined) {
-            // SVG 物理尺寸按旋转中心的两倍估算，再用 Rust 栅格化。
-            width = Math.max(1, Math.round((costume.rotationCenterX ?? 240) * 2));
-            height = Math.max(1, Math.round((costume.rotationCenterY ?? 180) * 2));
+            // 优先用 SVG 固有尺寸，失败再按旋转中心的两倍估算。
+            const measured = measureSvg?.(new Uint8Array(bytes)) ?? null;
+            width = Math.max(1, Math.round(measured?.width ?? (costume.rotationCenterX ?? 240) * 2));
+            height = Math.max(1, Math.round(measured?.height ?? (costume.rotationCenterY ?? 180) * 2));
             const raster = rasterizeSvg(new Uint8Array(bytes), width, height);
             if (raster === null) {
                 const fallback = await loadImage(bytes, costume.md5ext);

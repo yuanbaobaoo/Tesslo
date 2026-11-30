@@ -112,6 +112,12 @@ export interface CoreExports {
     tesslo_svg_height(): number;
     /** 栅格化 RGBA 地址。 */
     tesslo_svg_pixels(): number;
+    /** 读取 SVG 固有尺寸。 */
+    tesslo_svg_measure(pointer: number, length: number): number;
+    /** 固有尺寸宽。 */
+    tesslo_svg_intrinsic_width(): number;
+    /** 固有尺寸高。 */
+    tesslo_svg_intrinsic_height(): number;
     /** 画板宽度。 */
     tesslo_paint_width(): number;
     /** 画板高度。 */
@@ -382,6 +388,27 @@ export class CoreSession {
             width * height * 4
         ).slice();
         return {width, height, data};
+    }
+
+    /**
+     * 读取 SVG 固有尺寸。
+     *
+     * @param bytes - SVG 字节。
+     */
+    public measureSvg(bytes: Uint8Array): {width: number; height: number} | null {
+        const pointer = this.exports.tesslo_alloc(bytes.length);
+        if (pointer === 0) {
+            return null;
+        }
+        new Uint8Array(this.exports.memory.buffer, pointer, bytes.length).set(bytes);
+        const code = this.exports.tesslo_svg_measure(pointer, bytes.length);
+        this.exports.tesslo_free(pointer, bytes.length);
+        if (code !== 0) {
+            return null;
+        }
+        const width = this.exports.tesslo_svg_intrinsic_width();
+        const height = this.exports.tesslo_svg_intrinsic_height();
+        return width > 0 && height > 0 ? {width, height} : null;
     }
 
     /**

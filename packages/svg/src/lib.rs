@@ -13,6 +13,17 @@ pub struct RasterImage {
     pub pixels: Vec<u8>,
 }
 
+/// 读取 SVG 的固有尺寸（宽，高）。
+///
+/// @param svg - SVG 字节。
+/// @returns 尺寸；解析失败为 None。
+pub fn intrinsic_size(svg: &[u8]) -> Option<(u32, u32)> {
+    let tree = resvg::usvg::Tree::from_data(svg, &resvg::usvg::Options::default()).ok()?;
+    let width = tree.size().width().round().max(1.0) as u32;
+    let height = tree.size().height().round().max(1.0) as u32;
+    Some((width, height))
+}
+
 /// 把 SVG 栅格化为指定尺寸。
 ///
 /// @param svg - SVG 字节。
@@ -81,6 +92,12 @@ mod tests {
         let index = (5 * 10 + 5) * 4;
         assert!(image.pixels[index] > 240);
         assert!(image.pixels[index + 1] < 10);
+    }
+
+    #[test]
+    fn measures_intrinsic_size() {
+        let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="20"><rect width="10" height="20" fill="#000"/></svg>"##;
+        assert_eq!(intrinsic_size(svg), Some((10, 20)));
     }
 
     #[test]
