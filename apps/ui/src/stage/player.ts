@@ -218,6 +218,17 @@ export class Player {
     }
 
     /**
+     * 舞台命中测试（编辑器拖拽角色用）。
+     *
+     * @param x - 舞台坐标 X。
+     * @param y - 舞台坐标 Y。
+     * @returns 目标 ID；未命中为 null。
+     */
+    public hitTest(x: number, y: number): string | null {
+        return this.session?.hitTest(x, y) ?? null;
+    }
+
+    /**
      * 排布一个目标的积木。
      *
      * @param blocksJson - 目标 JSON 里的 `blocks` 对象。

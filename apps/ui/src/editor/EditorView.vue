@@ -92,6 +92,14 @@ const blockElements = ref<readonly BlockElement[]>([]);
 const selectedBlock = ref<{blockId: string; scriptId: string; x: number; y: number} | null>(null);
 // 撤销历史（工程 JSON 快照）
 const history = ref<readonly string[]>([]);
+// 舞台拖拽角色状态
+const stageDrag = ref<{
+    id: string;
+    name: string;
+    x: number;
+    y: number;
+    moved: boolean;
+} | null>(null);
 // 已选中、等待插入槽位的报告器
 const pendingReporter = ref<PaletteEntry | null>(null);
 // 正在编辑的报告器（点报告器槽位设置）
@@ -428,6 +436,74 @@ const pickerItems = computed<readonly PickerItem[]>(() => {
         costume: item
     }));
 });
+
+/** 屏幕坐标 → 舞台坐标。 */
+const stagePoint = (event: PointerEvent): {x: number; y: number} | null => {
+    const element = canvas.value;
+    if (element === null) {
+        return null;
+    }
+    const rect = element.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) {
+        return null;
+    }
+    return {
+        x: ((event.clientX - rect.left) / rect.width) * 480 - 240,
+        y: 180 - ((event.clientY - rect.top) / rect.height) * 360
+    };
+};
+
+/** 按下舞台：命中角色则准备拖拽。 */
+const stagePointerDown = (event: PointerEvent): void => {
+    const point = stagePoint(event);
+    if (point === null) {
+        return;
+    }
+    const id = player?.hitTest(point.x, point.y);
+    if (id === null || id === undefined) {
+        return;
+    }
+    const target = working.value.targets.find(item => (item.id ?? item.name) === id);
+    if (target === undefined || target.isStage === true) {
+        return;
+    }
+    stageDrag.value = {
+        id,
+        name: target.name ?? '角色',
+        x: point.x,
+        y: point.y,
+        moved: false
+    };
+};
+
+/** 拖动中：更新虚影。 */
+const stagePointerMove = (event: PointerEvent): void => {
+    const drag = stageDrag.value;
+    const point = stagePoint(event);
+    if (drag === null || point === null) {
+        return;
+    }
+    drag.x = point.x;
+    drag.y = point.y;
+    drag.moved = true;
+};
+
+/** 松开：落点写回工程并重载。 */
+const stagePointerUp = (): void => {
+    const drag = stageDrag.value;
+    stageDrag.value = null;
+    if (drag === null || !drag.moved) {
+        return;
+    }
+    const project = cloneProject();
+    const target = project.targets.find(item => (item.id ?? item.name) === drag.id);
+    if (target === undefined) {
+        return;
+    }
+    target.x = Math.max(-240, Math.min(240, Math.round(drag.x)));
+    target.y = Math.max(-180, Math.min(180, Math.round(drag.y)));
+    commit(project);
+};
 
 onMounted(async () => {
     const firstSprite = working.value.targets.findIndex(target => target.isStage !== true);
@@ -1725,7 +1801,13 @@ const switchCostume = (event: Event): void => {
                     v-show="view === 'stage'"
                     class="stage-panel__canvas"
                 >
-                    <canvas ref="canvas" />
+                    <canvas
+                        ref="canvas"
+                        @pointerdown="stagePointerDown"
+                        @pointermove="stagePointerMove"
+                        @pointerup="stagePointerUp"
+                        @pointercancel="stagePointerUp"
+                    />
                 </div>
                 <div
                     v-if="view === 'blocks'"

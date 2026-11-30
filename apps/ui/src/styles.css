@@ -975,3 +975,16 @@ body {
     background: transparent;
     pointer-events: none;
 }
+
+/* 舞台拖拽角色的跟随虚影 */
+.stage-drag-ghost {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    padding: 0.25rem 0.5rem;
+    border-radius: 999px;
+    background: rgb(76 151 255 / 85%);
+    color: var(--t-ui-white);
+    font-size: var(--t-font-size-sm);
+    pointer-events: none;
+    white-space: nowrap;
+}
