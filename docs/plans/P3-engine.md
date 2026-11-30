@@ -805,7 +805,8 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
       `lookup_variable`（原先只查本地导致读 0），输入解析支持
       `[12, 名字, ID]` 变量输入。`legacy_control_while_for_each_counters_and_all_at_once`
       单测覆盖 while/for_each/计数器/all-at-once，并核对了变量终值；
-      计数器三件套已进 Vue 调色板“控制”分类。
+      计数器三件套已进 Vue 调色板“控制”分类；模拟器复验：控制分类
+      可见“计数器加一 / 清零计数器 / 计数器”。
 - [ ] 剩余 2 个 opcode：**像素级**碰到颜色（`sensing_touchingcolor` /
       `sensing_coloristouchingcolor`，要等渲染器提供像素缓冲）
 - [ ] `value/`：`Cast`、数字格式化、字符串比较、NaN / Infinity 边界
@@ -1111,6 +1112,12 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
   参数行步进在桌面浏览器验证（随机数 1 到 10 → +1 → 1 到 11）。
 
     ![报告器面板与取出](assets/p3-ohos-blocks-reporter-edit-2026-11-30.jpg)
+
+- **计数器进调色板（2026-12-01 复核）**：模拟器打开积木视图 → 控制
+  分类，三个计数器积木显示在“等待直到”之后；应用仍以 canvas2d 回退
+  正常运行。
+
+    ![控制分类中的计数器积木](assets/p3-ohos-counter-palette-2026-12-01.jpg)
 
 - **S1 后半：WebGL 后端（2026-11-30）**：`WebGLRenderer` 消费 Rust
   显示列表：按 md5ext 缓存纹理、3×3 矩阵变换、透明度/亮度 uniform、
