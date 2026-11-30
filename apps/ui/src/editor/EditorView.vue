@@ -583,6 +583,14 @@ const openPaint = async (): Promise<void> => {
     }
     try {
         const bytes = await props.assets.get(editable.md5ext);
+        if (editable.mime === 'image/svg+xml') {
+            const raster = player?.rasterizeSvg(new Uint8Array(bytes), 480, 360);
+            if (raster !== null && raster !== undefined) {
+                player?.paintLoad(raster.data);
+                renderPaint();
+            }
+            return;
+        }
         const url = URL.createObjectURL(new Blob([bytes], {type: editable.mime}));
         const image = new Image();
         await new Promise<void>((resolve, reject) => {

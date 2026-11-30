@@ -249,6 +249,11 @@ export class Player {
         return this.session?.paintLoad(data) ?? false;
     }
 
+    /** Rust SVG 栅格化。 */
+    public rasterizeSvg(bytes: Uint8Array, width: number, height: number): {width: number; height: number; data: Uint8ClampedArray} | null {
+        return this.session?.rasterizeSvg(bytes, width, height) ?? null;
+    }
+
     /**
      * 画线。
      */

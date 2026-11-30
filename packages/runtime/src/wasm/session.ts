@@ -104,6 +104,14 @@ export interface CoreExports {
     tesslo_paint_undo(): number;
     /** 画板像素地址。 */
     tesslo_paint_pixels(): number;
+    /** SVG 栅格化。 */
+    tesslo_svg_rasterize(pointer: number, length: number, width: number, height: number): number;
+    /** 栅格化宽度。 */
+    tesslo_svg_width(): number;
+    /** 栅格化高度。 */
+    tesslo_svg_height(): number;
+    /** 栅格化 RGBA 地址。 */
+    tesslo_svg_pixels(): number;
     /** 画板宽度。 */
     tesslo_paint_width(): number;
     /** 画板高度。 */
@@ -374,6 +382,41 @@ export class CoreSession {
             width * height * 4
         ).slice();
         return {width, height, data};
+    }
+
+    /**
+     * 把 SVG 等比栅格化到指定画布。
+     *
+     * @param bytes - SVG 字节。
+     * @param width - 宽。
+     * @param height - 高。
+     */
+    public rasterizeSvg(bytes: Uint8Array, width: number, height: number): {width: number; height: number; data: Uint8ClampedArray} | null {
+        const pointer = this.exports.tesslo_alloc(bytes.length);
+        if (pointer === 0) {
+            return null;
+        }
+        new Uint8Array(this.exports.memory.buffer, pointer, bytes.length).set(bytes);
+        const code = this.exports.tesslo_svg_rasterize(pointer, bytes.length, width, height);
+        this.exports.tesslo_free(pointer, bytes.length);
+        if (code !== 0) {
+            return null;
+        }
+        const outputWidth = this.exports.tesslo_svg_width();
+        const outputHeight = this.exports.tesslo_svg_height();
+        const pixels = this.exports.tesslo_svg_pixels();
+        if (outputWidth === 0 || outputHeight === 0 || pixels === 0) {
+            return null;
+        }
+        return {
+            width: outputWidth,
+            height: outputHeight,
+            data: new Uint8ClampedArray(
+                this.exports.memory.buffer,
+                pixels,
+                outputWidth * outputHeight * 4
+            ).slice()
+        };
     }
 
     /**

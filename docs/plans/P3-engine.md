@@ -1143,6 +1143,15 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
     调色板/布局，原语分发缺失）。补上 RGB→HSV 转换与分发、单测后，
     模拟器轨迹变为红色粗圆环：`line d=4.0 c=1,0,0,1`。
 
+- **S5 Rust SVG 栅格化（2026-12-01）**：新增 `packages/svg`（resvg 0.45 /
+  tiny-skia）：等比 contain 到目标画布，含单测；wasm 导出
+  `tesslo_svg_rasterize` 与像素指针，`CoreSession.rasterizeSvg` 拷贝 RGBA。
+  画板的 SVG 回填已改为 **Rust 栅格化**（不再用 WebView Image）。模拟器
+  验证：cat SVG → 画板（Rust 输出整只猫）→ 加红线 → 保存为 PNG 造型，
+  舞台显示。核心 wasm 因 resvg 增大到约 3.1 MB。
+
+    ![模拟器：Rust 栅格化 SVG 后进画板](assets/p3-ohos-svg-rust-2026-12-01.jpg)
+
 - **S3 SVG 造型进画板（2026-12-01）**：当前造型为 SVG 时，先由 WebView
   栅格化回填画板（标题仍是“画板”，保存为**新 PNG 造型**）；PNG 才走
   覆盖编辑。模拟器验证：新项目的 cat SVG → 画板回填整只猫 → 加红线 →
