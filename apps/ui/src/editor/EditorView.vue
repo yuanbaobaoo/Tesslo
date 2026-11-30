@@ -542,8 +542,8 @@ const stagePointerUp = (): void => {
     commit(project);
 };
 
-/** 当前造型若为 PNG，返回可编辑信息。 */
-const editableCostume = (): {md5ext: string} | null => {
+/** 当前造型若为位图/矢量图，返回回填信息。 */
+const editableCostume = (): {md5ext: string; overwrite: boolean; mime: string} | null => {
     const target = working.value.targets[selectedIndex.value];
     if (target === undefined) {
         return null;
@@ -553,13 +553,20 @@ const editableCostume = (): {md5ext: string} | null => {
     if (costume === undefined || typeof costume.md5ext !== 'string') {
         return null;
     }
-    return costume.md5ext.toLowerCase().endsWith('.png') ? {md5ext: costume.md5ext} : null;
+    const lower = costume.md5ext.toLowerCase();
+    if (lower.endsWith('.png')) {
+        return {md5ext: costume.md5ext, overwrite: true, mime: 'image/png'};
+    }
+    if (lower.endsWith('.svg')) {
+        return {md5ext: costume.md5ext, overwrite: false, mime: 'image/svg+xml'};
+    }
+    return null;
 };
 
 /** 打开画板；当前造型是 PNG 时回填像素。 */
 const openPaint = async (): Promise<void> => {
     const editable = editableCostume();
-    paintEditing.value = editable !== null;
+    paintEditing.value = editable?.overwrite === true;
     try {
         player?.paintNew(480, 360);
     } catch (cause) {
@@ -576,7 +583,7 @@ const openPaint = async (): Promise<void> => {
     }
     try {
         const bytes = await props.assets.get(editable.md5ext);
-        const url = URL.createObjectURL(new Blob([bytes], {type: 'image/png'}));
+        const url = URL.createObjectURL(new Blob([bytes], {type: editable.mime}));
         const image = new Image();
         await new Promise<void>((resolve, reject) => {
             image.addEventListener('load', () => resolve());
