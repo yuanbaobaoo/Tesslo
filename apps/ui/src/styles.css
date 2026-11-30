@@ -549,8 +549,8 @@ body {
 }
 
 .sidebar__add-button {
-    min-height: 2rem;
-    padding: 0 0.5rem;
+    min-height: var(--t-touch-target);
+    padding: 0 0.75rem;
     border: 0;
     border-radius: var(--t-radius);
     background: var(--t-ui-secondary);
