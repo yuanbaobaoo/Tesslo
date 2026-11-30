@@ -549,6 +549,8 @@ const openPaint = (): void => {
         console.error('paint open failed', cause);
     }
     paintOpen.value = true;
+    paintTool.value = 'brush';
+    paintStatus.value = '';
     paintLast = null;
     void nextTick(() => {
         paintClear();

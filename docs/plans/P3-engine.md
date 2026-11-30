@@ -1154,6 +1154,8 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
 
     ![模拟器：矩形工具保存为造型](assets/p3-ohos-paint-rect-2026-12-01.jpg)
 
+    ![模拟器：橡皮擦出透明缺口](assets/p3-ohos-paint-eraser-2026-12-01.jpg)
+
 - **S3 画板首个闭环（2026-12-01）**：Rust 画布接 wasm（新建/清空/线条/
   矩形/椭圆/油漆桶/像素），Vue 侧新增“画板”弹窗：颜色、粗细、清空、
   笔刷预览由 wasm 光栅输出；保存时导出 PNG、以 32 位十六进制素材名写入
