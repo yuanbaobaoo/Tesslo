@@ -1011,6 +1011,10 @@ pub extern "C" fn tesslo_paint_new(width: u32, height: u32) -> i32 {
 /// @param pointer - 像素地址。
 /// @param length - 长度（必须等于 width*height*4）。
 /// @returns 0 成功。
+///
+/// # Safety
+///
+/// `pointer` 必须指向至少 `length` 字节的有效 wasm 线性内存。
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn tesslo_paint_load(pointer: *const u8, length: usize) -> i32 {
     if pointer.is_null() {
