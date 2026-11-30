@@ -13,6 +13,7 @@ import EditorView from './editor/EditorView.vue';
 import {fingerprintProject, sb3ToTess} from '@tesslo/formats';
 
 import LibraryView from './library/LibraryView.vue';
+import PlayerView from './player/PlayerView.vue';
 import {AssetCache} from './stage/assets.ts';
 
 /** 当前打开的作品。 */
@@ -27,6 +28,8 @@ interface OpenProject {
 
 // Tauri 壳里用项目库；浏览器里只跑内置示例
 const host = isTauriHost() ? desktopProjects : null;
+// 是否处于整屏播放器
+const playing = ref(false);
 // 当前视图
 const view = ref<'library' | 'editor'>('editor');
 // 作品库列表
@@ -367,6 +370,13 @@ onMounted(async () => {
 </script>
 
 <template>
+    <PlayerView
+        v-if="playing && current !== null"
+        :name="current.name"
+        :project-json="current.projectJson"
+        :assets="current.assets"
+        @close="playing = false"
+    />
     <LibraryView
         v-if="view === 'library' && host !== null"
         :items="projects"
@@ -393,6 +403,7 @@ onMounted(async () => {
         :host-error="hostError"
         :write-asset="writeAsset"
         @save="save"
+        @play="playing = true"
         @export="exportSb3"
         @update="updateProject"
         @back="toLibrary"

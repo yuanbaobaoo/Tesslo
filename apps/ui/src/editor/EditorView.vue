@@ -55,6 +55,7 @@ const props = defineProps<{
 const emit = defineEmits<{
     back: [];
     save: [thumbnail: string | null];
+    play: [];
     export: [];
     update: [projectJson: string];
 }>();
@@ -1985,6 +1986,13 @@ const switchCostume = (event: Event): void => {
                 TESSLO
             </h1>
             <div class="shell__actions">
+                    <button
+                        type="button"
+                        class="shell__button"
+                        @click="emit('play')"
+                    >
+                        播放
+                    </button>
                 <span class="shell__project">{{ props.name }}</span>
                 <button
                     v-if="props.canSave"
