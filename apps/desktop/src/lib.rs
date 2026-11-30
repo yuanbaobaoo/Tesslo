@@ -40,11 +40,14 @@ pub fn run() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             host_info,
+            projects::storage_root,
             projects::project_list,
             projects::project_create,
             projects::project_read,
             projects::project_save,
             projects::project_asset,
+            projects::project_write_asset,
+            projects::project_assets,
             projects::project_rename,
             projects::project_duplicate,
             projects::project_delete,

@@ -1,166 +1,280 @@
 <script setup lang="ts">
-import {onBeforeUnmount, onMounted, ref} from 'vue';
+import {onMounted, ref, shallowRef} from 'vue';
 
-import {hostInfo, isTauriHost} from '@tesslo/platform-adapter';
+import {
+    desktopProjects,
+    isTauriHost,
+    type DesktopProjectSummary
+} from '@tesslo/platform-adapter';
 
-import {Player, type PlayerState} from './stage/player.ts';
+import EditorView from './editor/EditorView.vue';
+import LibraryView from './library/LibraryView.vue';
+import {AssetCache} from './stage/assets.ts';
 
-// 舞台画布；播放器在挂载后接管
-const canvas = ref<HTMLCanvasElement | null>(null);
-// 壳名称（浏览器里显示 ArkWeb / 浏览器）
-const host = ref<string>('浏览器');
-// 播放器状态
-const state = ref<PlayerState>({
-    running: false,
-    steps: 0,
-    threads: 0,
-    targets: [],
-    soundsPlayed: 0,
-    audioError: '',
-    error: ''
-});
-// 作品加载状态
-const loading = ref(true);
-// 启动错误（载入失败时显示）
+/** 当前打开的作品。 */
+interface OpenProject {
+    readonly id: string;
+    readonly name: string;
+    readonly projectJson: string;
+    readonly assets: AssetCache;
+    readonly canSave: boolean;
+}
+
+// Tauri 壳里用项目库；浏览器里只跑内置示例
+const host = isTauriHost() ? desktopProjects : null;
+// 当前视图
+const view = ref<'library' | 'editor'>('editor');
+// 作品库列表
+const projects = ref<readonly DesktopProjectSummary[]>([]);
+// 列表加载中
+const loading = ref(false);
+// 列表错误
 const failure = ref('');
-// 播放器实例（卸载时释放）
-let player: Player | null = null;
+// 编辑器里的宿主错误（保存/读取）
+const hostError = ref('');
+// 保存提示
+const savedLabel = ref('');
+// 作品库根（诊断展示）
+const storagePath = ref('');
+// 当前作品；null 表示还没打开
+const current = shallowRef<OpenProject | null>(null);
+// 切换作品时强制重建编辑器（释放播放器与音频上下文）
+const editorKey = ref(0);
 
-onMounted(async () => {
-    if (isTauriHost()) {
-        try {
-            host.value = (await hostInfo()).name;
-        } catch {
-            host.value = 'Tauri';
+/** 读取内置示例的 project.json。 */
+const demoProject = async (): Promise<Record<string, unknown>> => {
+    const response = await fetch(new URL('demo/project.json', document.baseURI));
+    if (!response.ok) {
+        throw new Error(`读取示例作品失败：${response.status}`);
+    }
+    return (await response.json()) as Record<string, unknown>;
+};
+
+/** 读取内置示例的素材字节。 */
+const demoAsset = async (md5ext: string): Promise<ArrayBuffer> => {
+    const response = await fetch(new URL(`demo/${md5ext}`, document.baseURI));
+    if (!response.ok) {
+        throw new Error(`读取示例素材失败：${response.status}`);
+    }
+    return await response.arrayBuffer();
+};
+
+/**
+ * 从工程 JSON 里收集素材名（造型 + 声音）。
+ *
+ * @param project - `project.json`。
+ * @returns 去重后的素材名。
+ */
+const assetNames = (project: Record<string, unknown>): string[] => {
+    const names = new Set<string>();
+    const targets = Array.isArray(project['targets']) ? project['targets'] : [];
+    for (const target of targets) {
+        if (target === null || typeof target !== 'object') {
+            continue;
+        }
+        for (const key of ['costumes', 'sounds'] as const) {
+            const items = (target as Record<string, unknown>)[key];
+            if (!Array.isArray(items)) {
+                continue;
+            }
+            for (const item of items) {
+                if (item !== null && typeof item === 'object') {
+                    const md5ext = (item as {md5ext?: unknown}).md5ext;
+                    if (typeof md5ext === 'string') {
+                        names.add(md5ext);
+                    }
+                }
+            }
         }
     }
-    const element = canvas.value;
-    if (element === null) {
-        failure.value = '舞台画布未就绪';
-        loading.value = false;
+    return [...names];
+};
+
+/** 刷新作品库。 */
+const refresh = async (): Promise<void> => {
+    if (host === null) {
         return;
     }
+    loading.value = true;
+    failure.value = '';
     try {
-        player = new Player(element, next => {
-            state.value = next;
-        });
-        const response = await fetch(new URL('demo/project.json', document.baseURI));
-        if (!response.ok) {
-            throw new Error(`读取示例作品失败：${response.status}`);
-        }
-        await player.load(await response.text(), new URL('demo/', document.baseURI).href);
-        player.start();
+        projects.value = await host.list();
+        storagePath.value = await host.storageRoot();
     } catch (cause) {
         failure.value = cause instanceof Error ? cause.message : String(cause);
     } finally {
         loading.value = false;
     }
-});
+};
 
-onBeforeUnmount(() => {
-    player?.dispose();
-    player = null;
-});
+/** 打开作品。 */
+const open = async (id: string): Promise<void> => {
+    if (host === null) {
+        return;
+    }
+    hostError.value = '';
+    try {
+        const bundle = await host.read(id);
+        current.value = {
+            id,
+            name: bundle.meta.name,
+            projectJson: JSON.stringify(bundle.project),
+            assets: new AssetCache(md5ext => host.asset(id, md5ext)),
+            canSave: true
+        };
+        savedLabel.value = '';
+        view.value = 'editor';
+        editorKey.value += 1;
+    } catch (cause) {
+        failure.value = cause instanceof Error ? cause.message : String(cause);
+    }
+};
 
-/** 绿旗。 */
-const start = (): void => {
+/**
+ * 新建作品：复制内置示例的工程与素材。
+ *
+ * @param name - 项目名。
+ * @param openAfter - 创建后是否直接打开（首次启动的示例留在列表页）。
+ */
+const create = async (name: string, openAfter = true): Promise<void> => {
+    if (host === null) {
+        return;
+    }
     failure.value = '';
-    player?.start();
+    try {
+        const project = await demoProject();
+        const summary = await host.create(name, project);
+        for (const md5ext of assetNames(project)) {
+            const bytes = await demoAsset(md5ext);
+            await host.writeAsset(summary.id, md5ext, bytes);
+        }
+        await refresh();
+        if (openAfter) {
+            await open(summary.id);
+        }
+    } catch (cause) {
+        failure.value = cause instanceof Error ? cause.message : String(cause);
+    }
 };
 
-/** 停止全部。 */
-const stop = (): void => {
-    player?.stop();
+/** 删除作品。 */
+const remove = async (id: string): Promise<void> => {
+    if (host === null) {
+        return;
+    }
+    failure.value = '';
+    try {
+        await host.remove(id);
+        if (current.value?.id === id) {
+            current.value = null;
+        }
+        await refresh();
+    } catch (cause) {
+        failure.value = cause instanceof Error ? cause.message : String(cause);
+    }
 };
+
+/** 收藏 / 取消收藏。 */
+const favorite = async (id: string, value: boolean): Promise<void> => {
+    if (host === null) {
+        return;
+    }
+    failure.value = '';
+    try {
+        await host.setFavorite(id, value);
+        await refresh();
+    } catch (cause) {
+        failure.value = cause instanceof Error ? cause.message : String(cause);
+    }
+};
+
+/** 保存当前作品（编辑能力接入前保存的是原始工程）。 */
+const save = async (): Promise<void> => {
+    const project = current.value;
+    if (host === null || project === null) {
+        return;
+    }
+    hostError.value = '';
+    try {
+        await host.save(project.id, JSON.parse(project.projectJson) as Record<string, unknown>);
+        savedLabel.value = `已保存 ${new Date().toLocaleTimeString()}`;
+    } catch (cause) {
+        hostError.value = cause instanceof Error ? cause.message : String(cause);
+    }
+};
+
+/** 回到作品库。 */
+const toLibrary = (): void => {
+    view.value = 'library';
+    void refresh();
+};
+
+/** 从作品库回到当前作品。 */
+const backToEditor = (): void => {
+    if (current.value !== null) {
+        view.value = 'editor';
+    }
+};
+
+onMounted(async () => {
+    if (host === null) {
+        try {
+            const project = await demoProject();
+            current.value = {
+                id: '',
+                name: '示例作品',
+                projectJson: JSON.stringify(project),
+                assets: new AssetCache(demoAsset),
+                canSave: false
+            };
+            view.value = 'editor';
+            editorKey.value += 1;
+        } catch (cause) {
+            failure.value = cause instanceof Error ? cause.message : String(cause);
+        }
+        return;
+    }
+    view.value = 'library';
+    await refresh();
+    // 首次启动放一个可直接打开的示例作品（空库才创建，不覆盖用户数据）。
+    if (projects.value.length === 0) {
+        await create('示例作品', false);
+    }
+});
 </script>
 
 <template>
-    <main class="shell">
-        <header class="shell__bar">
-            <h1 class="tesslo-wordmark">
-                TESSLO
-            </h1>
-            <span class="shell__host">{{ host }}</span>
-        </header>
-
-        <section class="workspace">
-            <div class="stage-panel">
-                <div class="stage-toolbar">
-                    <button
-                        type="button"
-                        class="stage-toolbar__flag"
-                        aria-label="绿旗"
-                        @click="start"
-                    >
-                        <span aria-hidden="true">⚑</span>
-                    </button>
-                    <button
-                        type="button"
-                        class="stage-toolbar__stop"
-                        aria-label="停止"
-                        @click="stop"
-                    >
-                        <span aria-hidden="true">■</span>
-                    </button>
-                    <span class="stage-toolbar__status">
-                        {{ state.running ? '运行中' : '已停止' }}
-                    </span>
-                </div>
-                <div class="stage-panel__canvas">
-                    <canvas ref="canvas" />
-                </div>
-                <p
-                    v-if="failure"
-                    class="stage-panel__error"
-                >
-                    {{ failure }}
-                </p>
-            </div>
-
-            <aside class="sidebar">
-                <h2>角色</h2>
-                <ul class="sprite-list">
-                    <li
-                        v-for="target in state.targets"
-                        :key="target.id"
-                        :class="['sprite-list__item', { 'sprite-list__item--stage': target.isStage }]"
-                    >
-                        <span class="sprite-list__name">{{ target.name }}</span>
-                        <span
-                            v-if="!target.visible"
-                            class="sprite-list__hidden"
-                        >
-                            隐藏
-                        </span>
-                    </li>
-                </ul>
-                <dl class="stats">
-                    <div>
-                        <dt>步数</dt>
-                        <dd>{{ state.steps }}</dd>
-                    </div>
-                    <div>
-                        <dt>线程</dt>
-                        <dd>{{ state.threads }}</dd>
-                    </div>
-                    <div>
-                        <dt>声音</dt>
-                        <dd>{{ state.soundsPlayed }}</dd>
-                    </div>
-                </dl>
-                <p
-                    v-if="state.error"
-                    class="sidebar__error"
-                >
-                    {{ state.error }}
-                </p>
-                <p
-                    v-if="loading"
-                    class="sidebar__hint"
-                >
-                    正在载入示例作品…
-                </p>
-            </aside>
-        </section>
+    <LibraryView
+        v-if="view === 'library' && host !== null"
+        :items="projects"
+        :loading="loading"
+        :failure="failure"
+        :can-back="current !== null"
+        :storage-path="storagePath"
+        @create="create"
+        @open="open"
+        @remove="remove"
+        @favorite="favorite"
+        @back="backToEditor"
+    />
+    <EditorView
+        v-else-if="current !== null"
+        :key="editorKey"
+        :name="current.name"
+        :project-json="current.projectJson"
+        :assets="current.assets"
+        :can-save="current.canSave"
+        :saved-label="savedLabel"
+        :host-error="hostError"
+        @save="save"
+        @back="toLibrary"
+    />
+    <main
+        v-else
+        class="shell"
+    >
+        <p class="sidebar__error">
+            {{ failure }}
+        </p>
     </main>
 </template>

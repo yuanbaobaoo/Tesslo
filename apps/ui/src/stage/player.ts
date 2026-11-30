@@ -6,6 +6,7 @@
 import {CoreSession, type Frame} from '@tesslo/runtime';
 
 import {AudioPlayer} from './audio.ts';
+import type {AssetCache} from './assets.ts';
 import {CanvasRenderer, STAGE_HEIGHT, STAGE_WIDTH} from './canvas-renderer.ts';
 import {ProjectSkins, type ProjectJson} from './project-skins.ts';
 
@@ -120,16 +121,16 @@ export class Player {
      * 载入作品。
      *
      * @param projectJson - `project.json` 文本。
-     * @param assetBase - 素材根（以 `/` 结尾）。
+     * @param assets - 素材表。
      */
-    public async load(projectJson: string, assetBase: string): Promise<void> {
+    public async load(projectJson: string, assets: AssetCache): Promise<void> {
         const project = JSON.parse(projectJson) as ProjectJson;
-        this.skins = await ProjectSkins.load(project, assetBase);
+        this.skins = await ProjectSkins.load(project, assets);
         const source = await fetch(new URL('wasm/tesslo_core.wasm', document.baseURI));
         if (!source.ok) {
             throw new Error(`读取 wasm 失败：${source.status}`);
         }
-        this.audio = new AudioPlayer(assetBase);
+        this.audio = new AudioPlayer(assets);
         this.session = await CoreSession.create(await source.arrayBuffer(), {renderer: true});
         this.session.loadProject(projectJson);
         // 造型尺寸由宿主解码后回填：边缘反弹与包围盒在核心里算。

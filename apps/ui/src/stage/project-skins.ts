@@ -3,6 +3,8 @@
 // 渲染器只认 `md5ext`（帧协议如此），素材字节的解析在主线程做一次并缓存：
 // SVG / PNG / JPG 统一走 `Image`，由浏览器完成解码。
 
+import {mimeOf, type AssetCache} from './assets.ts';
+
 /** 项目 JSON 里与造型有关的字段（其余字段不需要）。 */
 export interface CostumeJson {
     readonly md5ext: string;
@@ -40,13 +42,24 @@ export interface Skin {
     readonly bitmapResolution: number;
 }
 
-/** 加载图片：`Image.decode()` 在 WebKit / ArkWeb 上同样可用。 */
-const loadImage = async (url: string): Promise<HTMLImageElement> => {
-    const image = new Image();
-    image.decoding = 'async';
-    image.src = url;
-    await image.decode();
-    return image;
+/**
+ * 从字节解码图片：Blob URL 交给 `Image.decode()`，解完立即释放 URL。
+ *
+ * @param bytes - 图片字节。
+ * @param md5ext - 素材名（决定 MIME）。
+ * @returns 解码后的图片。
+ */
+const loadImage = async (bytes: ArrayBuffer, md5ext: string): Promise<HTMLImageElement> => {
+    const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], {type: mimeOf(md5ext)}));
+    try {
+        const image = new Image();
+        image.decoding = 'async';
+        image.src = url;
+        await image.decode();
+        return image;
+    } finally {
+        URL.revokeObjectURL(url);
+    }
 };
 
 /** 一个项目的全部皮肤。 */
@@ -71,10 +84,10 @@ export class ProjectSkins {
      * 按项目 JSON 加载全部造型。
      *
      * @param project - 项目 JSON 的最小投影。
-     * @param baseUrl - 素材根（以 `/` 结尾）。
+     * @param assets - 素材表。
      * @returns 皮肤表。
      */
-    static async load(project: ProjectJson, baseUrl: string): Promise<ProjectSkins> {
+    static async load(project: ProjectJson, assets: AssetCache): Promise<ProjectSkins> {
         const skins = new Map<string, Skin>();
         const failures: string[] = [];
         const jobs: Promise<void>[] = [];
@@ -84,7 +97,7 @@ export class ProjectSkins {
                     continue;
                 }
                 jobs.push(
-                    ProjectSkins.loadOne(costume, baseUrl).then(
+                    ProjectSkins.loadOne(costume, assets).then(
                         skin => {
                             skins.set(costume.md5ext, skin);
                         },
@@ -103,11 +116,12 @@ export class ProjectSkins {
      * 加载单个造型。
      *
      * @param costume - 造型字段。
-     * @param baseUrl - 素材根。
+     * @param assets - 素材表。
      * @returns 皮肤。
      */
-    private static async loadOne(costume: CostumeJson, baseUrl: string): Promise<Skin> {
-        const image = await loadImage(new URL(costume.md5ext, baseUrl).href);
+    private static async loadOne(costume: CostumeJson, assets: AssetCache): Promise<Skin> {
+        const bytes = await assets.get(costume.md5ext);
+        const image = await loadImage(bytes, costume.md5ext);
         const resolution = costume.bitmapResolution ?? 1;
         // SVG 的 width/height 可能缺失；缺失时按旋转中心的两倍兜底，
         // 避免出现 300×150 的浏览器默认尺寸。

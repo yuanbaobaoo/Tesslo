@@ -1,0 +1,184 @@
+<script setup lang="ts">
+import {ref} from 'vue';
+
+import type {DesktopProjectSummary} from '@tesslo/platform-adapter';
+
+// 项目列表与加载状态由父组件传入；本组件只负责呈现与发出意图
+const props = defineProps<{
+    items: readonly DesktopProjectSummary[];
+    loading: boolean;
+    failure: string;
+    canBack: boolean;
+    storagePath: string;
+}>();
+
+const emit = defineEmits<{
+    create: [name: string];
+    open: [id: string];
+    remove: [id: string];
+    favorite: [id: string, favorite: boolean];
+    back: [];
+}>();
+
+// 新建表单是否展开
+const creating = ref(false);
+// 等待二次确认删除的项目 ID
+const pendingDelete = ref<string | null>(null);
+// 新项目名
+const draft = ref('');
+
+/** 提交新建。 */
+const submitCreate = (): void => {
+    const name = draft.value.trim();
+    if (name === '') {
+        return;
+    }
+    emit('create', name);
+    creating.value = false;
+    draft.value = '';
+};
+
+/** 取消新建。 */
+const cancelCreate = (): void => {
+    creating.value = false;
+    draft.value = '';
+};
+
+/**
+ * 删除前二次确认：第一次点变成"确认删除"，第二次才真正删除。
+ *
+ * @param id - 项目 ID。
+ */
+const confirmRemove = (id: string): void => {
+    if (pendingDelete.value === id) {
+        pendingDelete.value = null;
+        emit('remove', id);
+        return;
+    }
+    pendingDelete.value = id;
+};
+</script>
+
+<template>
+    <section class="library">
+        <header class="library__bar">
+            <h1 class="tesslo-wordmark">
+                TESSLO
+            </h1>
+            <button
+                v-if="props.canBack"
+                type="button"
+                class="library__back"
+                @click="emit('back')"
+            >
+                返回编辑器
+            </button>
+        </header>
+
+        <div class="library__body">
+            <div class="library__head">
+                <h2>我的作品</h2>
+                <button
+                    type="button"
+                    class="library__primary"
+                    @click="creating = true"
+                >
+                    新建作品
+                </button>
+            </div>
+
+            <form
+                v-if="creating"
+                class="library__create"
+                @submit.prevent="submitCreate"
+            >
+                <input
+                    v-model="draft"
+                    type="text"
+                    maxlength="120"
+                    placeholder="作品名字"
+                    aria-label="作品名字"
+                >
+                <button
+                    type="submit"
+                    class="library__primary"
+                >
+                    创建
+                </button>
+                <button
+                    type="button"
+                    class="library__ghost"
+                    @click="cancelCreate"
+                >
+                    取消
+                </button>
+            </form>
+
+            <p
+                v-if="failure"
+                class="library__error"
+            >
+                {{ failure }}
+            </p>
+            <p
+                v-if="props.storagePath"
+                class="library__storage"
+            >
+                作品库：{{ props.storagePath }}
+            </p>
+            <p
+                v-if="loading"
+                class="library__hint"
+            >
+                正在读取作品库…
+            </p>
+            <p
+                v-else-if="props.items.length === 0"
+                class="library__hint"
+            >
+                还没有作品。新建一个开始吧。
+            </p>
+
+            <ul class="project-grid">
+                <li
+                    v-for="item in props.items"
+                    :key="item.id"
+                    class="project-card"
+                >
+                    <button
+                        type="button"
+                        class="project-card__open"
+                        @click="emit('open', item.id)"
+                    >
+                        <span class="project-card__name">{{ item.name }}</span>
+                        <span
+                            v-if="item.missing"
+                            class="project-card__missing"
+                        >
+                            文件缺失
+                        </span>
+                        <span class="project-card__time">{{ item.updatedAt }}</span>
+                    </button>
+                    <div class="project-card__actions">
+                        <button
+                            type="button"
+                            class="project-card__action"
+                            :aria-label="item.favorite ? '取消收藏' : '收藏'"
+                            @click="emit('favorite', item.id, !item.favorite)"
+                        >
+                            {{ item.favorite ? '★' : '☆' }}
+                        </button>
+                        <button
+                            type="button"
+                            class="project-card__action"
+                            :aria-label="pendingDelete === item.id ? '确认删除' : '删除'"
+                            @click="confirmRemove(item.id)"
+                        >
+                            {{ pendingDelete === item.id ? '确认' : '✕' }}
+                        </button>
+                    </div>
+                </li>
+            </ul>
+        </div>
+    </section>
+</template>

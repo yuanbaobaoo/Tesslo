@@ -3,22 +3,73 @@
 //! 库根在应用沙箱的 `projects/` 下（与旧 ArkTS 宿主一致）；命令层只做
 //! 参数解包与错误文本化，文件语义在 `tesslo-project`。
 
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
+use std::path::PathBuf;
+
 use serde_json::Value;
 use tauri::ipc::Response;
 use tauri::{AppHandle, Manager};
 use tesslo_project::{ProjectBundle, ProjectMeta, ProjectSnapshot, ProjectStore, ProjectSummary};
 
-/// 库根目录：应用数据目录下的 `projects/`。
+/// 解析库根：优先 Tauri 的应用数据目录，鸿蒙上依次尝试沙箱固定路径。
+///
+/// Tauri-OHOS 的路径解析依赖插件桥初始化；当前 `gen/ohos` 的
+/// `RustAbility` 还没接这一步，`app_data_dir()` 会返回 unknown path。
+/// 这里按 OHOS 沙箱约定回退，并只认第一个能真正创建目录的候选。
+///
+/// @param app - Tauri 应用句柄。
+/// @returns 可写的库根。
+fn project_root(app: &AppHandle) -> Result<PathBuf, String> {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Ok(dir) = app.path().app_data_dir() {
+        candidates.push(dir.join("projects"));
+    }
+    #[cfg(target_env = "ohos")]
+    {
+        // OHOS 应用沙箱的 filesDir（与 ArkTS context.filesDir 同义）。
+        for base in [
+            "/data/storage/el2/base/haps/entry/files",
+            "/data/storage/el2/base/files",
+            "/data/storage/el1/base/files",
+        ] {
+            candidates.push(PathBuf::from(base).join("projects"));
+        }
+    }
+    #[cfg(not(target_env = "ohos"))]
+    {
+        if let Ok(dir) = std::env::current_dir() {
+            candidates.push(dir.join(".tesslo/projects"));
+        }
+    }
+    let mut tried: Vec<String> = Vec::new();
+    for candidate in candidates {
+        tried.push(candidate.display().to_string());
+        if std::fs::create_dir_all(&candidate).is_ok() {
+            return Ok(candidate);
+        }
+    }
+    Err(format!(
+        "找不到可写的项目目录（已尝试：{}）",
+        tried.join(", ")
+    ))
+}
+
+/// 库根目录。
 ///
 /// @param app - Tauri 应用句柄。
 /// @returns 项目库。
 fn store(app: &AppHandle) -> Result<ProjectStore, String> {
-    let root = app
-        .path()
-        .app_data_dir()
-        .map_err(|error| format!("无法定位应用数据目录：{error}"))?
-        .join("projects");
-    Ok(ProjectStore::new(root))
+    Ok(ProjectStore::new(project_root(app)?))
+}
+
+/// 返回当前库根（诊断与首次引导用）。
+///
+/// @param app - Tauri 应用句柄。
+/// @returns 库根路径。
+#[tauri::command]
+pub fn storage_root(app: AppHandle) -> Result<String, String> {
+    Ok(project_root(&app)?.display().to_string())
 }
 
 /// 列出项目。
@@ -88,6 +139,39 @@ pub fn project_asset(app: AppHandle, id: String, md5ext: String) -> Result<Respo
         .read_asset(&id, &md5ext)
         .map_err(|error| error.to_string())?;
     Ok(Response::new(bytes))
+}
+
+/// 写入素材（base64 传入；素材名由内容决定，调用方保证与工程引用一致）。
+///
+/// @param app - 应用句柄。
+/// @param id - 项目 ID。
+/// @param md5ext - 素材名。
+/// @param bytes_base64 - 素材字节的 base64。
+#[tauri::command]
+pub fn project_write_asset(
+    app: AppHandle,
+    id: String,
+    md5ext: String,
+    bytes_base64: String,
+) -> Result<(), String> {
+    let bytes = STANDARD
+        .decode(bytes_base64.as_bytes())
+        .map_err(|error| format!("素材 base64 解码失败：{error}"))?;
+    store(&app)?
+        .write_asset(&id, &md5ext, &bytes)
+        .map_err(|error| error.to_string())
+}
+
+/// 列出项目素材名。
+///
+/// @param app - 应用句柄。
+/// @param id - 项目 ID。
+/// @returns 素材名列表。
+#[tauri::command]
+pub fn project_assets(app: AppHandle, id: String) -> Result<Vec<String>, String> {
+    store(&app)?
+        .list_assets(&id)
+        .map_err(|error| error.to_string())
 }
 
 /// 重命名项目。

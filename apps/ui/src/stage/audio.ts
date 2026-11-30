@@ -6,6 +6,8 @@
 
 import type {SoundCommand} from '@tesslo/runtime';
 
+import type {AssetCache} from './assets.ts';
+
 /** 播放统计：给 UI 观察"命令真的到达了宿主"。 */
 export interface AudioStats {
     /** 已开始播放的声音数。 */
@@ -16,8 +18,8 @@ export interface AudioStats {
 
 /** 一个声音命令的播放器。 */
 export class AudioPlayer {
-    /** 素材根（以 `/` 结尾）。 */
-    private readonly baseUrl: string;
+    /** 素材表。 */
+    private readonly assets: AssetCache;
     /** 音频上下文；首次用户手势后创建。 */
     private context: AudioContext | null = null;
     /** 解码后的音频缓冲。 */
@@ -30,10 +32,10 @@ export class AudioPlayer {
     private error = '';
 
     /**
-     * @param baseUrl - 素材根（以 `/` 结尾）。
+     * @param assets - 素材表。
      */
-    public constructor(baseUrl: string) {
-        this.baseUrl = baseUrl;
+    public constructor(assets: AssetCache) {
+        this.assets = assets;
     }
 
     /** 在用户手势里创建并恢复音频上下文。 */
@@ -131,16 +133,13 @@ export class AudioPlayer {
         if (cached !== undefined) {
             return cached;
         }
-        const response = await fetch(new URL(md5ext, this.baseUrl));
-        if (!response.ok) {
-            throw new Error(`读取声音失败：${response.status}`);
-        }
-        const bytes = await response.arrayBuffer();
+        const bytes = await this.assets.get(md5ext);
         const context = this.context;
         if (context === null) {
             return null;
         }
-        const buffer = await context.decodeAudioData(bytes);
+        // `decodeAudioData` 会接管传入的 ArrayBuffer；复制一份保住缓存。
+        const buffer = await context.decodeAudioData(bytes.slice(0));
         this.buffers.set(md5ext, buffer);
         return buffer;
     }
