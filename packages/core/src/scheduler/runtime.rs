@@ -215,6 +215,26 @@ pub struct Runtime {
 }
 
 impl Runtime {
+    /// 原地更新角色位置（拖动落点用，不重启线程）。
+    ///
+    /// @param id - 目标 ID。
+    /// @param x - 新 X。
+    /// @param y - 新 Y。
+    /// @returns 找到并更新时为 true。
+    pub fn set_target_position(&mut self, id: &str, x: f64, y: f64) -> bool {
+        if let Some(target) = self
+            .targets
+            .iter_mut()
+            .find(|target| target.id == id && !target.is_stage)
+        {
+            target.x = x;
+            target.y = y;
+            true
+        } else {
+            false
+        }
+    }
+
     /// 构造运行时。
     ///
     /// @param project - 已解析的项目。

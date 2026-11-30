@@ -579,6 +579,39 @@ pub unsafe extern "C" fn tesslo_set_costume_size(
     })
 }
 
+/// 原地更新角色位置（不重启线程）。
+///
+/// # Safety
+///
+/// `pointer` 必须指向至少 `length` 字节的有效 wasm 线性内存。
+/// @returns 0 成功；3 未加载；4 未找到目标。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tesslo_patch_position(
+    pointer: *const u8,
+    length: usize,
+    x: f64,
+    y: f64,
+) -> i32 {
+    if pointer.is_null() {
+        return 4;
+    }
+    // SAFETY: 调用方保证 [pointer, pointer+length) 在 wasm 线性内存内。
+    let id = unsafe { std::str::from_utf8(std::slice::from_raw_parts(pointer, length)) };
+    let Ok(id) = id else {
+        return 4;
+    };
+    STATE.with(|state| match state.borrow_mut().runtime.as_mut() {
+        Some(runtime) => {
+            if runtime.set_target_position(id, x, y) {
+                0
+            } else {
+                4
+            }
+        }
+        None => 3,
+    })
+}
+
 /// 注入鼠标状态（舞台坐标）。
 ///
 /// @param x - 舞台 X。

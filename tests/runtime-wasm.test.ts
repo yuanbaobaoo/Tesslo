@@ -377,3 +377,21 @@ test('wasm 画板：画线并取像素', async () => {
     const cleared = session.paintPixels();
     assert.deepEqual([...(cleared?.data.slice(index, index + 4) ?? [])], [0, 0, 0, 0]);
 });
+
+test('wasm 通路：原地补丁角色位置且不重置步数', async () => {
+    const session = await CoreSession.create(readFileSync(wasmPath));
+    session.loadProject(PROJECT);
+    session.registerSkin('abc.svg', {
+        id: 7, width: 100, height: 100, rotationX: 50, rotationY: 50, resolution: 1
+    });
+    session.greenFlag();
+    session.tick(0);
+    const before = session.frame();
+    assert.equal(session.patchPosition('sprite1', 42, -7), true);
+    const after = session.frame();
+    const sprite = after.targets.find(target => target.id === 'sprite1');
+    assert.ok(sprite);
+    assert.equal(sprite.x, 42);
+    assert.equal(sprite.y, -7);
+    assert.equal(sprite.steps, before.targets.find(target => target.id === 'sprite1')?.steps);
+});

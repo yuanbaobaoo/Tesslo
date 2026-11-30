@@ -541,7 +541,12 @@ const stagePointerUp = (): void => {
     }
     target.x = Math.max(-240, Math.min(240, Math.round(drag.x)));
     target.y = Math.max(-180, Math.min(180, Math.round(drag.y)));
-    commit(project);
+    // 只改位置：写入工程并原地补丁，不重载运行时（脚本继续跑）。
+    history.value = [...history.value.slice(-49), JSON.stringify(working.value)];
+    working.value = project;
+    const text = JSON.stringify(project);
+    emit('update', text);
+    player?.patchPosition(drag.id, target.x ?? 0, target.y ?? 0);
 };
 
 /** 当前造型若为位图/矢量图，返回回填信息。 */

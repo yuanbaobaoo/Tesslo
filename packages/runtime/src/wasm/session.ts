@@ -102,6 +102,8 @@ export interface CoreExports {
     tesslo_paint_erase_line(x1: number, y1: number, x2: number, y2: number, radius: number): void;
     /** 标记操作起点。 */
     tesslo_paint_mark(): void;
+    /** 原地更新角色位置。 */
+    tesslo_patch_position(pointer: number, length: number, x: number, y: number): number;
     /** 撤销一步（0 成功）。 */
     tesslo_paint_undo(): number;
     /** 画板像素地址。 */
@@ -403,6 +405,26 @@ export class CoreSession {
     /** 擦除线条。 */
     public paintEraseLine(x1: number, y1: number, x2: number, y2: number, radius: number): void {
         this.exports.tesslo_paint_erase_line(x1, y1, x2, y2, radius);
+    }
+
+    /**
+     * 原地更新角色位置，不重载工程。
+     *
+     * @param id - 目标 ID。
+     * @param x - 舞台 X。
+     * @param y - 舞台 Y。
+     * @returns 是否成功。
+     */
+    public patchPosition(id: string, x: number, y: number): boolean {
+        const bytes = new TextEncoder().encode(id);
+        const pointer = this.exports.tesslo_alloc(bytes.length);
+        if (pointer === 0) {
+            return false;
+        }
+        new Uint8Array(this.exports.memory.buffer, pointer, bytes.length).set(bytes);
+        const code = this.exports.tesslo_patch_position(pointer, bytes.length, x, y);
+        this.exports.tesslo_free(pointer, bytes.length);
+        return code === 0;
     }
 
     /** 标记一次绘制操作的起点。 */

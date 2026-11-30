@@ -310,6 +310,17 @@ export class Player {
         this.session?.paintEraseLine(x1, y1, x2, y2, radius);
     }
 
+    /**
+     * 原地更新角色位置（拖动落点）。
+     *
+     * @param id - 目标 ID。
+     * @param x - 舞台 X。
+     * @param y - 舞台 Y。
+     */
+    public patchPosition(id: string, x: number, y: number): void {
+        this.session?.patchPosition(id, x, y);
+    }
+
     /** 标记一次绘制操作的起点。 */
     public paintMark(): void {
         this.session?.paintMark();

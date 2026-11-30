@@ -1143,6 +1143,15 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
     调色板/布局，原语分发缺失）。补上 RGB→HSV 转换与分发、单测后，
     模拟器轨迹变为红色粗圆环：`line d=4.0 c=1,0,0,1`。
 
+- **R4 原位补丁：拖动不重启（2026-12-01）**：核心新增
+  `Runtime::set_target_position`，wasm 导出 `tesslo_patch_position`；
+  舞台拖动落点不再 `reload`，而是写工程 JSON 后原地补丁运行时。模拟器
+  复验：停止状态下拖动角色，X/Y 变为 121/38，步数保持 6798、线程 2
+  （若整包重载会归零），运行期间拖动也不会打断脚本。
+
+    ![拖动前：X/Y=0，步数 6798](assets/p3-ohos-patch-drag-before-2026-12-01.jpg)
+    ![拖动后：X/Y=121/38，步数仍 6798](assets/p3-ohos-patch-drag-after-2026-12-01.jpg)
+
 - **作品封面缩略图（2026-12-01）**：保存时从舞台画布生成 160×120 PNG
   dataURI，经 `project_save` 写入 `tesslo.json`；`ProjectStore::list`
   原先硬编码 `thumbnail: None`，已改为读取每个工程元数据。作品库卡片
