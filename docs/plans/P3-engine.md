@@ -946,7 +946,7 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
 | R3 原语移植 | **144/146** | 运动/数据/运算/外观/侦测/列表/画笔/克隆/过程/warp/边缘反弹/日期时间/声音/Scratch 2 遗留控制与计数器已通；仅缺像素级碰到颜色（2） |
 | R4 wasm 出口与门面 | 部分 | C ABI、帧 v10、`CoreSession`、Rust 显示列表/命中、`VmFacade` 第一批、编辑器属性面板（重载式）；patch ABI 与积木拖拽未做 |
 | R5 扩展宿主 | 核心完成 | 宿主回调 + JSON + 超时/异常；真实扩展 `getInfo()`/`util` 适配与第三方加载未做 |
-| S 剩余模块 Rust 重写 | 部分 | `packages/assets`、`project`、`render`（Canvas2D + WebGL）、`blocks`（布局 + 调色板/拖动/吸附/中间插入/删除/撤销/变量/菜单/输入槽/报告器嵌套与编辑）已建立；paint / audio-engine 与 SVG 栅格化未做 |
+| S 剩余模块 Rust 重写 | 部分 | `audio-engine` 已建立（WAV 8/16/24/32 位与 float32 解码、线性重采样、双声道混音、4 个单测）； `packages/assets`、`project`、`render`（Canvas2D + WebGL）、`blocks`（布局 + 调色板/拖动/吸附/中间插入/删除/撤销/变量/菜单/输入槽/报告器嵌套与编辑）已建立；paint / audio-engine 与 SVG 栅格化未做 |
 | R6 切换与注销 | 未开始 | 产品仍用 `scratch-vm`；`vendor/scratch` 尚未注销 |
 
 ```text
@@ -1142,6 +1142,13 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
     颜色块复验时发现 **`pen_setPenColorToColor` 根本没有实现**（只进了
     调色板/布局，原语分发缺失）。补上 RGB→HSV 转换与分发、单测后，
     模拟器轨迹变为红色粗圆环：`line d=4.0 c=1,0,0,1`。
+
+- **S4 起步：Rust 音频引擎（2026-12-01）**：新增 `packages/audio-engine`：
+  - WAV 解码：PCM 8/16/24/32 位、IEEE float32、mono/stereo
+  - 线性重采样到输出采样率
+  - 双声道软件混音、循环、音量、停止
+  - 4 个单测（解码、非 WAVE、混音夹紧、重采样）
+  尚未接 wasm/宿主，WebAudio 仍是临时播放层。
 
 - **按钮式接入（2026-12-01）**：选中独立脚本后工具栏出现“插入到…”，
   进入目标选择模式（顶部提示），点任意目标积木即把脚本插到它前面；

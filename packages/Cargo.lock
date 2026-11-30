@@ -182,6 +182,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "tesslo-audio-engine"
+version = "0.1.0"
+
+[[package]]
 name = "tesslo-blocks"
 version = "0.1.0"
 dependencies = [
