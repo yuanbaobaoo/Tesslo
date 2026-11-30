@@ -1113,6 +1113,14 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
 
     ![报告器面板与取出](assets/p3-ohos-blocks-reporter-edit-2026-11-30.jpg)
 
+- **画笔积木进调色板（2026-12-01 复核）**：新增“画笔”分类（全部擦除/
+  落笔/抬笔/图章/颜色/粗细），布局补 9 个 pen opcode 文案；添加画笔
+  积木时自动给项目 `extensions` 加 `pen`，核心据此产生画笔命令。新增
+  `pen_extension_emits_stroke_commands` 集成测试（落笔 + 移动 → 帧里
+  有笔画命令）。模拟器上画笔分类与七个入口可见，应用运行正常。
+
+    ![画笔分类积木](assets/p3-ohos-pen-palette-2026-12-01.jpg)
+
 - **舞台拖拽角色（2026-12-01 复核）**：在舞台上按住角色拖动，渲染器用
   targetId 临时坐标**实时预览**（不动核心状态）；松手把落点写入工程
   `x/y` 并重载。模拟器上拖动 Cat 时角色跟随指针移动，松手后停在落点

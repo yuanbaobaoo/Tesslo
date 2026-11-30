@@ -35,6 +35,7 @@ interface TargetJson {
 /** 工程 JSON（其余字段原样保留）。 */
 interface ProjectJson {
     targets: TargetJson[];
+    extensions?: string[];
     [key: string]: unknown;
 }
 
@@ -238,6 +239,18 @@ const staticPalette: readonly PaletteGroup[] = [
             {opcode: 'operator_gt', label: '大于', color: '#59c059', inputs: {OPERAND1: [1, [10, '']], OPERAND2: [1, [10, '']]}, reporter: true},
             {opcode: 'operator_lt', label: '小于', color: '#59c059', inputs: {OPERAND1: [1, [10, '']], OPERAND2: [1, [10, '']]}, reporter: true},
             {opcode: 'operator_equals', label: '等于', color: '#59c059', inputs: {OPERAND1: [1, [10, '']], OPERAND2: [1, [10, '']]}, reporter: true}
+        ]
+    },
+    {
+        name: '画笔',
+        entries: [
+            {opcode: 'pen_clear', label: '全部擦除', color: '#0fbd8c', inputs: {}},
+            {opcode: 'pen_penDown', label: '落笔', color: '#0fbd8c', inputs: {}},
+            {opcode: 'pen_penUp', label: '抬笔', color: '#0fbd8c', inputs: {}},
+            {opcode: 'pen_stamp', label: '图章', color: '#0fbd8c', inputs: {}},
+            {opcode: 'pen_setPenColorToColor', label: '将笔的颜色设为 红色', color: '#0fbd8c', inputs: {COLOR: [1, [9, '#ff0000']]}},
+            {opcode: 'pen_setPenSizeTo', label: '将笔的粗细设为 4', color: '#0fbd8c', inputs: {SIZE: [1, [4, '4']]}},
+            {opcode: 'pen_changePenSizeBy', label: '将笔的粗细增加 1', color: '#0fbd8c', inputs: {SIZE: [1, [4, '1']]}}
         ]
     }
 ];
@@ -884,6 +897,9 @@ const addBlock = (entry: PaletteEntry): void => {
     const target = project.targets[selectedIndex.value];
     if (target === undefined) {
         return;
+    }
+    if (entry.opcode.startsWith('pen_')) {
+        project.extensions = [...new Set([...(project.extensions ?? []), 'pen'])];
     }
     const blocks = (target.blocks ?? {}) as Record<string, Record<string, unknown>>;
     let nextY = 40;

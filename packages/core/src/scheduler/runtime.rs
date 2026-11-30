@@ -2599,4 +2599,34 @@ mod tests {
             Some(2.0)
         );
     }
+    #[test]
+    fn pen_extension_emits_stroke_commands() {
+        let json = r#"{
+          "extensions": ["pen"],
+          "targets": [
+            {"isStage": true, "name": "Stage", "id": "stage", "variables": {},
+             "lists": {}, "blocks": {}, "currentCostume": 0, "volume": 100, "layerOrder": 0},
+            {"isStage": false, "name": "Sprite1", "id": "sprite1", "variables": {},
+             "lists": {}, "x": 0, "y": 0, "direction": 90, "size": 100, "visible": true,
+             "currentCostume": 0, "volume": 100, "layerOrder": 1,
+             "blocks": {
+               "hat": {"opcode": "event_whenflagclicked", "next": "down", "parent": null,
+                        "inputs": {}, "fields": {}, "topLevel": true},
+               "down": {"opcode": "pen_penDown", "next": "move", "parent": "hat",
+                         "inputs": {}, "fields": {}},
+               "move": {"opcode": "motion_movesteps", "next": null, "parent": "down",
+                         "inputs": {"STEPS": [1, [4, "10"]]}, "fields": {}}
+             }}
+          ]
+        }"#;
+        let project = Project::from_json_str(json).expect("项目应当可解析");
+        let mut runtime = Runtime::new(project, false, Box::new(OnePassClock::default()));
+        runtime.green_flag();
+        runtime.tick();
+        assert!(runtime.flags.pen_enabled);
+        assert!(
+            !runtime.flags.pen_commands.is_empty(),
+            "落笔移动后应产生画笔命令"
+        );
+    }
 }

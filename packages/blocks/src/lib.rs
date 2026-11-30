@@ -242,6 +242,30 @@ fn spec_of(opcode: &str) -> Spec {
         "sensing_answer" => ("回答", &[][..], Shape::Reporter, 0x5CB1D6FF),
         "sensing_mousex" => ("鼠标的 x 坐标", &[][..], Shape::Reporter, 0x5CB1D6FF),
         "procedures_call" => ("调用自定义积木", &[][..], Shape::Stack, 0xFF6680FF),
+        "pen_clear" => ("全部擦除", &[][..], Shape::Stack, 0x0FBD8CFF),
+        "pen_penDown" => ("落笔", &[][..], Shape::Stack, 0x0FBD8CFF),
+        "pen_penUp" => ("抬笔", &[][..], Shape::Stack, 0x0FBD8CFF),
+        "pen_stamp" => ("图章", &[][..], Shape::Stack, 0x0FBD8CFF),
+        "pen_setPenColorToColor" => (
+            "将笔的颜色设为 {}",
+            &["COLOR"][..],
+            Shape::Stack,
+            0x0FBD8CFF,
+        ),
+        "pen_setPenSizeTo" => ("将笔的粗细设为 {}", &["SIZE"][..], Shape::Stack, 0x0FBD8CFF),
+        "pen_changePenSizeBy" => ("将笔的粗细增加 {}", &["SIZE"][..], Shape::Stack, 0x0FBD8CFF),
+        "pen_changePenColorParamBy" => (
+            "将笔的 {} 增加 {}",
+            &["COLOR_PARAM", "VALUE"][..],
+            Shape::Stack,
+            0x0FBD8CFF,
+        ),
+        "pen_setPenColorParamTo" => (
+            "将笔的 {} 设为 {}",
+            &["COLOR_PARAM", "VALUE"][..],
+            Shape::Stack,
+            0x0FBD8CFF,
+        ),
         _ => ("未知积木", &[][..], Shape::Stack, 0x7F8C9BFF),
     };
     Spec {
