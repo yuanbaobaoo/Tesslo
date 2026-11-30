@@ -1337,7 +1337,7 @@ unsafe fn tesslo_host_touching_color(
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-#[allow(non_snake_case)]
+#[allow(non_snake_case, clippy::too_many_arguments)]
 unsafe fn tesslo_host_color_touching(
     _pointer: *const u8,
     _length: usize,
