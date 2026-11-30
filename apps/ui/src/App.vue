@@ -39,6 +39,8 @@ const embedded = (window as unknown as {__TESSLO_EMBED__?: EmbedPayload}).__TESS
 const host = isTauriHost() ? desktopProjects : null;
 // 是否处于整屏播放器
 const playing = ref(false);
+// 自动保存定时器
+let autosaveTimer: number | null = null;
 // 历史版本
 const historyOpen = ref(false);
 const historyItems = shallowRef<readonly DesktopProjectSnapshot[]>([]);
@@ -332,6 +334,10 @@ const save = async (thumbnail: string | null = null): Promise<void> => {
         return;
     }
     hostError.value = '';
+    if (autosaveTimer !== null) {
+        window.clearTimeout(autosaveTimer);
+        autosaveTimer = null;
+    }
     try {
         await host.save(
             project.id,
@@ -447,6 +453,25 @@ const updateProject = (projectJson: string): void => {
         return;
     }
     current.value = {...project, projectJson};
+    if (host === null || !project.canSave) {
+        return;
+    }
+    if (autosaveTimer !== null) {
+        window.clearTimeout(autosaveTimer);
+    }
+    autosaveTimer = window.setTimeout(async () => {
+        autosaveTimer = null;
+        const active = current.value;
+        if (host === null || active === null || active.id !== project.id || !active.canSave) {
+            return;
+        }
+        try {
+            await host.save(active.id, JSON.parse(active.projectJson) as Record<string, unknown>);
+            savedLabel.value = `已自动保存 ${new Date().toLocaleTimeString()}`;
+        } catch (cause) {
+            hostError.value = cause instanceof Error ? cause.message : String(cause);
+        }
+    }, 1500);
 };
 
 /** 回到作品库。 */
