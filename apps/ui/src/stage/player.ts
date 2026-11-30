@@ -41,6 +41,8 @@ export interface PlayerState {
     readonly audioWorklet: boolean;
     /** worklet 内是否使用 Rust 混音。 */
     readonly audioRustMixer: boolean;
+    /** 是否处于加速模式。 */
+    readonly turbo: boolean;
     /** 最近一次音频错误。 */
     readonly audioError: string;
     /** 当前渲染后端。 */
@@ -103,6 +105,8 @@ export class Player {
     private timer: number | null = null;
     /** 是否已点绿旗。 */
     private running = false;
+    /** 加速模式。 */
+    private turbo = false;
     /** 鼠标是否按下（注入 `sensing_mousedown`）。 */
     private pointerDown = false;
     /** 拖拽预览的临时位置。 */
@@ -262,6 +266,17 @@ export class Player {
     /** 载入像素到画板。 */
     public paintLoad(data: Uint8ClampedArray): boolean {
         return this.session?.paintLoad(data) ?? false;
+    }
+
+    /**
+     * 切换加速模式。
+     *
+     * @param on - 是否加速。
+     */
+    public setTurbo(on: boolean): void {
+        this.turbo = on;
+        this.session?.setTurbo(on);
+        this.emit('');
     }
 
     /** 生成舞台缩略图（PNG data URL）。 */
@@ -586,6 +601,7 @@ export class Player {
             rustDecoded: audio?.rustDecoded ?? 0,
             audioWorklet: audio?.worklet ?? false,
             audioRustMixer: audio?.rustMixer ?? false,
+            turbo: this.turbo,
             audioError: audio?.error ?? '',
             renderer: this.renderer.kind,
             penStrokes: this.penStrokes,

@@ -1070,3 +1070,8 @@ body {
     background: var(--t-ui-secondary);
     margin-bottom: 0.25rem;
 }
+
+.stage-toolbar__text[aria-pressed='true'] {
+    background: #f59e0b;
+    color: #fff;
+}

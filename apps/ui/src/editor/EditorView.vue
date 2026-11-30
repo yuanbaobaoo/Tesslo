@@ -70,6 +70,7 @@ const state = ref<PlayerState>({
     rustDecoded: 0,
     audioWorklet: false,
     audioRustMixer: false,
+    turbo: false,
     audioError: '',
     renderer: '',
     penStrokes: 0,
@@ -844,6 +845,11 @@ const start = (): void => {
 /** 停止全部。 */
 const stop = (): void => {
     player?.stop();
+};
+
+/** 切换加速模式。 */
+const toggleTurbo = (): void => {
+    player?.setTurbo(!state.value.turbo);
 };
 
 /** 保存当前工程（含本页编辑）。 */
@@ -1984,6 +1990,15 @@ const switchCostume = (event: Event): void => {
                         @click="stop"
                     >
                         <span aria-hidden="true">■</span>
+                    </button>
+                    <button
+                        type="button"
+                        class="stage-toolbar__text"
+                        aria-label="加速模式"
+                        :aria-pressed="state.turbo"
+                        @click="toggleTurbo"
+                    >
+                        ⚡
                     </button>
                     <button
                         type="button"

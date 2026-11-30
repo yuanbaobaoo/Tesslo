@@ -1152,6 +1152,12 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
     ![拖动前：X/Y=0，步数 6798](assets/p3-ohos-patch-drag-before-2026-12-01.jpg)
     ![拖动后：X/Y=121/38，步数仍 6798](assets/p3-ohos-patch-drag-after-2026-12-01.jpg)
 
+- **加速模式开关（2026-12-01）**：工具栏新增 ⚡ 按钮，调用
+  `tesslo_set_turbo`；激活时按钮高亮。模拟器上运行 demo 后点 ⚡ 显示
+  高亮，步数持续增长（关闭重绘让出）。工具栏状态文案保持单行可达。
+
+    ![模拟器：加速模式高亮](assets/p3-ohos-turbo-2026-12-01.jpg)
+
 - **R4 属性补丁（2026-12-01）**：扩展为
   `Runtime::set_target_property` / `tesslo_patch_target`，支持
   `x/y/size/direction/visible/costume`；属性面板的坐标、方向、大小、
