@@ -590,6 +590,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "tesslo-link-engine"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "tesslo-paint"
 version = "0.1.0"
 

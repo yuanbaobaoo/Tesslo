@@ -1215,6 +1215,15 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
 
     ![模拟器：只看收藏](assets/p3-ohos-favorites-filter-2026-12-01.jpg)
 
+- **D3 起步：Rust Link 协议核心（2026-12-01）**：新增
+  `packages/link-engine`（Rust）：
+  - JSON-RPC 2.0 请求/响应与错误码
+  - `discover` / `connect` / `disconnect` 会话状态机
+  - `BleAdapter` trait + `FakeAdapter`（无硬件可测）
+  - 单测：发现/连接/断开、未知方法、坏 JSON、namePrefix 过滤
+  尚未实现：WebSocket 20111 服务、原生 OHOS BLE 适配器、UI 设备面板；
+  因此 D3 仍未完成，但不依赖旧 host 的 JS/C# 桥。
+
 - **`.tess` 导入（2026-12-01）**：作品库导入支持 `.sb3/.tess`；`.tess`
   用 `readTess` 还原工程与素材，再走同一套指纹去重/建项目流程。模拟器
   验证：推送 `demo.tess` → 选择文件 → 指纹命中已有 `demo-import`，
