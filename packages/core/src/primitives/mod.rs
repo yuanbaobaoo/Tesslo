@@ -322,6 +322,7 @@ pub fn call(op: &str, args: &Args, target: &mut Target, flags: &mut Flags) -> Va
         "pen_clear" => pen::pen_clear(args, target, flags),
         "pen_setPenSizeTo" => pen::set_pen_size(args, target, flags),
         "pen_changePenSizeBy" => pen::change_pen_size(args, target, flags),
+        "pen_setPenColorToColor" => pen::set_pen_color_to_color(args, target, flags),
         "pen_setPenColorParamTo" => pen::set_pen_color_param(args, target, flags),
         "pen_changePenColorParamBy" => pen::change_pen_color_param(args, target, flags),
 

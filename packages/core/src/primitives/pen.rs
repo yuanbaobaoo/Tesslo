@@ -115,6 +115,80 @@ pub fn change_pen_size(args: &Args, target: &mut Target, flags: &mut Flags) -> V
     Value::Num(0.0)
 }
 
+/// 把颜色设为指定值（`pen_setPenColorToColor`）。
+///
+/// 官方把 `#rrggbb` 转成 HSV，再写入画笔状态。
+///
+/// @param args - `COLOR`（`#rrggbb` 或 0xRRGGBB）。
+/// @param target - 当前目标。
+/// @param flags - 端上状态。
+/// @returns 0。
+pub fn set_pen_color_to_color(args: &Args, target: &mut Target, flags: &mut Flags) -> Value {
+    if flags.pen_enabled {
+        let text = args.get("COLOR").to_string_value();
+        if let Some((r, g, b)) = parse_rgb(&text) {
+            let (hue, saturation, brightness) = rgb_to_hsv(r, g, b);
+            let state = pen_state(target);
+            state.color = hue * 100.0;
+            state.saturation = saturation * 100.0;
+            state.brightness = brightness * 100.0;
+            state.transparency = 0.0;
+        }
+    }
+    Value::Num(0.0)
+}
+
+/// 解析 `#rrggbb` / `0xRRGGBB` / 十进制整数颜色。
+fn parse_rgb(text: &str) -> Option<(f64, f64, f64)> {
+    let trimmed = text.trim();
+    let hex = trimmed
+        .strip_prefix('#')
+        .or_else(|| trimmed.strip_prefix("0x"))
+        .or_else(|| trimmed.strip_prefix("0X"));
+    if let Some(hex) = hex {
+        if hex.len() == 6 && hex.chars().all(|c| c.is_ascii_hexdigit()) {
+            let value = u32::from_str_radix(hex, 16).ok()?;
+            return Some((
+                (value >> 16) as f64,
+                ((value >> 8) & 0xff) as f64,
+                (value & 0xff) as f64,
+            ));
+        }
+        return None;
+    }
+    let value: f64 = trimmed.parse().ok()?;
+    if !value.is_finite() || value < 0.0 {
+        return None;
+    }
+    let value = value as u32;
+    Some((
+        (value >> 16) as f64,
+        ((value >> 8) & 0xff) as f64,
+        (value & 0xff) as f64,
+    ))
+}
+
+/// RGB（0..255）→ HSV（h 0..1，s 0..1，v 0..1）。
+fn rgb_to_hsv(r: f64, g: f64, b: f64) -> (f64, f64, f64) {
+    let r = r / 255.0;
+    let g = g / 255.0;
+    let b = b / 255.0;
+    let max = r.max(g).max(b);
+    let min = r.min(g).min(b);
+    let delta = max - min;
+    let hue = if delta == 0.0 {
+        0.0
+    } else if max == r {
+        ((g - b) / delta).rem_euclid(6.0) / 6.0
+    } else if max == g {
+        (((b - r) / delta) + 2.0) / 6.0
+    } else {
+        (((r - g) / delta) + 4.0) / 6.0
+    };
+    let saturation = if max == 0.0 { 0.0 } else { delta / max };
+    (hue, saturation, max)
+}
+
 /// 设定颜色参数（`pen_setPenColorParamTo`）。
 ///
 /// @param args - `COLOR_PARAM` / `VALUE`。
@@ -242,6 +316,29 @@ mod tests {
         let mut disabled = Flags::default();
         pen_down(&Args::default(), &mut target, &mut disabled);
         assert!(disabled.pen_commands.is_empty());
+    }
+
+    #[test]
+    fn set_color_to_red_writes_hsv_and_dot() {
+        let mut target = pen_target();
+        let mut flags = Flags {
+            pen_enabled: true,
+            ..Flags::default()
+        };
+        set_pen_color_to_color(
+            &Args::new(vec![("COLOR".to_string(), Value::str("#ff0000"))]),
+            &mut target,
+            &mut flags,
+        );
+        let state = target.pen.as_ref().expect("画笔状态");
+        assert!((state.color - 0.0).abs() < 1e-6);
+        assert!((state.saturation - 100.0).abs() < 1e-6);
+        assert!((state.brightness - 100.0).abs() < 1e-6);
+        pen_down(&Args::default(), &mut target, &mut flags);
+        let color = flags.pen_commands[0].color;
+        assert!((color[0] - 1.0).abs() < 1e-6);
+        assert!((color[1] - 0.0).abs() < 1e-6);
+        assert!((color[2] - 0.0).abs() < 1e-6);
     }
 
     #[test]
