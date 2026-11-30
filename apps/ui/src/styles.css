@@ -988,3 +988,60 @@ body {
     pointer-events: none;
     white-space: nowrap;
 }
+
+/* 画板弹窗 */
+.paint-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgb(0 0 0 / 35%);
+}
+
+.paint-modal__panel {
+    width: min(92vw, 560px);
+    padding: var(--t-space-lg);
+    border-radius: var(--t-radius-lg);
+    background: var(--t-ui-primary);
+    box-shadow: var(--t-shadow-card);
+}
+
+.paint-modal__head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--t-space);
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: var(--t-space);
+}
+
+.paint-modal__head h2 {
+    margin: 0;
+    font-size: 1rem;
+}
+
+.paint-modal__tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--t-space-sm);
+    align-items: center;
+}
+
+.paint-modal__field {
+    display: flex;
+    gap: 0.25rem;
+    align-items: center;
+    font-size: var(--t-font-size-sm);
+}
+
+.paint-modal__canvas {
+    display: block;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    border: 1px solid var(--t-ui-tertiary);
+    border-radius: var(--t-radius);
+    background: #ffffff;
+    touch-action: none;
+}

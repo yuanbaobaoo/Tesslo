@@ -84,6 +84,24 @@ export interface CoreExports {
     tesslo_wav_frames(): number;
     /** 解码结果交错 f32 采样地址。 */
     tesslo_wav_samples(): number;
+    /** 新建画板。 */
+    tesslo_paint_new(width: number, height: number): number;
+    /** 清空画板。 */
+    tesslo_paint_clear(): void;
+    /** 画线。 */
+    tesslo_paint_line(x1: number, y1: number, x2: number, y2: number, radius: number, color: number): void;
+    /** 填充矩形。 */
+    tesslo_paint_rect(x: number, y: number, width: number, height: number, color: number): void;
+    /** 填充椭圆。 */
+    tesslo_paint_ellipse(cx: number, cy: number, rx: number, ry: number, color: number): void;
+    /** 油漆桶。 */
+    tesslo_paint_fill(x: number, y: number, color: number): void;
+    /** 画板像素地址。 */
+    tesslo_paint_pixels(): number;
+    /** 画板宽度。 */
+    tesslo_paint_width(): number;
+    /** 画板高度。 */
+    tesslo_paint_height(): number;
     /** 排布目标积木。 */
     tesslo_blocks_layout(pointer: number, length: number): number;
     /** 积木显示列表指针。 */
@@ -264,6 +282,56 @@ export class CoreSession {
      */
     get version(): number {
         return this.exports.tesslo_version();
+    }
+
+    /**
+     * 新建画板。
+     *
+     * @param width - 宽。
+     * @param height - 高。
+     */
+    public paintNew(width: number, height: number): boolean {
+        return this.exports.tesslo_paint_new(width, height) === 0;
+    }
+
+    /** 清空画板。 */
+    public paintClear(): void {
+        this.exports.tesslo_paint_clear();
+    }
+
+    /**
+     * 画线。
+     *
+     * @param x1 - 起点 X。
+     * @param y1 - 起点 Y。
+     * @param x2 - 终点 X。
+     * @param y2 - 终点 Y。
+     * @param radius - 半径。
+     * @param color - 0xRRGGBBAA。
+     */
+    public paintLine(x1: number, y1: number, x2: number, y2: number, radius: number, color: number): void {
+        this.exports.tesslo_paint_line(x1, y1, x2, y2, radius, color);
+    }
+
+    /** 油漆桶。 */
+    public paintFill(x: number, y: number, color: number): void {
+        this.exports.tesslo_paint_fill(x, y, color);
+    }
+
+    /** 取画板像素。 */
+    public paintPixels(): {width: number; height: number; data: Uint8ClampedArray} | null {
+        const width = this.exports.tesslo_paint_width();
+        const height = this.exports.tesslo_paint_height();
+        const pointer = this.exports.tesslo_paint_pixels();
+        if (width === 0 || height === 0 || pointer === 0) {
+            return null;
+        }
+        const data = new Uint8ClampedArray(
+            this.exports.memory.buffer,
+            pointer,
+            width * height * 4
+        ).slice();
+        return {width, height, data};
     }
 
     /**

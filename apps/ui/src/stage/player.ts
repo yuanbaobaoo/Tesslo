@@ -230,6 +230,38 @@ export class Player {
     }
 
     /**
+     * 新建画板。
+     *
+     * @param width - 宽。
+     * @param height - 高。
+     */
+    public paintNew(width: number, height: number): boolean {
+        return this.session?.paintNew(width, height) ?? false;
+    }
+
+    /** 清空画板。 */
+    public paintClear(): void {
+        this.session?.paintClear();
+    }
+
+    /**
+     * 画线。
+     */
+    public paintLine(x1: number, y1: number, x2: number, y2: number, radius: number, color: number): void {
+        this.session?.paintLine(x1, y1, x2, y2, radius, color);
+    }
+
+    /** 油漆桶。 */
+    public paintFill(x: number, y: number, color: number): void {
+        this.session?.paintFill(x, y, color);
+    }
+
+    /** 取画板像素。 */
+    public paintPixels(): {width: number; height: number; data: Uint8ClampedArray} | null {
+        return this.session?.paintPixels() ?? null;
+    }
+
+    /**
      * 舞台命中测试（编辑器拖拽角色用）。
      *
      * @param x - 舞台坐标 X。

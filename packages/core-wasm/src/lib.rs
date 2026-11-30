@@ -954,3 +954,125 @@ mod audio_tests {
         assert!((samples[1] - 0.5).abs() < 1e-4);
     }
 }
+
+// ---------------------------------------------------------------------------
+// 画板：软件光栅出口（S3 起步）。
+// ---------------------------------------------------------------------------
+
+thread_local! {
+    /// 当前画板；指针在下次新建前有效。
+    static PAINT_CANVAS: std::cell::RefCell<Option<tesslo_paint::PaintCanvas>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+fn paint_rgba(value: u32) -> [u8; 4] {
+    [
+        ((value >> 24) & 0xff) as u8,
+        ((value >> 16) & 0xff) as u8,
+        ((value >> 8) & 0xff) as u8,
+        (value & 0xff) as u8,
+    ]
+}
+
+/// 新建画板。
+///
+/// @param width - 宽。
+/// @param height - 高。
+/// @returns 0 成功。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_paint_new(width: u32, height: u32) -> i32 {
+    PAINT_CANVAS.with(|slot| {
+        *slot.borrow_mut() = Some(tesslo_paint::PaintCanvas::new(width, height));
+    });
+    0
+}
+
+/// 清空画板。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_paint_clear() {
+    PAINT_CANVAS.with(|slot| {
+        if let Some(canvas) = slot.borrow_mut().as_mut() {
+            canvas.clear();
+        }
+    });
+}
+
+/// 画圆头线条。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_paint_line(x1: f32, y1: f32, x2: f32, y2: f32, radius: f32, color: u32) {
+    PAINT_CANVAS.with(|slot| {
+        if let Some(canvas) = slot.borrow_mut().as_mut() {
+            canvas.line(x1, y1, x2, y2, radius, paint_rgba(color));
+        }
+    });
+}
+
+/// 填充矩形。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_paint_rect(x: f32, y: f32, width: f32, height: f32, color: u32) {
+    PAINT_CANVAS.with(|slot| {
+        if let Some(canvas) = slot.borrow_mut().as_mut() {
+            canvas.rect(x, y, width, height, paint_rgba(color));
+        }
+    });
+}
+
+/// 填充椭圆。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_paint_ellipse(cx: f32, cy: f32, rx: f32, ry: f32, color: u32) {
+    PAINT_CANVAS.with(|slot| {
+        if let Some(canvas) = slot.borrow_mut().as_mut() {
+            canvas.ellipse(cx, cy, rx, ry, paint_rgba(color));
+        }
+    });
+}
+
+/// 油漆桶。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_paint_fill(x: u32, y: u32, color: u32) {
+    PAINT_CANVAS.with(|slot| {
+        if let Some(canvas) = slot.borrow_mut().as_mut() {
+            canvas.flood_fill(x, y, paint_rgba(color));
+        }
+    });
+}
+
+/// 画板像素地址。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_paint_pixels() -> *const u8 {
+    PAINT_CANVAS.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .map_or(std::ptr::null(), |canvas| canvas.pixels().as_ptr())
+    })
+}
+
+/// 画板宽度。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_paint_width() -> u32 {
+    PAINT_CANVAS.with(|slot| slot.borrow().as_ref().map_or(0, |canvas| canvas.width()))
+}
+
+/// 画板高度。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_paint_height() -> u32 {
+    PAINT_CANVAS.with(|slot| slot.borrow().as_ref().map_or(0, |canvas| canvas.height()))
+}
+
+#[cfg(test)]
+mod paint_tests {
+    use super::*;
+
+    #[test]
+    fn paint_abi_draws_line() {
+        tesslo_paint_new(16, 16);
+        tesslo_paint_line(0.0, 8.0, 15.0, 8.0, 1.0, 0xff0000ff);
+        assert_eq!(tesslo_paint_width(), 16);
+        let pointer = tesslo_paint_pixels();
+        assert!(!pointer.is_null());
+        // SAFETY: 画板仍在 thread_local 中，像素区有效。
+        let pixels = unsafe { std::slice::from_raw_parts(pointer, 16 * 16 * 4) };
+        let index = (8 * 16 + 8) * 4;
+        assert_eq!(&pixels[index..index + 4], &[255, 0, 0, 255]);
+    }
+}

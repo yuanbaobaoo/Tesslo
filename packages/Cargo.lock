@@ -212,6 +212,7 @@ dependencies = [
  "tesslo-audio-engine",
  "tesslo-blocks",
  "tesslo-core",
+ "tesslo-paint",
  "tesslo-render",
 ]
 

@@ -364,3 +364,16 @@ test('wasm 通过 Rust 音频引擎解码 WAV', async () => {
     assert.ok(Math.abs((decoded?.samples[1] ?? 0) - 0.5) < 1e-4, '第二个采样应为 0.5');
     assert.equal(session.decodeWav(new Uint8Array([1, 2, 3])), null, '非 WAV 应失败');
 });
+
+test('wasm 画板：画线并取像素', async () => {
+    const session = await CoreSession.create(readFileSync(wasmPath));
+    assert.equal(session.paintNew(8, 8), true);
+    session.paintLine(0, 4, 7, 4, 1, 0xff0000ff);
+    const pixels = session.paintPixels();
+    assert.notEqual(pixels, null);
+    const index = (4 * 8 + 4) * 4;
+    assert.deepEqual([...(pixels?.data.slice(index, index + 4) ?? [])], [255, 0, 0, 255]);
+    session.paintClear();
+    const cleared = session.paintPixels();
+    assert.deepEqual([...(cleared?.data.slice(index, index + 4) ?? [])], [0, 0, 0, 0]);
+});

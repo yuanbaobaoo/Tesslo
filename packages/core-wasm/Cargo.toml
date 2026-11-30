@@ -13,4 +13,5 @@ tesslo-core = { path = "../core" }
 tesslo-render = { path = "../render" }
 tesslo-blocks = { path = "../blocks" }
 tesslo-audio-engine = { path = "../audio-engine" }
+tesslo-paint = { path = "../paint" }
 serde_json = "1"

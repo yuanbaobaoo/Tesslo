@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue';
+import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue';
 
 import type {BlockElement} from '@tesslo/runtime';
 
@@ -98,6 +98,13 @@ const selectedBlock = ref<{blockId: string; scriptId: string; x: number; y: numb
 const history = ref<readonly string[]>([]);
 // 待插入脚本的顶层块 ID（按钮式接入目标）
 const pendingInsert = ref<string | null>(null);
+// 画板弹窗
+const paintOpen = ref(false);
+const paintColor = ref('#ff0000');
+const paintSize = ref(8);
+const paintCanvas = ref<HTMLCanvasElement | null>(null);
+const paintStatus = ref('');
+let paintLast: {x: number; y: number} | null = null;
 // 舞台拖拽角色状态
 const stageDrag = ref<{
     id: string;
@@ -529,6 +536,144 @@ const stagePointerUp = (): void => {
     target.x = Math.max(-240, Math.min(240, Math.round(drag.x)));
     target.y = Math.max(-180, Math.min(180, Math.round(drag.y)));
     commit(project);
+};
+
+/** 打开画板（Rust 软件光栅）。 */
+const openPaint = (): void => {
+    try {
+        player?.paintNew(480, 360);
+    } catch (cause) {
+        console.error('paint open failed', cause);
+    }
+    paintOpen.value = true;
+    paintLast = null;
+    void nextTick(() => {
+        paintClear();
+        renderPaint();
+    });
+};
+
+/** 关闭画板。 */
+const closePaint = (): void => {
+    paintOpen.value = false;
+    paintLast = null;
+};
+
+/** 把 Rust 画板像素贴到预览画布。 */
+const renderPaint = (): void => {
+    const canvas = paintCanvas.value;
+    const pixels = player?.paintPixels();
+    if (canvas === null || pixels === null || pixels === undefined) {
+        return;
+    }
+    const context = canvas.getContext('2d');
+    if (context === null) {
+        return;
+    }
+    const data = new Uint8ClampedArray(pixels.data.length);
+    data.set(pixels.data);
+    context.putImageData(new ImageData(data, pixels.width, pixels.height), 0, 0);
+};
+
+/** 清空画板。 */
+const paintClear = (): void => {
+    player?.paintClear();
+    renderPaint();
+};
+
+/** 颜色 → 0xRRGGBBAA。 */
+const paintRgba = (): number => {
+    const value = Number.parseInt(paintColor.value.replace('#', ''), 16);
+    return ((value << 8) | 0xff) >>> 0;
+};
+
+/** 屏幕坐标 → 画板坐标。 */
+const paintPoint = (event: PointerEvent): {x: number; y: number} | null => {
+    const canvas = paintCanvas.value;
+    if (canvas === null) {
+        return null;
+    }
+    const rect = canvas.getBoundingClientRect();
+    return {
+        x: ((event.clientX - rect.left) / rect.width) * canvas.width,
+        y: ((event.clientY - rect.top) / rect.height) * canvas.height
+    };
+};
+
+/** 画板按下。 */
+const paintDown = (event: PointerEvent): void => {
+    const point = paintPoint(event);
+    if (point === null) {
+        return;
+    }
+    paintLast = point;
+    player?.paintLine(point.x, point.y, point.x, point.y, paintSize.value / 2, paintRgba());
+    renderPaint();
+};
+
+/** 画板拖动。 */
+const paintMove = (event: PointerEvent): void => {
+    if (paintLast === null) {
+        return;
+    }
+    const point = paintPoint(event);
+    if (point === null) {
+        return;
+    }
+    player?.paintLine(paintLast.x, paintLast.y, point.x, point.y, paintSize.value / 2, paintRgba());
+    paintLast = point;
+    renderPaint();
+};
+
+/** 画板抬起。 */
+const paintUp = (): void => {
+    paintLast = null;
+};
+
+/** 保存画板为造型。 */
+const savePaint = async (): Promise<void> => {
+    const canvas = paintCanvas.value;
+    if (canvas === null) {
+        return;
+    }
+    if (props.writeAsset === undefined) {
+        paintStatus.value = '当前宿主不支持写入素材';
+        return;
+    }
+    paintStatus.value = '保存中…';
+    try {
+        const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'));
+        if (blob === null) {
+            paintStatus.value = '导出 PNG 失败';
+            return;
+        }
+        const random = new Uint8Array(16);
+        crypto.getRandomValues(random);
+        const name = `${Array.from(random, byte => byte.toString(16).padStart(2, '0')).join('')}.png`;
+        await props.writeAsset(name, await blob.arrayBuffer());
+        const project = cloneProject();
+        const target = project.targets[selectedIndex.value];
+        if (target === undefined) {
+            paintStatus.value = '没有选中角色';
+            return;
+        }
+        const costumes = (target.costumes ?? []) as Array<Record<string, unknown>>;
+        costumes.push({
+            name: '画板造型',
+            md5ext: name,
+            dataFormat: 'png',
+            bitmapResolution: 1,
+            rotationCenterX: 240,
+            rotationCenterY: 180
+        });
+        target.costumes = costumes;
+        target.currentCostume = costumes.length - 1;
+        paintStatus.value = '';
+        closePaint();
+        commit(project);
+    } catch (cause) {
+        paintStatus.value = `保存失败：${cause instanceof Error ? cause.message : String(cause)}`;
+    }
 };
 
 onMounted(async () => {
@@ -2008,6 +2153,14 @@ const switchCostume = (event: Event): void => {
                         >
                             {{ isStage ? '+ 背景' : '+ 造型' }}
                         </button>
+                        <button
+                            v-if="!isStage"
+                            type="button"
+                            class="sidebar__add-button"
+                            @click="openPaint"
+                        >
+                            画板
+                        </button>
                     </div>
                 </div>
                 <ul class="sprite-list">
@@ -2210,6 +2363,66 @@ const switchCostume = (event: Event): void => {
                         </button>
                     </li>
                 </ul>
+            </div>
+        </div>
+        <div
+            v-if="paintOpen"
+            class="paint-modal"
+        >
+            <div class="paint-modal__panel">
+                <header class="paint-modal__head">
+                    <h2>画板</h2>
+                    <div class="paint-modal__tools">
+                        <label class="paint-modal__field">
+                            颜色
+                            <input
+                                v-model="paintColor"
+                                type="color"
+                            >
+                        </label>
+                        <label class="paint-modal__field">
+                            粗细
+                            <input
+                                v-model.number="paintSize"
+                                type="range"
+                                min="1"
+                                max="40"
+                            >
+                        </label>
+                        <button
+                            type="button"
+                            class="slot-editor__button"
+                            @click="paintClear"
+                        >
+                            清空
+                        </button>
+                        <button
+                            type="button"
+                            class="slot-editor__button"
+                            @click="closePaint"
+                        >
+                            取消
+                        </button>
+                        <button
+                            type="button"
+                            class="slot-editor__button"
+                            @click="savePaint"
+                        >
+                            保存为造型
+                        </button>
+                        <span class="paint-modal__status">{{ paintStatus }}</span>
+                    </div>
+                </header>
+                <canvas
+                    ref="paintCanvas"
+                    width="480"
+                    height="360"
+                    class="paint-modal__canvas"
+                    @pointerdown="paintDown"
+                    @pointermove="paintMove"
+                    @pointerup="paintUp"
+                    @pointercancel="paintUp"
+                />
             </div>
         </div>
     </main>
