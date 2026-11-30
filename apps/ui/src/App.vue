@@ -236,6 +236,14 @@ const importSb3 = async (file: File): Promise<void> => {
     }
 };
 
+/** 格式化快照时间。 */
+const formatTime = (iso: string): string => {
+    const time = new Date(iso);
+    return Number.isNaN(time.getTime())
+        ? iso
+        : time.toLocaleString('zh-CN', {hour12: false});
+};
+
 /** 打开历史版本。 */
 const openHistory = async (): Promise<void> => {
     const project = current.value;
@@ -634,7 +642,7 @@ onMounted(async () => {
                         class="history-modal__item"
                         @click="restoreSnapshot(item.id)"
                     >
-                        <span>{{ item.updatedAt }}</span>
+                        <span>{{ formatTime(item.updatedAt) }}</span>
                         <span class="history-modal__restore">恢复</span>
                     </button>
                 </li>

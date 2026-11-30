@@ -456,7 +456,9 @@ impl ProjectStore {
         let snapshot_id = next_snapshot_id();
         let target = snapshots.join(&snapshot_id);
         fs::create_dir_all(&target)?;
-        fs::copy(dir.join(META_FILE), target.join(META_FILE))?;
+        let mut meta: ProjectMeta = read_json(&dir.join(META_FILE))?;
+        meta.updated_at = now_iso();
+        write_json_atomic(&target.join(META_FILE), &serde_json::to_value(&meta)?)?;
         fs::copy(&source, target.join(PROJECT_FILE))?;
         let mut ids: Vec<String> = fs::read_dir(&snapshots)?
             .filter_map(Result::ok)
