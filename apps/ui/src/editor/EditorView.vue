@@ -45,6 +45,7 @@ const props = defineProps<{
     name: string;
     projectJson: string;
     assets: AssetCache;
+    paused?: boolean;
     canSave: boolean;
     savedLabel: string;
     exportPath: string;
@@ -860,6 +861,12 @@ onMounted(async () => {
         refreshBlocks();
     } catch (cause) {
         failure.value = cause instanceof Error ? cause.message : String(cause);
+    }
+});
+
+watch(() => props.paused, paused => {
+    if (paused === true) {
+        player?.stop();
     }
 });
 

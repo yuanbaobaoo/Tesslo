@@ -397,6 +397,7 @@ onMounted(async () => {
         :name="current.name"
         :project-json="current.projectJson"
         :assets="current.assets"
+        :paused="playing"
         :can-save="current.canSave"
         :saved-label="savedLabel"
         :export-path="exportPath"
