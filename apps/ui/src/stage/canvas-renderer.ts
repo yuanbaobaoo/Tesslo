@@ -14,11 +14,6 @@ export const STAGE_WIDTH = 480;
 export const STAGE_HEIGHT = 360;
 
 /** 画笔层：与舞台同尺寸的离屏画布。 */
-interface PenLayer {
-    readonly canvas: HTMLCanvasElement;
-    readonly context: CanvasRenderingContext2D;
-}
-
 /** 把 0..1 的 RGBA 分量转成 CSS 颜色。 */
 const cssColor = (color: readonly [number, number, number, number]): string => {
     const [red, green, blue, alpha] = color;
