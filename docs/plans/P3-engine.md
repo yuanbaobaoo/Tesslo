@@ -804,7 +804,8 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
       同时修了两个数据层缺陷：全局变量报告器改走
       `lookup_variable`（原先只查本地导致读 0），输入解析支持
       `[12, 名字, ID]` 变量输入。`legacy_control_while_for_each_counters_and_all_at_once`
-      单测覆盖 while/for_each/计数器/all-at-once，并核对了变量终值。
+      单测覆盖 while/for_each/计数器/all-at-once，并核对了变量终值；
+      计数器三件套已进 Vue 调色板“控制”分类。
 - [ ] 剩余 2 个 opcode：**像素级**碰到颜色（`sensing_touchingcolor` /
       `sensing_coloristouchingcolor`，要等渲染器提供像素缓冲）
 - [ ] `value/`：`Cast`、数字格式化、字符串比较、NaN / Infinity 边界
