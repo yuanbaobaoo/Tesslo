@@ -1172,6 +1172,12 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
 
     ![模拟器：导入 sb3 后打开](assets/p3-ohos-sb3-import-2026-12-01.jpg)
 
+    资源复验：导入的 `origin-root.sb3` 含 2 个造型，切换 costume2 后舞台
+    造型立即变化；舞台/角色属性、素材写入均正常（该样例无脚本，因此
+    步数/声音统计为 0）。
+
+    ![模拟器：导入作品的 costume2](assets/p3-ohos-sb3-costume-2026-12-01.jpg)
+
 - **S3 编辑已有造型（2026-12-01）**：当前造型是 PNG 时，打开“画板”会
   回填其像素并显示“编辑造型”；保存覆盖同一素材名，同时刷新 `AssetCache`
   避免继续用旧图。模拟器验证：画板造型（红色矩形）→ 编辑加一条红线 →
