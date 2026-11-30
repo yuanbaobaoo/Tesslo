@@ -1215,6 +1215,15 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
 
     ![模拟器：只看收藏](assets/p3-ohos-favorites-filter-2026-12-01.jpg)
 
+- **`.tess` 导入（2026-12-01）**：作品库导入支持 `.sb3/.tess`；`.tess`
+  用 `readTess` 还原工程与素材，再走同一套指纹去重/建项目流程。模拟器
+  验证：推送 `demo.tess` → 选择文件 → 指纹命中已有 `demo-import`，
+  直接打开并运行（未重复建项目）。同时把设计令牌从已删除的
+  `packages/app` 复制到 `apps/ui/src/styles/tokens.css`，修复删除旧包后
+  的 CSS 构建。
+
+    ![模拟器：导入 .tess](assets/p3-ohos-tess-import-2026-12-01.jpg)
+
 - **R6 删除 vendor/scratch（2026-12-01）**：在 D5 删除 `apps/host` 后，
   又删除 `vendor/scratch`（868 MB）、`packages/app`/`state`/`ui` 旧
   React 产品层、依赖官方 VM 的差分/模糊/品牌测试与 `build-gold` 生成器；

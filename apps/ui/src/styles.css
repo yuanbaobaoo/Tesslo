@@ -1,4 +1,4 @@
-@import '../../../packages/app/src/ui/tokens.css';
+@import './styles/tokens.css';
 
 :root {
     --t-flag: #4cbf56;

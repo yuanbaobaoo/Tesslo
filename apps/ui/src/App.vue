@@ -11,7 +11,7 @@ import {
 } from '@tesslo/platform-adapter';
 
 import EditorView from './editor/EditorView.vue';
-import {fingerprintProject, sb3ToTess} from '@tesslo/formats';
+import {fingerprintProject, readTess, sb3ToTess} from '@tesslo/formats';
 
 import LibraryView from './library/LibraryView.vue';
 import PlayerView from './player/PlayerView.vue';
@@ -194,12 +194,11 @@ const importSb3 = async (file: File): Promise<void> => {
     }
     failure.value = '';
     try {
-        const fallback = file.name.replace(/\.sb3$/i, '') || '导入作品';
-        const container = await sb3ToTess(
-            await file.arrayBuffer(),
-            fallback,
-            crypto.randomUUID()
-        );
+        const fallback = file.name.replace(/\.(?:sb3|tess)$/i, '') || '导入作品';
+        const bytes = await file.arrayBuffer();
+        const container = file.name.toLowerCase().endsWith('.tess')
+            ? await readTess(bytes)
+            : await sb3ToTess(bytes, fallback, crypto.randomUUID());
         // 内容指纹去重：已导过同一工程就直接打开，不再新建。
         const fingerprint = fingerprintProject(container.project);
         for (const project of projects.value) {

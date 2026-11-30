@@ -142,7 +142,7 @@ const confirmRemove = (id: string): void => {
                         class="library__ghost"
                         @click="pickImport"
                     >
-                        导入 .sb3
+                        导入 .sb3/.tess
                     </button>
                     <button
                         type="button"
@@ -154,7 +154,7 @@ const confirmRemove = (id: string): void => {
                     <input
                         ref="fileInput"
                         type="file"
-                        accept=".sb3,application/zip"
+                        accept=".sb3,.tess,application/zip"
                         class="library__file"
                         @change="onImportFile"
                     >
