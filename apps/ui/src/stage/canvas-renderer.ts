@@ -33,8 +33,8 @@ export class CanvasRenderer {
     private readonly canvas: HTMLCanvasElement;
     /** 主上下文。 */
     private readonly context: CanvasRenderingContext2D;
-    /** 画笔层。 */
-    private readonly pen: PenLayer;
+    /** 累计画笔命令（直接重放到主画布，避免 ArkWeb 离屏合成问题）。 */
+    private penHistory: Array<Frame['commands'][number]> = [];
     /** 当前 devicePixelRatio（画布物理尺寸按它放大）。 */
     private ratio = 1;
 
@@ -48,12 +48,6 @@ export class CanvasRenderer {
         }
         this.canvas = canvas;
         this.context = context;
-        const penCanvas = document.createElement('canvas');
-        const penContext = penCanvas.getContext('2d');
-        if (penContext === null) {
-            throw new Error('无法创建画笔画布');
-        }
-        this.pen = {canvas: penCanvas, context: penContext};
         this.resize();
     }
 
@@ -64,15 +58,12 @@ export class CanvasRenderer {
         const height = Math.round(STAGE_HEIGHT * this.ratio);
         this.canvas.width = width;
         this.canvas.height = height;
-        this.pen.canvas.width = width;
-        this.pen.canvas.height = height;
         this.context.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
-        this.pen.context.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
     }
 
     /** 清空画笔层。 */
     public clearPen(): void {
-        this.pen.context.clearRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT);
+        this.penHistory = [];
     }
 
     /**
@@ -100,8 +91,8 @@ export class CanvasRenderer {
             this.drawOp(first, skins);
             index = 1;
         }
-        this.applyPenCommands(frame.commands);
-        context.drawImage(this.pen.canvas, 0, 0, STAGE_WIDTH, STAGE_HEIGHT);
+        this.recordPenCommands(frame.commands);
+        this.paintPen(context, this.penHistory, false);
         for (; index < ops.length; index += 1) {
             const op = ops[index];
             if (op === undefined) {
@@ -220,15 +211,41 @@ export class CanvasRenderer {
     }
 
     /**
-     * 把本拍画笔命令画到画笔层。
+     * 记录画笔命令（clear 直接清空历史）。
      *
-     * @param commands - 画笔命令。
+     * @param commands - 本拍命令。
      */
-    private applyPenCommands(commands: Frame['commands']): void {
-        const context = this.pen.context;
+    private recordPenCommands(commands: Frame['commands']): void {
         for (const command of commands) {
             if (command.kind === 'clear') {
-                context.clearRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT);
+                this.penHistory = [];
+                continue;
+            }
+            this.penHistory.push(command);
+        }
+        // 上限保护，避免长跑无限增长。
+        if (this.penHistory.length > 20_000) {
+            this.penHistory = this.penHistory.slice(-20_000);
+        }
+    }
+
+    /**
+     * 把画笔历史重放到目标上下文。
+     *
+     * @param context - 目标上下文。
+     * @param commands - 命令。
+     * @param clear - 是否先清空。
+     */
+    private paintPen(
+        context: CanvasRenderingContext2D,
+        commands: readonly Frame['commands'][number][],
+        clear: boolean
+    ): void {
+        if (clear) {
+            context.clearRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT);
+        }
+        for (const command of commands) {
+            if (command.kind === 'clear') {
                 continue;
             }
             const x1 = STAGE_WIDTH / 2 + command.x1;

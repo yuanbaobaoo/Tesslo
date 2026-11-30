@@ -70,6 +70,7 @@ const state = ref<PlayerState>({
     audioError: '',
     renderer: '',
     penStrokes: 0,
+    penLast: '',
     error: ''
 });
 // 载入错误
@@ -1716,6 +1717,9 @@ const switchCostume = (event: Event): void => {
                         class="stage-toolbar__status"
                     >
                         {{ state.renderer }}
+                    </span>
+                    <span class="stage-toolbar__status">
+                        笔画 {{ state.penStrokes }} · {{ state.penLast }}
                     </span>
                     <span
                         v-if="props.savedLabel"

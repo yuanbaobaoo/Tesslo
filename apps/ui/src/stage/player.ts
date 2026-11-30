@@ -41,6 +41,8 @@ export interface PlayerState {
     readonly renderer: 'webgl' | 'canvas2d' | '';
     /** 累计画笔命令数。 */
     readonly penStrokes: number;
+    /** 最后一条画笔命令摘要（诊断）。 */
+    readonly penLast: string;
     /** 最近一次错误。 */
     readonly error: string;
 }
@@ -101,6 +103,8 @@ export class Player {
     private dragOverride: {id: string; x: number; y: number} | null = null;
     /** 累计画笔命令数。 */
     private penStrokes = 0;
+    /** 最后一条画笔命令摘要。 */
+    private penLast = '';
 
     /**
      * @param canvas - 舞台画布。
@@ -341,6 +345,12 @@ export class Player {
             const frame = this.session.frame();
             this.frame = frame;
             this.penStrokes += frame.commands.length;
+            const lastPen = frame.commands[frame.commands.length - 1];
+            if (lastPen !== undefined) {
+                this.penLast = lastPen.kind === 'clear'
+                    ? 'clear'
+                    : `${lastPen.kind} d=${lastPen.diameter.toFixed(1)} c=${lastPen.color.join(',')} (${Math.round(lastPen.x1)},${Math.round(lastPen.y1)})`;
+            }
             for (const command of frame.sounds) {
                 this.audio?.handle(command);
             }
@@ -449,6 +459,7 @@ export class Player {
             audioError: audio?.error ?? '',
             renderer: this.renderer.kind,
             penStrokes: this.penStrokes,
+            penLast: this.penLast,
             error
         });
     }
