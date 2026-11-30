@@ -760,6 +760,7 @@ fn encode_block_element(out: &mut Vec<u8>, element: &Element) {
     push_str(out, &element.input);
     push_str(out, &element.input_kind);
     push_u32(out, element.input_type);
+    push_str(out, &element.input_block_id);
 }
 
 /// 编码一条绘制指令。

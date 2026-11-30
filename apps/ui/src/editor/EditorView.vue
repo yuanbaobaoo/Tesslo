@@ -93,6 +93,14 @@ const selectedBlock = ref<{blockId: string; scriptId: string; x: number; y: numb
 const history = ref<readonly string[]>([]);
 // 已选中、等待插入槽位的报告器
 const pendingReporter = ref<PaletteEntry | null>(null);
+// 正在编辑的报告器（点报告器槽位设置）
+const reporterEditor = ref<{
+    ownerBlockId: string;
+    input: string;
+    childBlockId: string;
+    label: string;
+    inputType: number;
+} | null>(null);
 // 当前编辑的输入槽（点击槽位设置）
 const slotEditor = ref<{
     blockId: string;
@@ -369,6 +377,7 @@ const refreshBlocks = (): void => {
 
 watch(view, () => {
     slotEditor.value = null;
+    reporterEditor.value = null;
     pendingReporter.value = null;
 });
 
@@ -378,6 +387,7 @@ watch([view, selectedBlocksJson], refreshBlocks);
 watch(selectedIndex, () => {
     selectedBlock.value = null;
     slotEditor.value = null;
+    reporterEditor.value = null;
     pendingReporter.value = null;
 });
 
@@ -857,13 +867,182 @@ const slotOptions = computed<string[]>(() => {
     return [];
 });
 
-/** 点选槽位。 */
+/** 报告器输入名 → 中文标签。 */
+const INPUT_LABELS: Readonly<Record<string, string>> = {
+    NUM1: '第一个数',
+    NUM2: '第二个数',
+    FROM: '起点',
+    TO: '终点',
+    OPERAND1: '左边',
+    OPERAND2: '右边',
+    STEPS: '步数',
+    DURATION: '秒数',
+    DEGREES: '角度',
+    X: 'x',
+    Y: 'y',
+    DIRECTION: '方向',
+    TIMES: '次数',
+    MESSAGE: '内容'
+};
+
+/** 报告器 opcode → 中文标签。 */
+const REPORTER_LABELS: Readonly<Record<string, string>> = {
+    motion_xposition: 'x 坐标',
+    motion_yposition: 'y 坐标',
+    sensing_timer: '计时器',
+    sensing_mousex: '鼠标 x 坐标',
+    operator_add: '加法',
+    operator_subtract: '减法',
+    operator_multiply: '乘法',
+    operator_divide: '除法',
+    operator_random: '随机数',
+    operator_gt: '大于',
+    operator_lt: '小于',
+    operator_equals: '等于',
+    data_variable: '变量的值'
+};
+
+/** 当前目标的积木表。 */
+const currentBlocks = (): Record<string, Record<string, unknown>> | undefined => {
+    const target = working.value.targets[selectedIndex.value];
+    return target?.blocks as Record<string, Record<string, unknown>> | undefined;
+};
+
+/** 报告器可编辑的字面量参数。 */
+const reporterRows = computed<Array<{name: string; label: string; value: string; type: number}>>(() => {
+    const editor = reporterEditor.value;
+    if (editor === null) {
+        return [];
+    }
+    const child = currentBlocks()?.[editor.childBlockId];
+    const inputs = child?.['inputs'] as Record<string, unknown> | undefined;
+    const rows: Array<{name: string; label: string; value: string; type: number}> = [];
+    for (const [name, raw] of Object.entries(inputs ?? {})) {
+        if (!Array.isArray(raw) || !Array.isArray(raw[1])) {
+            continue;
+        }
+        rows.push({
+            name,
+            label: INPUT_LABELS[name] ?? name,
+            value: String(raw[1][1]),
+            type: Number(raw[1][0])
+        });
+    }
+    return rows;
+});
+
+/** 改报告器内部字面量。 */
+const setReporterLiteral = (name: string, value: string, type: number): void => {
+    const editor = reporterEditor.value;
+    if (editor === null) {
+        return;
+    }
+    const project = cloneProject();
+    const blocks = project.targets[selectedIndex.value]?.blocks as
+        Record<string, Record<string, unknown>> | undefined;
+    const child = blocks?.[editor.childBlockId];
+    if (child === undefined) {
+        return;
+    }
+    const inputs = (child['inputs'] ?? {}) as Record<string, unknown>;
+    inputs[name] = [1, [type, value]];
+    child['inputs'] = inputs;
+    commit(project);
+};
+
+/** 数字参数加减。 */
+const adjustReporter = (name: string, delta: number, type: number): void => {
+    const row = reporterRows.value.find(candidate => candidate.name === name);
+    if (row === undefined) {
+        return;
+    }
+    const current = Number.parseFloat(row.value);
+    setReporterLiteral(name, String((Number.isFinite(current) ? current : 0) + delta), type);
+};
+
+/** 报告器文本参数提交。 */
+const applyReporterValue = (name: string, event: Event, type: number): void => {
+    setReporterLiteral(name, (event.target as HTMLInputElement).value, type);
+};
+
+/** 取出报告器，恢复空字面量。 */
+const removeReporter = (): void => {
+    const editor = reporterEditor.value;
+    if (editor === null) {
+        return;
+    }
+    const project = cloneProject();
+    const blocks = project.targets[selectedIndex.value]?.blocks as
+        Record<string, Record<string, unknown>> | undefined;
+    const owner = blocks?.[editor.ownerBlockId];
+    if (blocks === undefined || owner === undefined) {
+        return;
+    }
+    const subtree = new Set<string>();
+    const collect = (id: string): void => {
+        if (subtree.has(id) || blocks[id] === undefined) {
+            return;
+        }
+        subtree.add(id);
+        const inputs = blocks[id]?.['inputs'] as Record<string, unknown> | undefined;
+        for (const raw of Object.values(inputs ?? {})) {
+            if (Array.isArray(raw) && typeof raw[1] === 'string') {
+                collect(raw[1]);
+            }
+        }
+    };
+    collect(editor.childBlockId);
+    const ownerInputs = (owner['inputs'] ?? {}) as Record<string, unknown>;
+    const type = editor.inputType === 4 ? 4 : 10;
+    ownerInputs[editor.input] = [1, [type, type === 4 ? '0' : '']];
+    owner['inputs'] = ownerInputs;
+    for (const id of subtree) {
+        delete blocks[id];
+    }
+    reporterEditor.value = null;
+    commit(project);
+};
+
+/** 当前选中积木上的输入槽（大按钮，触摸更容易点）。 */
+const selectedSlots = computed(() => blockElements.value.filter(
+    element => element.kind === 'slot' && element.blockId === selectedBlock.value?.blockId
+));
+
+/** 打开一个槽位的编辑器。 */
+const openSlot = (slot: {
+    blockId: string;
+    input: string;
+    kind: 'literal' | 'menu' | 'reporter' | '';
+    text: string;
+    inputType: number;
+    childBlockId: string;
+}): void => {
+    if (slot.kind === 'reporter' && slot.childBlockId !== '') {
+        const child = currentBlocks()?.[slot.childBlockId];
+        const opcode = String(child?.['opcode'] ?? '');
+        reporterEditor.value = {
+            ownerBlockId: slot.blockId,
+            input: slot.input,
+            childBlockId: slot.childBlockId,
+            label: REPORTER_LABELS[opcode] ?? opcode,
+            inputType: slot.inputType
+        };
+        slotEditor.value = null;
+        return;
+    }
+    reporterEditor.value = null;
+    selectedBlock.value = null;
+    slotEditor.value = slot;
+};
+
+/** 画布点选槽位：有待插入报告器时先插入。 */
 const selectSlot = (slot: {
     blockId: string;
     input: string;
     kind: 'literal' | 'menu' | 'reporter' | '';
     text: string;
     inputType: number;
+    childBlockId: string;
 }): void => {
     const reporter = pendingReporter.value;
     if (reporter !== null) {
@@ -873,8 +1052,19 @@ const selectSlot = (slot: {
         }
         return;
     }
-    selectedBlock.value = null;
-    slotEditor.value = slot;
+    openSlot(slot);
+};
+
+/** 选中积木的槽位按钮 → 打开编辑器。 */
+const openSlotFromElement = (element: BlockElement): void => {
+    selectSlot({
+        blockId: element.blockId,
+        input: element.input,
+        kind: element.inputKind,
+        text: element.text,
+        inputType: element.inputType,
+        childBlockId: element.inputBlockId
+    });
 };
 
 /**
@@ -1299,6 +1489,76 @@ const switchCostume = (event: Event): void => {
                         @click="pendingReporter = null"
                     >
                         取消
+                    </button>
+                </div>
+                <div
+                    v-if="selectedBlock !== null && selectedSlots.length > 0"
+                    class="slot-picker"
+                >
+                    <span class="slot-editor__label">编辑输入：</span>
+                    <button
+                        v-for="element in selectedSlots"
+                        :key="element.input"
+                        type="button"
+                        class="slot-editor__button"
+                        @click="openSlotFromElement(element)"
+                    >
+                        {{ element.input }}{{ element.text === '' ? '' : `：${element.text}` }}
+                    </button>
+                </div>
+                <div
+                    v-if="reporterEditor !== null"
+                    class="slot-editor"
+                >
+                    <span class="slot-editor__label">报告器：{{ reporterEditor.label }}</span>
+                    <div
+                        v-for="row in reporterRows"
+                        :key="row.name"
+                        class="reporter-editor__row"
+                    >
+                        <span>{{ row.label }}</span>
+                        <button
+                            v-if="row.type === 4"
+                            type="button"
+                            class="slot-editor__button"
+                            @click="adjustReporter(row.name, -1, row.type)"
+                        >
+                            −1
+                        </button>
+                        <input
+                            class="slot-editor__input"
+                            type="text"
+                            :value="row.value"
+                            @change="applyReporterValue(row.name, $event, row.type)"
+                        >
+                        <button
+                            v-if="row.type === 4"
+                            type="button"
+                            class="slot-editor__button"
+                            @click="adjustReporter(row.name, 1, row.type)"
+                        >
+                            +1
+                        </button>
+                    </div>
+                    <span
+                        v-if="reporterRows.length === 0"
+                        class="slot-editor__hint"
+                    >
+                        该报告器没有可编辑参数
+                    </span>
+                    <button
+                        type="button"
+                        class="slot-editor__button"
+                        @click="removeReporter"
+                    >
+                        取出
+                    </button>
+                    <button
+                        type="button"
+                        class="slot-editor__button"
+                        @click="reporterEditor = null"
+                    >
+                        关闭
                     </button>
                 </div>
                 <div

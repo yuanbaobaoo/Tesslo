@@ -79,6 +79,8 @@ pub struct Element {
     pub input_kind: String,
     /// 字面量类型（4 数字 / 10 文本，仅字面量槽位）。
     pub input_type: u32,
+    /// 槽位里子积木的 ID（报告器/菜单；字面量为空）。
+    pub input_block_id: String,
 }
 
 /// 积木形状。
@@ -408,6 +410,8 @@ struct SlotLayout {
     kind: &'static str,
     /// 字面量类型。
     type_code: u32,
+    /// 子积木 ID。
+    child_id: String,
 }
 
 /// 构建所有脚本的显示列表。
@@ -485,22 +489,30 @@ fn layout_block(
     // 解析槽位文本与宽度。
     let mut slots: Vec<SlotLayout> = Vec::new();
     for name in spec.slots {
-        let (text, kind, type_code) = match block.inputs.get(*name) {
-            Some(InputValue::Literal(text, code)) => (text.clone(), "literal", *code),
+        let (text, kind, type_code, child_id) = match block.inputs.get(*name) {
+            Some(InputValue::Literal(text, code)) => {
+                (text.clone(), "literal", *code, String::new())
+            }
             Some(InputValue::Block(child)) => {
                 let menu = blocks
                     .get(child)
                     .is_some_and(|menu| menu.shadow || menu.opcode.ends_with("_menu"));
                 if menu {
-                    (slot_text(child, blocks), "menu", 0)
+                    (slot_text(child, blocks), "menu", 0, child.clone())
                 } else {
-                    (reporter_text(child, blocks, 0), "reporter", 0)
+                    (
+                        reporter_text(child, blocks, 0),
+                        "reporter",
+                        0,
+                        child.clone(),
+                    )
                 }
             }
             _ => (
                 block.fields.get(*name).cloned().unwrap_or_default(),
                 "literal",
                 10,
+                String::new(),
             ),
         };
         let width = (text_width(&text) + 16.0).max(28.0);
@@ -509,6 +521,7 @@ fn layout_block(
             width,
             kind,
             type_code,
+            child_id,
         });
     }
     // 文案宽度：模板去掉 `{}` 后的文本。
@@ -549,6 +562,7 @@ fn layout_block(
         input: String::new(),
         input_kind: String::new(),
         input_type: 0,
+        input_block_id: String::new(),
     });
     // 文本与槽位。
     let cursor_x = x + PADDING;
@@ -571,6 +585,7 @@ fn layout_block(
                 input: String::new(),
                 input_kind: String::new(),
                 input_type: 0,
+                input_block_id: String::new(),
             });
             text_cursor += text_width(part);
         }
@@ -592,6 +607,7 @@ fn layout_block(
                 input: spec.slots[index].to_string(),
                 input_kind: slot.kind.to_string(),
                 input_type: slot.type_code,
+                input_block_id: slot.child_id.clone(),
             });
             text_cursor += slot.width + SLOT_GAP;
         }
@@ -613,6 +629,7 @@ fn layout_block(
             input: String::new(),
             input_kind: String::new(),
             input_type: 0,
+            input_block_id: String::new(),
         });
         // 空循环体：嘴部可以接一段脚本。
         if !block.inputs.contains_key("SUBSTACK") {
@@ -631,6 +648,7 @@ fn layout_block(
                 input: String::new(),
                 input_kind: String::new(),
                 input_type: 0,
+                input_block_id: String::new(),
             });
         }
     }
@@ -651,6 +669,7 @@ fn layout_block(
             input: String::new(),
             input_kind: String::new(),
             input_type: 0,
+            input_block_id: String::new(),
         });
     }
     total_height
@@ -824,6 +843,7 @@ mod tests {
             .expect("槽位");
         assert_eq!(slot.text, "2 + 3");
         assert_eq!(slot.input_kind, "reporter");
+        assert_eq!(slot.input_block_id, "add");
     }
 
     #[test]

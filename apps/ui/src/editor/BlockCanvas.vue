@@ -21,6 +21,7 @@ const emit = defineEmits<{
         kind: 'literal' | 'menu' | 'reporter' | '';
         text: string;
         inputType: number;
+        childBlockId: string;
     }];
     'clear-selection': [];
 }>();
@@ -187,7 +188,8 @@ const onPointerDown = (event: PointerEvent): void => {
             input: slot.input,
             kind: slot.inputKind,
             text: slot.text,
-            inputType: slot.inputType
+            inputType: slot.inputType,
+            childBlockId: slot.inputBlockId
         });
         return;
     }

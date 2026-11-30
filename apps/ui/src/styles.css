@@ -926,3 +926,23 @@ body {
     box-shadow: var(--t-shadow-card);
     font-size: var(--t-font-size-sm);
 }
+
+.reporter-editor__row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: var(--t-font-size-sm);
+}
+
+/* 选中积木后的输入槽快捷按钮 */
+.slot-picker {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: var(--t-space);
+    padding: 0.5rem;
+    border-radius: var(--t-radius);
+    background: var(--t-ui-white);
+    box-shadow: var(--t-shadow-card);
+}

@@ -868,8 +868,10 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
       后出编辑条：数字可用 ±1/±10 步进或直接输入，菜单槽用下拉选择
       （声音/造型）。**报告器嵌套**——侦测/运算/变量的报告器点选后
       提示“点击输入槽插入”，点字面量槽即写入并显示报告器自身表达式
-      （如“x 坐标”“2 + 3”）。插到堆叠中间/影子块拆装/XML 双向/
-      完整 opcode 文案待做）
+      （如“x 坐标”“2 + 3”）。**报告器参数编辑**——选中积木后出现
+      槽位大按钮（触摸友好），点报告器槽位打开报告器面板：可改内部
+      字面量（±1/直接输入）、或“取出”恢复空槽。插到堆叠中间/影子块
+      拆装/XML 双向/完整 opcode 文案待做）
 - [ ] S3 画板：`packages/paint-engine` 替换 `scratch-paint`
 - [ ] S4 音频：`packages/audio-engine` 替换 `scratch-audio`
 - [ ] S5 素材与格式：storage / svg-renderer / parser / l10n 的 Rust 实现
@@ -931,7 +933,7 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
 | R3 原语移植 | **138/146** | 运动/数据/运算/外观/侦测/列表/画笔/克隆/过程/warp/边缘反弹/日期时间/声音播放与音效已通；缺像素级碰到颜色与 Scratch 2 遗留控制积木 |
 | R4 wasm 出口与门面 | 部分 | C ABI、帧 v10、`CoreSession`、Rust 显示列表/命中、`VmFacade` 第一批、编辑器属性面板（重载式）；patch ABI 与积木拖拽未做 |
 | R5 扩展宿主 | 核心完成 | 宿主回调 + JSON + 超时/异常；真实扩展 `getInfo()`/`util` 适配与第三方加载未做 |
-| S 剩余模块 Rust 重写 | 部分 | `packages/assets`、`project`、`render`、`blocks`（布局 + 调色板/拖动/吸附/删除/撤销/变量/菜单/输入槽/报告器嵌套）已建立；paint / audio-engine、中间插入与 WebGL 后端未做 |
+| S 剩余模块 Rust 重写 | 部分 | `packages/assets`、`project`、`render`、`blocks`（布局 + 调色板/拖动/吸附/删除/撤销/变量/菜单/输入槽/报告器嵌套与编辑）已建立；paint / audio-engine、中间插入与 WebGL 后端未做 |
 | R6 切换与注销 | 未开始 | 产品仍用 `scratch-vm`；`vendor/scratch` 尚未注销 |
 
 ```text
@@ -1088,6 +1090,15 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
   强杀重启 → 重开仍是“移动 x 坐标 步”。
 
     ![报告器嵌套进输入槽并持久化](assets/p3-ohos-blocks-reporter-2026-11-30.jpg)
+
+- **S2 报告器编辑（2026-11-30 复核）**：选中积木后工具栏下方出现该
+  积木的槽位大按钮（“STEPS：x 坐标”），点开报告器面板：显示报告器
+  类型与参数行（起点/终点等，±1 步进），可“取出”恢复空字面量。
+  模拟器上选中“移动”积木 → 点 STEPS 槽位按钮 → 面板显示
+  “报告器：x 坐标 / 没有可编辑参数” → 取出后槽位清空、运行停止。
+  参数行步进在桌面浏览器验证（随机数 1 到 10 → +1 → 1 到 11）。
+
+    ![报告器面板与取出](assets/p3-ohos-blocks-reporter-edit-2026-11-30.jpg)
 
 - **D1 精选素材库（2026-11-30 复核）**：离线素材镜像从
   `apps/host/ohos/assets/fetched` 移到 `packages/assets/library`，构建时

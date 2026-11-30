@@ -37,6 +37,8 @@ export interface BlockElement {
     readonly inputKind: 'literal' | 'menu' | 'reporter' | '';
     /** 字面量类型（4 数字 / 10 文本）。 */
     readonly inputType: number;
+    /** 槽位里子积木的 ID（报告器/菜单；字面量为空）。 */
+    readonly inputBlockId: string;
 }
 
 /** 显示列表格式错误。 */
@@ -99,7 +101,8 @@ export const decodeBlockLayout = (bytes: Uint8Array): BlockElement[] => {
             blockId: readString(),
             input: readString(),
             inputKind: readString() as 'literal' | 'menu' | 'reporter' | '',
-            inputType: readU32()
+            inputType: readU32(),
+            inputBlockId: readString()
         });
     }
     return elements;
