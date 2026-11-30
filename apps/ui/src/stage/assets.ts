@@ -61,6 +61,16 @@ export class AssetCache {
     }
 
     /**
+     * 手动放入一份素材（新增角色/造型后避免二次加载）。
+     *
+     * @param md5ext - 素材名。
+     * @param bytes - 字节。
+     */
+    public put(md5ext: string, bytes: ArrayBuffer): void {
+        this.cache.set(md5ext, bytes);
+    }
+
+    /**
      * 已加载的素材。
      *
      * @returns [素材名, 字节] 列表。

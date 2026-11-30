@@ -56,3 +56,6 @@ apps/ui/public/wasm/
 # Tauri-OHOS 生成工程：签名与本地 SDK 相关文件不入库
 apps/desktop/gen/ohos/build-profile.json5
 apps/desktop/gen/ohos/**/oh_modules/
+
+# 内置媒体库由 scripts/sync-media-library.mts 生成
+apps/ui/public/library/

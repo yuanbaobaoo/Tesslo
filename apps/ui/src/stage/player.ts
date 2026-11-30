@@ -78,6 +78,10 @@ export class Player {
     private skins: ProjectSkins | null = null;
     /** 音频引擎。 */
     private audio: AudioPlayer | null = null;
+    /** 素材表（编辑后重新装配皮肤用）。 */
+    private assets: AssetCache | null = null;
+    /** 重载序号：快速连续编辑时只让最后一次生效。 */
+    private reloadToken = 0;
     /** 最近一帧（点击命中测试用）。 */
     private frame: Frame | null = null;
     /** 播放循环的定时器句柄；null 表示未运行。 */
@@ -115,6 +119,7 @@ export class Player {
         this.session = null;
         this.skins = null;
         this.audio = null;
+        this.assets = null;
     }
 
     /**
@@ -125,6 +130,7 @@ export class Player {
      */
     public async load(projectJson: string, assets: AssetCache): Promise<void> {
         const project = JSON.parse(projectJson) as ProjectJson;
+        this.assets = assets;
         this.skins = await ProjectSkins.load(project, assets);
         const source = await fetch(new URL('wasm/tesslo_core.wasm', document.baseURI));
         if (!source.ok) {
@@ -157,13 +163,24 @@ export class Player {
      *
      * @param projectJson - 新的 `project.json`。
      */
-    public reload(projectJson: string): void {
-        if (this.session === null || this.skins === null) {
+    public async reload(projectJson: string): Promise<void> {
+        if (this.session === null || this.assets === null) {
             return;
         }
         this.clearTimer();
         this.running = false;
+        const token = ++this.reloadToken;
         try {
+            // 造型可能新增：重新装配皮肤并清掉旧注册。
+            const skins = await ProjectSkins.load(
+                JSON.parse(projectJson) as ProjectJson,
+                this.assets
+            );
+            if (token !== this.reloadToken) {
+                return;
+            }
+            this.skins = skins;
+            this.session.clearSkins();
             this.session.loadProject(projectJson);
             // 加载入口会点一次绿旗；编辑器里先清掉线程，等用户按绿旗。
             this.session.stopAll();

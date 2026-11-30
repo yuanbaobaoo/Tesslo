@@ -3,9 +3,18 @@ import {computed, onBeforeUnmount, onMounted, ref} from 'vue';
 
 import {Player, type PlayerState} from '../stage/player.ts';
 import type {AssetCache} from '../stage/assets.ts';
+import {
+    libraryAssetUrl,
+    loadLibraryAsset,
+    loadMediaLibrary,
+    type LibraryCostume,
+    type LibrarySprite,
+    type MediaLibrary
+} from '../stage/media-library.ts';
 
 /** 工程 JSON 里与本页编辑有关的字段。 */
 interface TargetJson {
+    [key: string]: unknown;
     id?: string;
     name?: string;
     isStage?: boolean;
@@ -33,6 +42,7 @@ const props = defineProps<{
     savedLabel: string;
     exportPath: string;
     hostError: string;
+    writeAsset?: (md5ext: string, bytes: ArrayBuffer) => Promise<void>;
 }>();
 
 const emit = defineEmits<{
@@ -60,6 +70,12 @@ const failure = ref('');
 const working = ref<ProjectJson>(JSON.parse(props.projectJson) as ProjectJson);
 // 当前选中的目标下标
 const selectedIndex = ref(0);
+// 内置媒体库（首次打开选择器时加载）
+const library = ref<MediaLibrary | null>(null);
+// 选择器模式；null 表示关闭
+const picker = ref<'sprite' | 'backdrop' | 'costume' | null>(null);
+// 新角色/造型 ID 的自增序号
+let nextTarget = 0;
 // 播放器实例
 let player: Player | null = null;
 
@@ -82,6 +98,38 @@ const costumes = computed(() => (selected.value?.costumes ?? []).map(
 
 /** 当前目标是否舞台。 */
 const isStage = computed(() => selected.value?.isStage === true);
+
+/** 选择器条目（统一成缩略图 + 名称）。 */
+interface PickerItem {
+    readonly key: string;
+    readonly name: string;
+    readonly thumbnail: string;
+    readonly sprite?: LibrarySprite;
+    readonly costume?: LibraryCostume;
+}
+
+/** 当前选择器要展示的条目。 */
+const pickerItems = computed<readonly PickerItem[]>(() => {
+    const data = library.value;
+    if (data === null || picker.value === null) {
+        return [];
+    }
+    if (picker.value === 'sprite') {
+        return data.sprites.map(sprite => ({
+            key: `sprite-${sprite.name}`,
+            name: sprite.name,
+            thumbnail: libraryAssetUrl(sprite.costumes[0]?.md5ext ?? ''),
+            sprite
+        }));
+    }
+    const items = picker.value === 'backdrop' ? data.backdrops : data.costumes;
+    return items.map(item => ({
+        key: `costume-${item.name}`,
+        name: item.name,
+        thumbnail: libraryAssetUrl(item.md5ext),
+        costume: item
+    }));
+});
 
 onMounted(async () => {
     const firstSprite = working.value.targets.findIndex(target => target.isStage !== true);
@@ -123,23 +171,173 @@ const save = (): void => {
     emit('save');
 };
 
+/** 深拷贝当前工程（working 是 Vue 代理，不能用 structuredClone）。 */
+const cloneProject = (): ProjectJson =>
+    JSON.parse(JSON.stringify(working.value)) as ProjectJson;
+
+/**
+ * 提交工程改动：同步父组件、刷新舞台。
+ *
+ * @param project - 新工程 JSON。
+ */
+const commit = (project: ProjectJson): void => {
+    working.value = project;
+    const text = JSON.stringify(project);
+    emit('update', text);
+    void player?.reload(text);
+};
+
 /**
  * 修改当前目标并刷新舞台。
  *
  * @param mutate - 对目标 JSON 的修改。
  */
 const apply = (mutate: (target: TargetJson) => void): void => {
-    // working 是 Vue 代理，structuredClone 不能克隆；工程 JSON 本身是 JSON-safe。
-    const project = JSON.parse(JSON.stringify(working.value)) as ProjectJson;
+    const project = cloneProject();
     const target = project.targets[selectedIndex.value];
     if (target === undefined) {
         return;
     }
     mutate(target);
-    working.value = project;
-    const text = JSON.stringify(project);
-    emit('update', text);
-    player?.reload(text);
+    commit(project);
+};
+
+/**
+ * 生成不与现有目标重名的名字。
+ *
+ * @param project - 工程。
+ * @param base - 原始名字。
+ * @returns 唯一名字。
+ */
+const uniqueName = (project: ProjectJson, base: string): string => {
+    let name = base;
+    let suffix = 2;
+    while (project.targets.some(target => target.name === name)) {
+        name = `${base} ${suffix}`;
+        suffix += 1;
+    }
+    return name;
+};
+
+/**
+ * 把媒体库素材写进项目并放进缓存。
+ *
+ * @param names - 素材名列表。
+ */
+const writeAssets = async (names: readonly string[]): Promise<void> => {
+    for (const md5ext of names) {
+        const bytes = await loadLibraryAsset(md5ext);
+        props.assets.put(md5ext, bytes);
+        await props.writeAsset?.(md5ext, bytes);
+    }
+};
+
+/** 打开素材选择器（首次打开时加载清单）。 */
+const openPicker = async (mode: 'sprite' | 'backdrop' | 'costume'): Promise<void> => {
+    failure.value = '';
+    try {
+        if (library.value === null) {
+            library.value = await loadMediaLibrary();
+        }
+        picker.value = mode;
+    } catch (cause) {
+        failure.value = cause instanceof Error ? cause.message : String(cause);
+    }
+};
+
+/** 添加角色。 */
+const addSprite = async (sprite: LibrarySprite): Promise<void> => {
+    const project = cloneProject();
+    const costumes = sprite.costumes.map(costume => ({...costume}));
+    const layer = project.targets.reduce(
+        (max, target) => Math.max(max, Number(target.layerOrder ?? 0)),
+        0
+    ) + 1;
+    project.targets.push({
+        isStage: false,
+        id: `sprite-${Date.now().toString(36)}-${nextTarget}`,
+        name: uniqueName(project, sprite.name),
+        variables: {},
+        lists: {},
+        broadcasts: {},
+        blocks: {},
+        comments: {},
+        currentCostume: 0,
+        costumes,
+        sounds: [],
+        volume: 100,
+        layerOrder: layer,
+        x: 0,
+        y: 0,
+        direction: 90,
+        size: 100,
+        visible: true,
+        draggable: false,
+        rotationStyle: 'all around'
+    });
+    nextTarget += 1;
+    try {
+        await writeAssets(costumes.map(costume => costume.md5ext));
+        selectedIndex.value = project.targets.length - 1;
+        picker.value = null;
+        commit(project);
+    } catch (cause) {
+        failure.value = cause instanceof Error ? cause.message : String(cause);
+    }
+};
+
+/** 添加背景（舞台）。 */
+const addBackdrop = async (costume: LibraryCostume): Promise<void> => {
+    const project = cloneProject();
+    const stage = project.targets.find(target => target.isStage === true);
+    if (stage === undefined) {
+        return;
+    }
+    const costumes = [...(stage.costumes ?? []), {...costume}];
+    stage.costumes = costumes;
+    stage.currentCostume = costumes.length - 1;
+    try {
+        await writeAssets([costume.md5ext]);
+        picker.value = null;
+        commit(project);
+    } catch (cause) {
+        failure.value = cause instanceof Error ? cause.message : String(cause);
+    }
+};
+
+/** 给当前角色添加造型。 */
+const addCostume = async (costume: LibraryCostume): Promise<void> => {
+    const project = cloneProject();
+    const target = project.targets[selectedIndex.value];
+    if (target === undefined) {
+        return;
+    }
+    const costumes = [...(target.costumes ?? []), {...costume}];
+    target.costumes = costumes;
+    target.currentCostume = costumes.length - 1;
+    try {
+        await writeAssets([costume.md5ext]);
+        picker.value = null;
+        commit(project);
+    } catch (cause) {
+        failure.value = cause instanceof Error ? cause.message : String(cause);
+    }
+};
+
+/** 选择器点击：按模式分发。 */
+const choose = (item: PickerItem): void => {
+    const mode = picker.value;
+    if (mode === 'sprite' && item.sprite !== undefined) {
+        void addSprite(item.sprite);
+        return;
+    }
+    if (mode === 'backdrop' && item.costume !== undefined) {
+        void addBackdrop(item.costume);
+        return;
+    }
+    if (mode === 'costume' && item.costume !== undefined) {
+        void addCostume(item.costume);
+    }
 };
 
 /** 读数输入（非法/空值忽略）。 */
@@ -288,7 +486,25 @@ const switchCostume = (event: Event): void => {
             </div>
 
             <aside class="sidebar">
-                <h2>角色</h2>
+                <div class="sidebar__head">
+                    <h2>角色</h2>
+                    <div class="sidebar__add">
+                        <button
+                            type="button"
+                            class="sidebar__add-button"
+                            @click="openPicker('sprite')"
+                        >
+                            + 角色
+                        </button>
+                        <button
+                            type="button"
+                            class="sidebar__add-button"
+                            @click="openPicker(isStage ? 'backdrop' : 'costume')"
+                        >
+                            {{ isStage ? '+ 背景' : '+ 造型' }}
+                        </button>
+                    </div>
+                </div>
                 <ul class="sprite-list">
                     <li
                         v-for="target in targets"
@@ -435,5 +651,48 @@ const switchCostume = (event: Event): void => {
                 </p>
             </aside>
         </section>
+
+        <div
+            v-if="picker !== null"
+            class="picker"
+            role="dialog"
+            aria-modal="true"
+            aria-label="选择素材"
+        >
+            <div class="picker__panel">
+                <header class="picker__head">
+                    <h2>
+                        {{ picker === 'sprite' ? '添加角色' : picker === 'backdrop' ? '添加背景' : '添加造型' }}
+                    </h2>
+                    <button
+                        type="button"
+                        class="picker__close"
+                        aria-label="关闭"
+                        @click="picker = null"
+                    >
+                        ✕
+                    </button>
+                </header>
+                <ul class="picker__grid">
+                    <li
+                        v-for="item in pickerItems"
+                        :key="item.key"
+                    >
+                        <button
+                            type="button"
+                            class="picker__item"
+                            @click="choose(item)"
+                        >
+                            <img
+                                :src="item.thumbnail"
+                                :alt="item.name"
+                                loading="lazy"
+                            >
+                            <span>{{ item.name }}</span>
+                        </button>
+                    </li>
+                </ul>
+            </div>
+        </div>
     </main>
 </template>

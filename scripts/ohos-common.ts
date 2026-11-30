@@ -91,7 +91,7 @@ export const webDist = path.join(webRoot, 'dist');
 // HAP 内置资源目录（构建时生成，不入库）
 export const rawfileRoot = path.join(appRoot, 'entry/src/main/resources/rawfile');
 // 已入库的离线媒体库源目录（硬链接进 rawfile）
-export const mediaFetched = path.join(appRoot, 'assets/fetched');
+export const mediaFetched = path.join(repoRoot, 'packages/assets/library');
 // 设备上应用包名与入口 Ability（hdc 启动/卸载用）
 export const bundleName = 'io.github.yuanbaobaoo.tesslo';
 // 调试身份（dev product）的包名：独立于正式版，可同机共存。须与

@@ -863,6 +863,11 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
       `apps/desktop`，并去掉 `src-tauri` 层级；`frontendDist` 改为
       `../ui/dist`，`cargo check` 与 debug 构建通过
 - [ ] D1 素材：Rust 资产库 + Tauri protocol，替换 20114 服务
+      （2026-11-30：**离线素材库已迁到 `packages/assets/library`**（57MB，
+      原 20114 服务的镜像），`scripts/sync-media-library.mts` 挑 12 角色/
+      8 背景/8 造型生成到 `apps/ui/public/library/`（2.4MB）；编辑器可
+      添加角色/背景/造型，素材经 `project_write_asset` 落进项目。
+      20114 不再需要。完整素材库浏览与 Tauri 自定义协议仍待做）
 - [x] D2 项目库：项目读写、快照、素材工作区迁到 Rust/Tauri
       （2026-11-30：`packages/project` 目录即工程、注册表、快照保留
       10 份、素材读写与 ID 防逃逸，6 个单测；`apps/desktop` 接
@@ -899,7 +904,7 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
 | --- | --- | --- |
 | UI / 壳骨架 | ✅（2026-11-30） | `apps/ui`：Vue 3.5 + TS + Vite，typecheck/build 通过；`apps/desktop`（无 `src-tauri`）`cargo check` 与 debug 构建通过；正式壳 + Vue UI + wasm 运行时在鸿蒙模拟器跑通（IPC + 舞台渲染） |
 | Vue 舞台（示例作品） | ✅（2026-11-30） | 示例 `.sb3` 资产随 UI 提供；`CoreSession`（`renderer: true`）驱动拍，Canvas2D 按帧画舞台/角色/气泡/画笔；绿旗/停止/角色列表/步数与线程 |
-| D 宿主迁移与删壳 | 进行中 | D2 项目库（Rust + Tauri + Vue 作品库）已在模拟器验证：新建/打开/保存/重启持久化；剩 D1 素材库、D3 BLE/Link、D4 权限/导出与文件对话框 |
+| D 宿主迁移与删壳 | 进行中 | D2 项目库 + D1 精选素材库 + R4 属性编辑已在模拟器验证（新增角色保存后重启仍在）；剩 D3 BLE/Link、D4 文件选择器/HTML 导出、完整素材库协议 |
 | R0 技术验证 | ✅ | 模型 + 代表 opcode + 调度器 + 逐拍差分；原生 0.137µs/步，wasm 5 万步 13.7ms |
 | R1 模型与积木数据桥 | ✅（变量/注释事件待补） | XML↔积木、影子块、mutation、事件增量；迁移期桥，S2 由 Rust 积木引擎取代 |
 | R2 调度与编译 | ✅ 主体 | 单执行体、帽子重启/忽略、克隆上限、广播并等待、边沿帽子、发光数据 |
@@ -1007,6 +1012,15 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
   气泡/声音全部正常（步数 1443 / 线程 2 / 声音 8）。
 
     ![鸿蒙模拟器：Rust 显示列表渲染](assets/p3-ohos-rust-render-2026-11-30.jpg)
+
+- **D1 精选素材库（2026-11-30 复核）**：离线素材镜像从
+  `apps/host/ohos/assets/fetched` 移到 `packages/assets/library`，构建时
+  生成 12 角色/8 背景/8 造型的精选库（2.4MB）；编辑器“+ 角色 / + 背景 /
+  + 造型”打开选择器，选中后素材写进项目、工程 JSON 追加目标/造型并
+  重载舞台。模拟器上添加 Cat → 保存 → 重启 → 重开，Cat 与其造型仍在
+  （投影证明素材确实落盘）。
+
+    ![添加角色并持久化](assets/p3-ohos-add-sprite-2026-11-30.jpg)
 
 - **编辑链路第一批（2026-11-30 复核）**：编辑器侧栏选中角色后可改
   名字/造型/X/Y/方向/大小/显示；改动写回工程 JSON 并重载核心立即

@@ -195,6 +195,20 @@ const favorite = async (id: string, value: boolean): Promise<void> => {
     }
 };
 
+/**
+ * 把编辑器新增的素材写进项目库（浏览器示例模式没有宿主，直接跳过）。
+ *
+ * @param md5ext - 素材名。
+ * @param bytes - 字节。
+ */
+const writeAsset = async (md5ext: string, bytes: ArrayBuffer): Promise<void> => {
+    const project = current.value;
+    if (host === null || project === null || project.id === '') {
+        return;
+    }
+    await host.writeAsset(project.id, md5ext, bytes);
+};
+
 /** 保存当前作品（编辑能力接入前保存的是原始工程）。 */
 const save = async (): Promise<void> => {
     const project = current.value;
@@ -317,6 +331,7 @@ onMounted(async () => {
         :saved-label="savedLabel"
         :export-path="exportPath"
         :host-error="hostError"
+        :write-asset="writeAsset"
         @save="save"
         @export="exportSb3"
         @update="updateProject"

@@ -529,3 +529,120 @@ body {
     min-height: var(--t-touch-target);
     font-size: var(--t-font-size-md);
 }
+
+/* —— 侧栏头与素材选择器 —— */
+.sidebar__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--t-space);
+    margin-bottom: var(--t-space);
+}
+
+.sidebar__head h2 {
+    margin: 0;
+}
+
+.sidebar__add {
+    display: flex;
+    gap: 0.25rem;
+}
+
+.sidebar__add-button {
+    min-height: 2rem;
+    padding: 0 0.5rem;
+    border: 0;
+    border-radius: var(--t-radius);
+    background: var(--t-ui-secondary);
+    color: var(--t-text-primary);
+    font-family: inherit;
+    font-size: var(--t-font-size-sm);
+    cursor: pointer;
+}
+
+.sidebar__add-button:hover {
+    background: var(--t-ui-tertiary);
+}
+
+.picker {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--t-page-padding);
+    background: var(--t-ui-modal-overlay);
+}
+
+.picker__panel {
+    width: min(48rem, 100%);
+    max-height: 80vh;
+    overflow: auto;
+    padding: var(--t-space-lg);
+    border-radius: var(--t-radius-lg);
+    background: var(--t-ui-white);
+    box-shadow: var(--t-shadow-pop);
+}
+
+.picker__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: var(--t-space);
+}
+
+.picker__head h2 {
+    margin: 0;
+    font-size: var(--t-font-size-lg);
+}
+
+.picker__close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--t-touch-target);
+    height: var(--t-touch-target);
+    border: 0;
+    border-radius: var(--t-radius);
+    background: var(--t-ui-secondary);
+    color: var(--t-text-primary);
+    font-size: var(--t-font-size-md);
+    cursor: pointer;
+}
+
+.picker__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+    gap: var(--t-space);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.picker__item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    min-height: 8rem;
+    padding: var(--t-space);
+    border: 2px solid transparent;
+    border-radius: var(--t-radius-lg);
+    background: var(--t-ui-secondary);
+    color: var(--t-text-primary);
+    font-family: inherit;
+    font-size: var(--t-font-size-sm);
+    cursor: pointer;
+}
+
+.picker__item:hover {
+    border-color: var(--t-motion-primary);
+}
+
+.picker__item img {
+    width: 4rem;
+    height: 4rem;
+    object-fit: contain;
+}
