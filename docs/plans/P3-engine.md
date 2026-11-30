@@ -1143,6 +1143,13 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
     调色板/布局，原语分发缺失）。补上 RGB→HSV 转换与分发、单测后，
     模拟器轨迹变为红色粗圆环：`line d=4.0 c=1,0,0,1`。
 
+- **作品封面缩略图（2026-12-01）**：保存时从舞台画布生成 160×120 PNG
+  dataURI，经 `project_save` 写入 `tesslo.json`；`ProjectStore::list`
+  原先硬编码 `thumbnail: None`，已改为读取每个工程元数据。作品库卡片
+  显示封面，模拟器保存“示例作品”后卡片出现舞台缩略图。
+
+    ![模拟器：作品库封面](assets/p3-ohos-thumbnails-2026-12-01.jpg)
+
 - **R3 补齐最后 2 个 opcode：颜色侦测（2026-12-01）**：
   - 核心：`sensing_touchingcolor` / `sensing_coloristouchingcolor`
     解析 `#rrggbb`/整数颜色，经 `Flags.color_probe` 回调宿主

@@ -1060,3 +1060,13 @@ body {
 .library__file {
     display: none;
 }
+
+.project-card__thumb {
+    display: block;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    border-radius: var(--t-radius-md);
+    background: var(--t-ui-secondary);
+    margin-bottom: 0.25rem;
+}

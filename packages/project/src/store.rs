@@ -178,6 +178,9 @@ impl ProjectStore {
         for record in registry.projects {
             let dir = self.project_dir(&record.id)?;
             let missing = !dir.join(PROJECT_FILE).is_file();
+            let thumbnail = read_json::<ProjectMeta>(&dir.join(META_FILE))
+                .ok()
+                .and_then(|meta| meta.thumbnail);
             summaries.push(ProjectSummary {
                 id: record.id,
                 name: record.name,
@@ -185,7 +188,7 @@ impl ProjectStore {
                 location: "sandbox".to_string(),
                 missing,
                 favorite: record.favorite,
-                thumbnail: None,
+                thumbnail,
             });
         }
         Ok(summaries)

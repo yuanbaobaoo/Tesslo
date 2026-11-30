@@ -264,6 +264,20 @@ export class Player {
         return this.session?.paintLoad(data) ?? false;
     }
 
+    /** 生成舞台缩略图（PNG data URL）。 */
+    public thumbnail(): string | null {
+        const canvas = this.canvas;
+        const offscreen = document.createElement('canvas');
+        offscreen.width = 160;
+        offscreen.height = 120;
+        const context = offscreen.getContext('2d');
+        if (context === null) {
+            return null;
+        }
+        context.drawImage(canvas, 0, 0, 160, 120);
+        return offscreen.toDataURL('image/png');
+    }
+
     /** Rust SVG 固有尺寸。 */
     public measureSvg(bytes: Uint8Array): {width: number; height: number} | null {
         return this.session?.measureSvg(bytes) ?? null;

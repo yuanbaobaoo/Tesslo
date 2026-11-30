@@ -183,6 +183,12 @@ const confirmRemove = (id: string): void => {
                         class="project-card__open"
                         @click="emit('open', item.id)"
                     >
+                        <img
+                            v-if="item.thumbnail"
+                            class="project-card__thumb"
+                            :src="item.thumbnail"
+                            alt=""
+                        >
                         <span class="project-card__name">{{ item.name }}</span>
                         <span
                             v-if="item.missing"

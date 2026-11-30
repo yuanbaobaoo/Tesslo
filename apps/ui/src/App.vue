@@ -265,14 +265,18 @@ const writeAsset = async (md5ext: string, bytes: ArrayBuffer): Promise<void> => 
 };
 
 /** 保存当前作品（编辑能力接入前保存的是原始工程）。 */
-const save = async (): Promise<void> => {
+const save = async (thumbnail: string | null = null): Promise<void> => {
     const project = current.value;
     if (host === null || project === null) {
         return;
     }
     hostError.value = '';
     try {
-        await host.save(project.id, JSON.parse(project.projectJson) as Record<string, unknown>);
+        await host.save(
+            project.id,
+            JSON.parse(project.projectJson) as Record<string, unknown>,
+            thumbnail
+        );
         savedLabel.value = `已保存 ${new Date().toLocaleTimeString()}`;
     } catch (cause) {
         hostError.value = cause instanceof Error ? cause.message : String(cause);

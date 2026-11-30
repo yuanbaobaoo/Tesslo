@@ -53,7 +53,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
     back: [];
-    save: [];
+    save: [thumbnail: string | null];
     export: [];
     update: [projectJson: string];
 }>();
@@ -843,7 +843,7 @@ const stop = (): void => {
 
 /** 保存当前工程（含本页编辑）。 */
 const save = (): void => {
-    emit('save');
+    emit('save', player?.thumbnail() ?? null);
 };
 
 /** 深拷贝当前工程（working 是 Vue 代理，不能用 structuredClone）。 */
