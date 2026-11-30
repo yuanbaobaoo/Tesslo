@@ -42,7 +42,8 @@ pub const FRAME_MAGIC: u32 = 0x4D53_4654;
 /// v7（2026-11-30）：目标追加画笔状态（是否初始化 + 五项数值）。
 /// v8（2026-11-30）：帧尾追加本拍画笔命令（点 / 线段 / 清空）。
 /// v9（2026-11-30）：帧尾追加运行中的线程（目标、正在执行的块、是否结束）。
-pub const FRAME_VERSION: u32 = 9;
+/// v10（2026-11-30）：帧尾追加本拍声音命令（播放 / 停止全部）。
+pub const FRAME_VERSION: u32 = 10;
 
 /// 可见标记。
 const FLAG_VISIBLE: u32 = 1;
@@ -178,6 +179,22 @@ pub fn encode_frame(runtime: &Runtime) -> Vec<u8> {
         push_str(&mut out, &thread.target_id);
         push_str(&mut out, &thread.last_block);
         push_u32(&mut out, if thread.done { 1 } else { 0 });
+    }
+    // 帧尾：本拍声音命令（宿主音频引擎按顺序执行）。
+    let sounds = &runtime.flags.sound_commands;
+    push_u32(&mut out, sounds.len() as u32);
+    for command in sounds {
+        let kind = match command.kind {
+            crate::primitives::SoundCommandKind::Play => 0u32,
+            crate::primitives::SoundCommandKind::StopAll => 1,
+        };
+        push_u32(&mut out, kind);
+        push_str(&mut out, &command.target_id);
+        push_str(&mut out, &command.sound_name);
+        push_str(&mut out, &command.md5ext);
+        push_f64(&mut out, command.volume);
+        push_f64(&mut out, command.pitch);
+        push_f64(&mut out, command.pan);
     }
     out
 }

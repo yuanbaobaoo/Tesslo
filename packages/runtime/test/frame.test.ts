@@ -111,6 +111,8 @@ const buildFrame = (
     }
     // 线程段：默认没有。
     u32(0);
+    // 声音命令段：默认没有（v10 新增）。
+    u32(0);
     const parts: number[] = [];
     const encoder = new TextEncoder();
     for (const chunk of chunks) {

@@ -7,7 +7,7 @@
 export const FRAME_MAGIC = 0x4d534654;
 
 /** 支持的协议版本。 */
-export const FRAME_VERSION = 9;
+export const FRAME_VERSION = 10;
 
 /** 画笔状态（官方 `Scratch.pen` 的子集）。 */
 export interface PenState {
@@ -83,6 +83,24 @@ export interface PenCommand {
     readonly color: readonly [number, number, number, number];
 }
 
+/** 一条声音命令。 */
+export interface SoundCommand {
+    /** 类别。 */
+    readonly kind: 'play' | 'stop-all';
+    /** 发起播放的目标。 */
+    readonly targetId: string;
+    /** 声音名。 */
+    readonly soundName: string;
+    /** 素材键。 */
+    readonly md5ext: string;
+    /** 音量 0..100。 */
+    readonly volume: number;
+    /** 音高效果 -360..360。 */
+    readonly pitch: number;
+    /** 声像效果 -100..100。 */
+    readonly pan: number;
+}
+
 /** 一条运行中的线程。 */
 export interface FrameThread {
     /** 线程 ID。 */
@@ -105,6 +123,8 @@ export interface Frame {
     readonly targets: readonly FrameTarget[];
     /** 本拍的画笔命令（按顺序画到画笔皮肤）。 */
     readonly commands: readonly PenCommand[];
+    /** 本拍的声音命令（按顺序交给音频引擎）。 */
+    readonly sounds: readonly SoundCommand[];
     /** 运行中的线程（含正在执行的块）。 */
     readonly threads: readonly FrameThread[];
 }
@@ -252,5 +272,25 @@ export const decodeFrame = (bytes: Uint8Array): Frame => {
         const flags = readU32();
         threads.push({id: threadId, targetId, glowBlock, done: (flags & 1) !== 0});
     }
-    return {version, threadCount, targets, commands, threads};
+    const soundCount = readU32();
+    const sounds: SoundCommand[] = [];
+    for (let index = 0; index < soundCount; index += 1) {
+        const kindCode = readU32();
+        const targetId = readString();
+        const soundName = readString();
+        const md5ext = readString();
+        const volume = readF64();
+        const pitch = readF64();
+        const pan = readF64();
+        sounds.push({
+            kind: kindCode === 1 ? 'stop-all' : 'play',
+            targetId,
+            soundName,
+            md5ext,
+            volume,
+            pitch,
+            pan
+        });
+    }
+    return {version, threadCount, targets, commands, sounds, threads};
 };

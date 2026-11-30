@@ -49,6 +49,34 @@ impl Args {
     }
 }
 
+/// 声音命令的类别。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SoundCommandKind {
+    /// 播放一个声音。
+    Play,
+    /// 停止全部声音。
+    StopAll,
+}
+
+/// 一条声音命令：核心只产出命令，播放由宿主音频引擎完成。
+#[derive(Clone, Debug)]
+pub struct SoundCommand {
+    /// 类别。
+    pub kind: SoundCommandKind,
+    /// 发起播放的目标。
+    pub target_id: String,
+    /// 声音名。
+    pub sound_name: String,
+    /// 素材键。
+    pub md5ext: String,
+    /// 音量（0..100）。
+    pub volume: f64,
+    /// 音高效果（-360..360）。
+    pub pitch: f64,
+    /// 声像效果（-100..100）。
+    pub pan: f64,
+}
+
 /// 画笔绘制命令的类别。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PenCommandKind {
@@ -198,6 +226,8 @@ pub struct Flags {
     pub timezone_offset_min: i32,
     /// 随机源状态；由宿主可选用 `tesslo_seed_random` 覆盖。
     pub random_state: u64,
+    /// 本拍产生的声音命令（帧里带给宿主）。
+    pub sound_commands: Vec<SoundCommand>,
 }
 
 impl Default for Flags {
@@ -218,6 +248,7 @@ impl Default for Flags {
             mouse_down: false,
             timezone_offset_min: 0,
             random_state: 0x9E37_79B9_7F4A_7C15,
+            sound_commands: Vec::new(),
         }
     }
 }
@@ -321,6 +352,9 @@ pub fn call(op: &str, args: &Args, target: &mut Target, flags: &mut Flags) -> Va
         "sound_sounds_menu" => Value::Str(args.get("SOUND_MENU").to_string_value()),
         "sound_beats_menu" => Value::Str(args.get("BEATS").to_string_value()),
         "sound_effects_menu" => Value::Str(args.get("EFFECT").to_string_value()),
+        "sound_seteffectto" => sound::set_effect(args, target),
+        "sound_changeeffectby" => sound::change_effect(args, target),
+        "sound_cleareffects" => sound::clear_effects(args, target),
         "sound_volume" => sound::volume(args, target),
         "sound_setvolumeto" => sound::set_volume(args, target),
         "sound_changevolumeby" => sound::change_volume(args, target),

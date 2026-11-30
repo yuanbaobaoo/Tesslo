@@ -30,7 +30,8 @@ export {
     type FrameTarget,
     type FrameThread,
     type PenCommand,
-    type PenState
+    type PenState,
+    type SoundCommand
 } from './wasm/frame.ts';
 export {CoreError, CoreSession, type CoreExports} from './wasm/session.ts';
 export {signatureOfTargets, VmFacade, type TargetView, type VmCore, type VmFacadeOptions, type VmListener} from './facade/vm-facade.ts';

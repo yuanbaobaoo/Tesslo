@@ -14,7 +14,9 @@ use std::rc::Rc;
 use crate::compiler::{Expr, Instr, Program, compile};
 use crate::model::project::Project;
 use crate::model::target::Target;
-use crate::primitives::{self, Args, Flags, PenCommand, PenCommandKind};
+use crate::primitives::{
+    self, Args, Flags, PenCommand, PenCommandKind, SoundCommand, SoundCommandKind,
+};
 use crate::value::Value;
 
 /// 克隆体上限，与官方 `Runtime.MAX_CLONES` 一致。
@@ -173,6 +175,8 @@ pub struct Thread {
     pub waiting_answer: bool,
     /// 计时气泡的原始文本（到点后只在内容未变时清除）。
     pub wait_text: Option<String>,
+    /// 本线程正在等待的声音时长（毫秒）。
+    pub wait_duration_ms: Option<f64>,
 }
 
 /// 运行引擎。
@@ -429,6 +433,7 @@ impl Runtime {
         self.stop_all();
         self.flags.timer_start_ms = self.now_ms;
         self.flags.pen_commands.clear();
+        self.flags.sound_commands.clear();
         self.last_positions.clear();
         for target in &self.targets {
             self.last_positions
@@ -470,6 +475,7 @@ impl Runtime {
             glide: None,
             waiting_answer: false,
             wait_text: None,
+            wait_duration_ms: None,
         });
         id
     }
@@ -708,6 +714,7 @@ impl Runtime {
         self.flags.now_ms = self.now_ms;
         self.flags.redraw_requested = false;
         self.flags.pen_commands.clear();
+        self.flags.sound_commands.clear();
         for thread in &mut self.threads {
             thread.yielded = false;
         }
@@ -1026,6 +1033,55 @@ impl Runtime {
                     self.threads[index].pc += 1;
                     progressed = true;
                 }
+                Instr::PlaySound { sound, wait } => {
+                    let now = self.flags.now_ms;
+                    if wait {
+                        match self.threads[index].wait_start {
+                            None => {
+                                let name = self.eval(&sound, &target_id).to_string_value();
+                                let duration = self.start_sound(&target_id, &name);
+                                if duration <= 0.0 {
+                                    self.threads[index].pc += 1;
+                                    progressed = true;
+                                } else {
+                                    self.threads[index].wait_start = Some(now);
+                                    self.threads[index].wait_duration_ms = Some(duration);
+                                    self.threads[index].yielded = true;
+                                    return true;
+                                }
+                            }
+                            Some(started) => {
+                                let duration = self.threads[index].wait_duration_ms.unwrap_or(0.0);
+                                if now - started < duration {
+                                    self.threads[index].yielded = true;
+                                    return progressed;
+                                }
+                                self.threads[index].wait_start = None;
+                                self.threads[index].wait_duration_ms = None;
+                                self.threads[index].pc += 1;
+                                progressed = true;
+                            }
+                        }
+                    } else {
+                        let name = self.eval(&sound, &target_id).to_string_value();
+                        self.start_sound(&target_id, &name);
+                        self.threads[index].pc += 1;
+                        progressed = true;
+                    }
+                }
+                Instr::StopAllSounds => {
+                    self.flags.sound_commands.push(SoundCommand {
+                        kind: SoundCommandKind::StopAll,
+                        target_id: String::new(),
+                        sound_name: String::new(),
+                        md5ext: String::new(),
+                        volume: 0.0,
+                        pitch: 0.0,
+                        pan: 0.0,
+                    });
+                    self.threads[index].pc += 1;
+                    progressed = true;
+                }
                 Instr::SayForSecs { text, secs, think } => {
                     let now = self.flags.now_ms;
                     let duration_ms = (self.eval(&secs, &target_id).to_number() * 1000.0).max(0.0);
@@ -1319,6 +1375,41 @@ impl Runtime {
             }
             self.last_positions.insert(id, (x, y));
         }
+    }
+
+    /// 产出一条播放声音命令。
+    ///
+    /// @param target_id - 发起播放的目标。
+    /// @param name - 声音名或 1 基序号。
+    /// @returns 播放时长（毫秒）；声音不存在为 0。
+    fn start_sound(&mut self, target_id: &str, name: &str) -> f64 {
+        let Some(target) = self.target(target_id) else {
+            return 0.0;
+        };
+        let Some(index) = target.sound_index(name) else {
+            return 0.0;
+        };
+        let Some(sound) = target.sounds.get(index) else {
+            return 0.0;
+        };
+        let pitch = target.sound_effects.get("pitch").copied().unwrap_or(0.0);
+        let pan = target.sound_effects.get("pan").copied().unwrap_or(0.0);
+        let ratio = 2f64.powf((pitch / 10.0) / 12.0);
+        let duration = if sound.rate > 0.0 {
+            sound.sample_count / sound.rate * 1000.0 / ratio
+        } else {
+            0.0
+        };
+        self.flags.sound_commands.push(SoundCommand {
+            kind: SoundCommandKind::Play,
+            target_id: target_id.to_string(),
+            sound_name: sound.name.clone(),
+            md5ext: sound.md5ext.clone(),
+            volume: target.volume,
+            pitch,
+            pan,
+        });
+        duration
     }
 
     /// 是否碰到某个目标（按外接框近似；官方按像素形状）。
@@ -1994,6 +2085,45 @@ mod tests {
         let sprite = runtime.target("sprite1").expect("角色");
         assert_eq!(sprite.x, 42.0);
         assert_eq!(sprite.y, -17.0);
+    }
+
+    #[test]
+    fn play_sound_emits_command_and_waits() {
+        let json = r#"{
+          "targets": [
+            {"isStage": true, "name": "Stage", "id": "stage", "blocks": {},
+             "currentCostume": 0, "volume": 100, "layerOrder": 0},
+            {"isStage": false, "name": "Sprite1", "id": "sprite1",
+             "x": 0, "y": 0, "direction": 90, "size": 100, "visible": true,
+             "currentCostume": 0, "volume": 100, "layerOrder": 1,
+             "sounds": [{"name": "Meow", "md5ext": "m.wav", "rate": 48000,
+                          "sampleCount": 48000}],
+             "blocks": {
+               "hat": {"opcode": "event_whenflagclicked", "next": "play",
+                        "parent": null, "inputs": {}, "fields": {}, "topLevel": true},
+               "play": {"opcode": "sound_playuntildone", "next": null, "parent": "hat",
+                         "inputs": {"SOUND_MENU": [1, "menu"]}, "fields": {}},
+               "menu": {"opcode": "sound_sounds_menu", "next": null, "parent": "play",
+                         "inputs": {}, "fields": {"SOUND_MENU": ["Meow", null]},
+                         "shadow": true}
+             }}
+          ]
+        }"#;
+        let project = Project::from_json_str(json).expect("项目应当可解析");
+        let mut runtime = Runtime::new(project, false, Box::new(OnePassClock::default()));
+        runtime.green_flag();
+        runtime.set_now(0.0);
+        runtime.tick();
+        assert_eq!(runtime.flags.sound_commands.len(), 1);
+        let command = &runtime.flags.sound_commands[0];
+        assert_eq!(command.md5ext, "m.wav");
+        assert_eq!(command.volume, 100.0);
+        runtime.set_now(500.0);
+        runtime.tick();
+        assert!(runtime.threads.iter().any(|thread| !thread.done));
+        runtime.set_now(1200.0);
+        runtime.tick();
+        assert!(!runtime.threads.iter().any(|thread| !thread.done));
     }
 
     #[test]

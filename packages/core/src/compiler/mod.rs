@@ -177,6 +177,15 @@ pub enum Instr {
     },
     /// 删除当前克隆体。
     DeleteThisClone,
+    /// 播放声音（`wait` 为真时等播放结束）。
+    PlaySound {
+        /// 声音名或 1 基序号。
+        sound: Expr,
+        /// 是否等待播放结束。
+        wait: bool,
+    },
+    /// 停止全部声音。
+    StopAllSounds,
     /// 广播（不等待接收者）。
     Broadcast {
         /// 广播名。
@@ -530,6 +539,21 @@ impl Compiler<'_> {
                     secs: self.expr_of_input(block, "SECS"),
                     to: self.expr_of_input(block, "TO"),
                 });
+            }
+            "sound_play" => {
+                self.code.push(Instr::PlaySound {
+                    sound: self.expr_of_input(block, "SOUND_MENU"),
+                    wait: false,
+                });
+            }
+            "sound_playuntildone" => {
+                self.code.push(Instr::PlaySound {
+                    sound: self.expr_of_input(block, "SOUND_MENU"),
+                    wait: true,
+                });
+            }
+            "sound_stopallsounds" => {
+                self.code.push(Instr::StopAllSounds);
             }
             "looks_sayforsecs" | "looks_thinkforsecs" => {
                 self.code.push(Instr::SayForSecs {

@@ -114,6 +114,76 @@
           "fields": {},
           "shadow": false,
           "topLevel": false
+        },
+        "hatSound": {
+          "opcode": "event_whenflagclicked",
+          "next": "foreverSound",
+          "parent": null,
+          "inputs": {},
+          "fields": {},
+          "shadow": false,
+          "topLevel": true,
+          "x": 0,
+          "y": 200
+        },
+        "play": {
+          "opcode": "sound_playuntildone",
+          "next": "rest",
+          "parent": "foreverSound",
+          "inputs": {
+            "SOUND_MENU": [
+              1,
+              "meowMenu"
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "meowMenu": {
+          "opcode": "sound_sounds_menu",
+          "next": null,
+          "parent": "play",
+          "inputs": {},
+          "fields": {
+            "SOUND_MENU": [
+              "Meow",
+              null
+            ]
+          },
+          "shadow": true,
+          "topLevel": false
+        },
+        "rest": {
+          "opcode": "control_wait",
+          "next": null,
+          "parent": "play",
+          "inputs": {
+            "DURATION": [
+              1,
+              [
+                4,
+                "0.2"
+              ]
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "foreverSound": {
+          "opcode": "control_forever",
+          "next": null,
+          "parent": "hatSound",
+          "inputs": {
+            "SUBSTACK": [
+              2,
+              "play"
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
         }
       },
       "comments": {},

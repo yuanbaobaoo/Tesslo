@@ -342,16 +342,17 @@ files 匹配）、`typecheck:product`、`test:product`；Rust 侧是
   `capture_frame` / `answer` / `click` / `key` / `stop_all` …），不引
   `wasm-bindgen`；字符串 UTF-8，调用方分配/释放，错误用返回码 + 错误文本，
   不把 panic 跨边界。
-- **帧协议 v9**：`magic + version + 目标状态 + 变量/气泡/造型/effects/
-  layer/rotationStyle/pen + 本拍画笔命令 + 运行中线程（含 glowBlock）`。
+- **帧协议 v10**：`magic + version + 目标状态 + 变量/气泡/造型/effects/
+  layer/rotationStyle/pen + 本拍画笔命令 + 运行中线程（含 glowBlock）+
+  本拍声音命令`。
   每拍全量快照，增量在 TS 适配层算；全量便于回放与差分。
 - **Tauri command**（宿主侧）：`load_project` / `export_html` / 文件与
   素材操作；页面内运行时走 wasm，不走 command 逐拍调用。
 - **2026-11-30 追加的 ABI**：`tesslo_load_with_renderer`（声明宿主已接
   渲染器，尺寸类积木才生效）、`tesslo_mouse(x, y, down)`、
   `tesslo_set_timezone(min)`、`tesslo_set_costume_size(md5ext, w, h)`
-  （宿主解码造型后回填，边缘反弹/包围盒/碰到目标依赖它）。帧协议仍
-  v9，未加字段。
+  （宿主解码造型后回填，边缘反弹/包围盒/碰到目标依赖它）。帧协议
+  v10 在帧尾追加声音命令；v9 及以前字段不变。
 
 ### 原生出口（Tauri 宿主）
 
@@ -767,10 +768,10 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
 
 - [ ] 运动 / 外观 / 声音 / 事件 / 控制 / 侦测 / 运算 / 变量与列表 /
       自定义积木，共 146 个 opcode（按注册表逐条核对），逐条移植并
-      标注出处（2026-11-30：**132/146** 已覆盖；运动、数据、运算、外观
+      标注出处（2026-11-30：**138/146** 已覆盖；运动、数据、运算、外观
       基本齐（含七项图形效果与 clamp），侦测（属性/距离/鼠标/键盘/
       碰到目标/日期时间）、列表内容、滑行与滑行到、面向与移到目标、
-      边缘反弹、广播/克隆/过程/warp 已通；剩余 14 个见下）
+      边缘反弹、广播/克隆/过程/warp、声音播放与音效已通；剩余 8 个见下）
 - [x] 2026-11-30 第二批原语：`motion_goto` / `motion_ifonedgebounce` /
       `operator_random` / `looks_size` / `looks_backdropnumbername` /
       `looks_sayforsecs` / `looks_thinkforsecs` /
@@ -779,13 +780,17 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
       `sensing_setdragmode` / `sound_volume` 族 / 声音菜单；旧版
       `motion_scroll_*`、`looks_hideallsprites`、`looks_setstretchto`
       按官方登记为 no-op
-- [ ] 剩余 14 个 opcode：声音播放/音效（`sound_play` /
-      `sound_playuntildone` / `sound_stopallsounds` /
-      `sound_seteffectto` / `sound_changeeffectby` / `sound_cleareffects`）、
-      **像素级**碰到颜色（`sensing_touchingcolor` /
-      `sensing_coloristouchingcolor`）、Scratch 2 遗留控制积木
-      （`control_all_at_once` / `control_while` / `control_for_each` /
-      计数三件套，sb3 不产出，低优先）
+- [x] 2026-11-30 第三批：声音模型（`sounds` 解析、pitch/pan 效果与
+      clamp）、`sound_play` / `sound_playuntildone`（按
+      `sampleCount / rate` 计时）/ `sound_stopallsounds` /
+      `sound_seteffectto` / `sound_changeeffectby` / `sound_cleareffects`；
+      核心只产出声音命令，播放由宿主 WebAudio 完成（帧协议 v10）。
+      **宿主侧是临时实现**：S4 的 `packages/audio-engine`（Rust 解码/
+      音效/混音）接管后，页面只剩"把 PCM 交给 WebAudio 输出"这一层
+- [ ] 剩余 8 个 opcode：**像素级**碰到颜色（`sensing_touchingcolor` /
+      `sensing_coloristouchingcolor`，要等渲染器提供像素缓冲）、
+      Scratch 2 遗留控制积木（`control_all_at_once` / `control_while` /
+      `control_for_each` / 计数三件套，sb3 不产出，低优先）
 - [ ] `value/`：`Cast`、数字格式化、字符串比较、NaN / Infinity 边界
 - [ ] 每个 opcode 一条最小用例（`cargo test` + 差分覆盖）
 
@@ -793,10 +798,10 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
 
 - [ ] `tesslo-core-wasm`：C ABI（`load_project` / `patch` / `tick` /
       `frame` / host 回调注册 / `free`），无 `wasm-bindgen`
-- [x] 帧协议（二进制）+ TS 解码（2026-11-30：现为 v9——magic/version
+- [x] 帧协议（二进制）+ TS 解码（2026-11-30：现为 v10——magic/version
       校验、目标状态、变量、气泡、当前造型 `md5ext`、七项图形效果、
       执行顺序下标 `layer`、旋转风格、画笔状态、本拍画笔命令、运行中的
-      线程（含"当前块"，代码视图高亮与脚本发光用）；
+      线程（含"当前块"，代码视图高亮与脚本发光用）、声音命令；
       列表内容与发光字段待补；`packages/runtime` 的
       `decodeFrame` / `CoreSession`）
 - [x] 渲染适配层：帧差分 → drawable 调用（2026-11-30：
@@ -875,7 +880,7 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
 | R0 技术验证 | ✅ | 模型 + 代表 opcode + 调度器 + 逐拍差分；原生 0.137µs/步，wasm 5 万步 13.7ms |
 | R1 模型与积木数据桥 | ✅（变量/注释事件待补） | XML↔积木、影子块、mutation、事件增量；迁移期桥，S2 由 Rust 积木引擎取代 |
 | R2 调度与编译 | ✅ 主体 | 单执行体、帽子重启/忽略、克隆上限、广播并等待、边沿帽子、发光数据 |
-| R3 原语移植 | **132/146** | 运动/数据/运算/外观/侦测/列表/画笔/克隆/过程/warp/边缘反弹/日期时间已通；缺声音播放与音效、像素级碰到颜色、Scratch 2 遗留控制积木 |
+| R3 原语移植 | **138/146** | 运动/数据/运算/外观/侦测/列表/画笔/克隆/过程/warp/边缘反弹/日期时间/声音播放与音效已通；缺像素级碰到颜色与 Scratch 2 遗留控制积木 |
 | R4 wasm 出口与门面 | 部分 | C ABI、帧 v9、`CoreSession`、渲染适配（假渲染器）、`VmFacade` 第一批；Tauri 宿主接线未做 |
 | R5 扩展宿主 | 核心完成 | 宿主回调 + JSON + 超时/异常；真实扩展 `getInfo()`/`util` 适配与第三方加载未做 |
 | S 剩余模块 Rust 重写 | 未开始 | render / block-engine / paint / audio / assets 尚未建立 |
@@ -888,7 +893,7 @@ pnpm test    exit 0
 pnpm lint    exit 0；cargo clippy -D warnings 干净
 ```
 
-- Rust 约 7.5k 行；wasm 产物 570KB；帧协议 v9。
+- Rust 约 7.8k 行；wasm 产物约 580KB；帧协议 v10。
 - 过程中修掉的真实语义问题：菜单块误判、JSON 键序、广播漏克隆体、
   `pen clear` 误建状态、同名帽子并行、差分快照 `effects` 引用别名。
 
@@ -966,7 +971,10 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
     正常；
   - wasm 核心加载示例作品并运行：角色按 `motion_movesteps` 移动、
     `motion_ifonedgebounce` 反弹、`motion_turnright` 转向，侧栏步数
-    持续增长（1110 步 / 1 线程），Canvas2D 按帧绘制角色与旋转。
+    持续增长（1692 步 / 2 线程），Canvas2D 按帧绘制角色与旋转；
+    另一条脚本反复 `play sound until done`，帧 v10 的声音命令经宿主
+    WebAudio 解码并播放（侧栏"声音 9"），命令/解码/调度链路在 ArkWeb
+    里真实跑通。
 
     ![鸿蒙模拟器上的 Tesslo：Vue 舞台 + Rust wasm 运行时](assets/p3-ohos-emulator-2026-11-30.jpg)
 - **发现的问题**：

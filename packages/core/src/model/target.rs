@@ -143,6 +143,22 @@ pub struct Bounds {
     pub bottom: f64,
 }
 
+/// 声音（播放需要的字段）。
+#[derive(Clone, Debug)]
+pub struct Sound {
+    /// 声音名。
+    pub name: String,
+    /// 素材键（`<md5>.<ext>`）。
+    pub md5ext: String,
+    /// 采样率（Hz）。
+    pub rate: f64,
+    /// 采样点数。
+    pub sample_count: f64,
+}
+
+/// 声音效果名（官方只有 pitch / pan）。
+pub const SOUND_EFFECT_NAMES: [&str; 2] = ["pitch", "pan"];
+
 /// 列表。
 #[derive(Clone, Debug)]
 pub struct ScratchList {
@@ -189,6 +205,10 @@ pub struct Target {
     pub edge_values: HashMap<String, Value>,
     /// 造型表（顺序与 `current_costume` 对应）。
     pub costumes: Vec<Costume>,
+    /// 声音表。
+    pub sounds: Vec<Sound>,
+    /// 声音效果（pitch / pan，默认 0）。
+    pub sound_effects: HashMap<String, f64>,
     /// 图形效果（七项，默认全 0）。
     pub effects: HashMap<String, f64>,
     /// 旋转风格。
@@ -233,6 +253,11 @@ impl Target {
             globals: Rc::new(RefCell::new(Globals::default())),
             edge_values: HashMap::new(),
             costumes: Vec::new(),
+            sounds: Vec::new(),
+            sound_effects: SOUND_EFFECT_NAMES
+                .iter()
+                .map(|name| ((*name).to_string(), 0.0))
+                .collect(),
             effects: EFFECT_NAMES
                 .iter()
                 .map(|name| ((*name).to_string(), 0.0))
@@ -412,6 +437,27 @@ impl Target {
     /// @returns 造型；没有造型为 `None`。
     pub fn current_costume(&self) -> Option<&Costume> {
         self.costumes.get(self.current_costume)
+    }
+
+    /// 按名字或 1 基序号找声音下标（官方 `_getSoundIndex`）。
+    ///
+    /// @param name_or_index - 声音名或数字。
+    /// @returns 下标；找不到为 `None`。
+    pub fn sound_index(&self, name_or_index: &str) -> Option<usize> {
+        if let Some(index) = self
+            .sounds
+            .iter()
+            .position(|sound| sound.name == name_or_index)
+        {
+            return Some(index);
+        }
+        let count = self.sounds.len();
+        if count == 0 {
+            return None;
+        }
+        let parsed = name_or_index.trim().parse::<i64>().ok()?;
+        let index = (parsed - 1).rem_euclid(count as i64);
+        Some(index as usize)
     }
 
     /// 按 ID 读变量：先本地，再全局。

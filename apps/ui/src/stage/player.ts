@@ -5,6 +5,7 @@
 
 import {CoreSession, type Frame} from '@tesslo/runtime';
 
+import {AudioPlayer} from './audio.ts';
 import {CanvasRenderer, STAGE_HEIGHT, STAGE_WIDTH} from './canvas-renderer.ts';
 import {ProjectSkins, type ProjectJson} from './project-skins.ts';
 
@@ -30,6 +31,10 @@ export interface PlayerState {
     readonly threads: number;
     /** 目标列表（含克隆体）。 */
     readonly targets: readonly PlayerTarget[];
+    /** 已开始播放的声音数。 */
+    readonly soundsPlayed: number;
+    /** 最近一次音频错误。 */
+    readonly audioError: string;
     /** 最近一次错误。 */
     readonly error: string;
 }
@@ -70,6 +75,8 @@ export class Player {
     private session: CoreSession | null = null;
     /** 皮肤表。 */
     private skins: ProjectSkins | null = null;
+    /** 音频引擎。 */
+    private audio: AudioPlayer | null = null;
     /** 最近一帧（点击命中测试用）。 */
     private frame: Frame | null = null;
     /** 播放循环的定时器句柄；null 表示未运行。 */
@@ -106,6 +113,7 @@ export class Player {
         window.removeEventListener('resize', this.handleResize);
         this.session = null;
         this.skins = null;
+        this.audio = null;
     }
 
     /**
@@ -121,6 +129,7 @@ export class Player {
         if (!source.ok) {
             throw new Error(`读取 wasm 失败：${source.status}`);
         }
+        this.audio = new AudioPlayer(assetBase);
         this.session = await CoreSession.create(await source.arrayBuffer(), {renderer: true});
         this.session.loadProject(projectJson);
         // 造型尺寸由宿主解码后回填：边缘反弹与包围盒在核心里算。
@@ -140,6 +149,7 @@ export class Player {
             return;
         }
         try {
+            void this.audio?.resume();
             this.session.greenFlag();
             this.running = true;
             this.emit('');
@@ -201,6 +211,9 @@ export class Player {
             this.session.tick(performance.now());
             const frame = this.session.frame();
             this.frame = frame;
+            for (const command of frame.sounds) {
+                this.audio?.handle(command);
+            }
             this.renderer.draw(frame, this.skins);
             this.emit('');
             this.schedule();
@@ -227,6 +240,8 @@ export class Player {
         const point = this.stagePoint(event);
         this.pointerDown = true;
         this.session.setMouse(point.x, point.y, true);
+        // 指针按下是用户手势：借此恢复音频上下文。
+        void this.audio?.resume();
         const targetId = this.renderer.hitTest(this.frame, this.skins, point.x, point.y);
         if (targetId === null) {
             return;
@@ -294,11 +309,14 @@ export class Player {
                 isStage: target.isStage,
                 visible: target.visible
             }));
+        const audio = this.audio?.stats();
         this.onState({
             running: this.running,
             steps: session === null ? 0 : session.steps(),
             threads: this.frame === null ? 0 : this.frame.threadCount,
             targets,
+            soundsPlayed: audio?.played ?? 0,
+            audioError: audio?.error ?? '',
             error
         });
     }

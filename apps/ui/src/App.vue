@@ -15,6 +15,8 @@ const state = ref<PlayerState>({
     steps: 0,
     threads: 0,
     targets: [],
+    soundsPlayed: 0,
+    audioError: '',
     error: ''
 });
 // 作品加载状态
@@ -140,6 +142,10 @@ const stop = (): void => {
                     <div>
                         <dt>线程</dt>
                         <dd>{{ state.threads }}</dd>
+                    </div>
+                    <div>
+                        <dt>声音</dt>
+                        <dd>{{ state.soundsPlayed }}</dd>
                     </div>
                 </dl>
                 <p

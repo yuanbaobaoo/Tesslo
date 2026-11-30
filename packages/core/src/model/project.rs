@@ -14,7 +14,7 @@ use serde_json::Value as JsonValue;
 use thiserror::Error;
 
 use crate::model::blocks::{Block, BlockContainer, Field, Input, Mutation};
-use crate::model::target::{Costume, Globals, ScratchList, Target, Variable};
+use crate::model::target::{Costume, Globals, ScratchList, Sound, Target, Variable};
 use crate::value::Value;
 
 /// 加载失败的原因。
@@ -161,6 +161,26 @@ struct TargetDto {
     blocks: IndexMap<String, BlockDto>,
     #[serde(default)]
     costumes: Vec<CostumeDto>,
+    #[serde(default)]
+    sounds: Vec<SoundDto>,
+}
+
+/// 声音：`md5ext` 可能缺省，用 `assetId` + `dataFormat` 拼。
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SoundDto {
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    asset_id: String,
+    #[serde(default)]
+    data_format: String,
+    #[serde(default)]
+    md5ext: String,
+    #[serde(default = "default_rate")]
+    rate: f64,
+    #[serde(default)]
+    sample_count: f64,
 }
 
 /// 造型：`md5ext` 可能缺省，用 `assetId` + `dataFormat` 拼。
@@ -259,6 +279,7 @@ fn build_target(
     }
     target.blocks = build_blocks(dto.blocks);
     target.costumes = dto.costumes.iter().map(build_costume).collect();
+    target.sounds = dto.sounds.iter().map(build_sound).collect();
     if !dto.rotation_style.is_empty() {
         target.set_rotation_style(&dto.rotation_style);
     }
@@ -371,6 +392,26 @@ fn parse_string_array(raw: &str) -> Vec<String> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// 无 `rate` 时的默认采样率。
+fn default_rate() -> f64 {
+    48_000.0
+}
+
+/// 声音 DTO → 运行时声音。
+fn build_sound(dto: &SoundDto) -> Sound {
+    let md5ext = if dto.md5ext.is_empty() {
+        format!("{}.{}", dto.asset_id, dto.data_format)
+    } else {
+        dto.md5ext.clone()
+    };
+    Sound {
+        name: dto.name.clone(),
+        md5ext,
+        rate: dto.rate,
+        sample_count: dto.sample_count,
+    }
 }
 
 /// 位图分辨率默认值（Scratch 的 SVG 与 1x 位图都是 1）。
