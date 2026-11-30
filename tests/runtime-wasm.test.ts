@@ -116,6 +116,15 @@ test('wasm 通路：加载项目 → 绿旗 → 推进一拍 → 解码二进制
     assert.equal(ops[0]?.x, 10);
     assert.equal(session.hitTest(10, 0), 'sprite1');
     assert.equal(session.hitTest(300, 300), 'stage', '未命中角色时回退到舞台');
+
+    // 积木布局也在 Rust：只读工作区拿显示列表。
+    const project = JSON.parse(PROJECT) as {
+        targets: Array<{id?: string; blocks?: Record<string, unknown>}>;
+    };
+    const spriteBlocks = project.targets.find(target => target.id === 'sprite1')?.blocks ?? {};
+    const elements = session.layoutBlocks(JSON.stringify(spriteBlocks));
+    assert.ok(elements.some(element => element.kind === 'text' && element.text.includes('移动')));
+    assert.ok(elements.some(element => element.kind === 'slot' && element.text === '10'));
 });
 
 test('wasm 吞吐：5 万步直线脚本的单拍耗时', async () => {

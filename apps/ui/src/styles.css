@@ -646,3 +646,64 @@ body {
     height: 4rem;
     object-fit: contain;
 }
+
+/* —— 舞台 / 积木切换与积木画布 —— */
+.view-switch {
+    display: inline-flex;
+    overflow: hidden;
+    border-radius: var(--t-radius);
+    box-shadow: var(--t-shadow-card);
+}
+
+.view-switch__button {
+    min-height: var(--t-touch-target);
+    padding: 0 var(--t-space-lg);
+    border: 0;
+    background: var(--t-ui-white);
+    color: var(--t-text-primary);
+    font-family: inherit;
+    font-size: var(--t-font-size-sm);
+    cursor: pointer;
+}
+
+.view-switch__button--active {
+    background: var(--t-motion-primary);
+    color: var(--t-ui-white);
+}
+
+.block-canvas {
+    overflow: auto;
+    height: min(60vh, 40rem);
+    padding: var(--t-space);
+    border-radius: var(--t-radius-lg);
+    background-color: var(--t-ui-tertiary);
+    background-image: radial-gradient(var(--t-ui-black-transparent-10) 1px, transparent 1px);
+    background-size: 16px 16px;
+    box-shadow: var(--t-shadow-card);
+}
+
+.block-canvas svg {
+    display: block;
+}
+
+.block-canvas text {
+    font-family: var(--t-font-family);
+    user-select: none;
+}
+
+/* `.stage-toolbar button` 的 40×40 规则只适用于方形图标按钮；视图切换
+   是文字按钮，需要覆盖宽度与配色。 */
+.stage-toolbar .view-switch__button {
+    width: auto;
+    height: var(--t-touch-target);
+    padding: 0 0.75rem;
+    border-radius: 0;
+    background: var(--t-ui-white);
+    color: var(--t-text-primary);
+    white-space: nowrap;
+}
+
+.stage-toolbar .view-switch__button--active {
+    background: var(--t-motion-primary);
+    color: var(--t-ui-white);
+}

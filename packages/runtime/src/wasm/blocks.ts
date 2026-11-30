@@ -1,0 +1,90 @@
+// 积木布局显示列表的解码（与 `packages/blocks` 的 `Element` 对应）。
+//
+// 布局（小端）：
+// ```text
+// u32 count
+// 每条：u32 kind(0 积木 / 1 文本 / 2 槽位)
+//       + f64 x / y / w / h + u32 fill + u32 textColor + f64 fontSize + str text
+// ```
+
+/** 一条积木显示元素。 */
+export interface BlockElement {
+    /** 类别。 */
+    readonly kind: 'block' | 'text' | 'slot';
+    /** 左上角 X。 */
+    readonly x: number;
+    /** 左上角 Y。 */
+    readonly y: number;
+    /** 宽。 */
+    readonly w: number;
+    /** 高。 */
+    readonly h: number;
+    /** 填充色（0xRRGGBBAA）。 */
+    readonly fill: number;
+    /** 文本色（0xRRGGBBAA）。 */
+    readonly textColor: number;
+    /** 字号。 */
+    readonly fontSize: number;
+    /** 文本。 */
+    readonly text: string;
+}
+
+/** 显示列表格式错误。 */
+export class BlockLayoutError extends Error {
+    /**
+     * @param message - 说明。
+     */
+    public constructor(message: string) {
+        super(message);
+        this.name = 'BlockLayoutError';
+    }
+}
+
+/**
+ * 解码积木显示列表。
+ *
+ * @param bytes - 字节。
+ * @returns 元素列表。
+ */
+export const decodeBlockLayout = (bytes: Uint8Array): BlockElement[] => {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    let offset = 0;
+    const readU32 = (): number => {
+        if (offset + 4 > bytes.byteLength) throw new BlockLayoutError('积木列表在 u32 处截断');
+        const value = view.getUint32(offset, true);
+        offset += 4;
+        return value;
+    };
+    const readF64 = (): number => {
+        if (offset + 8 > bytes.byteLength) throw new BlockLayoutError('积木列表在 f64 处截断');
+        const value = view.getFloat64(offset, true);
+        offset += 8;
+        return value;
+    };
+    const readString = (): string => {
+        if (offset + 2 > bytes.byteLength) throw new BlockLayoutError('积木列表在字符串长度处截断');
+        const length = view.getUint16(offset, true);
+        offset += 2;
+        if (offset + length > bytes.byteLength) throw new BlockLayoutError('积木列表在字符串处截断');
+        const text = new TextDecoder().decode(bytes.subarray(offset, offset + length));
+        offset += length;
+        return text;
+    };
+    const count = readU32();
+    const elements: BlockElement[] = [];
+    for (let index = 0; index < count; index += 1) {
+        const code = readU32();
+        elements.push({
+            kind: code === 0 ? 'block' : code === 1 ? 'text' : 'slot',
+            x: readF64(),
+            y: readF64(),
+            w: readF64(),
+            h: readF64(),
+            fill: readU32(),
+            textColor: readU32(),
+            fontSize: readF64(),
+            text: readString()
+        });
+    }
+    return elements;
+};

@@ -22,6 +22,11 @@ export {
 } from './bridge/events.ts';
 export {childOf, escapeXml, parseXml, serializeXml, XmlError, type XmlNode} from './bridge/xml.ts';
 export {
+    decodeBlockLayout,
+    BlockLayoutError,
+    type BlockElement
+} from './wasm/blocks.ts';
+export {
     decodeRenderList,
     RenderListError,
     type RenderOp

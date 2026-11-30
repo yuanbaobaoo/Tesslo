@@ -3,7 +3,7 @@
 // 一拍一次 `tick(now)`；核心内部按自己的步长累积，宿主只需给单调时钟。
 // 运行状态通过回调交给 Vue 组件，播放器本身不依赖任何 UI 框架。
 
-import {CoreSession, type Frame} from '@tesslo/runtime';
+import {CoreSession, type BlockElement, type Frame} from '@tesslo/runtime';
 
 import {AudioPlayer} from './audio.ts';
 import type {AssetCache} from './assets.ts';
@@ -200,6 +200,23 @@ export class Player {
             this.emit('');
         } catch (cause) {
             this.emit(cause instanceof Error ? cause.message : String(cause));
+        }
+    }
+
+    /**
+     * 排布一个目标的积木。
+     *
+     * @param blocksJson - 目标 JSON 里的 `blocks` 对象。
+     * @returns 显示元素；核心未加载时为空。
+     */
+    public layoutBlocks(blocksJson: string): readonly BlockElement[] {
+        if (this.session === null) {
+            return [];
+        }
+        try {
+            return this.session.layoutBlocks(blocksJson);
+        } catch {
+            return [];
         }
     }
 

@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import {computed, onBeforeUnmount, onMounted, ref} from 'vue';
+import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue';
+
+import type {BlockElement} from '@tesslo/runtime';
 
 import {Player, type PlayerState} from '../stage/player.ts';
+import BlockCanvas from './BlockCanvas.vue';
 import type {AssetCache} from '../stage/assets.ts';
 import {
     libraryAssetUrl,
@@ -76,6 +79,10 @@ const library = ref<MediaLibrary | null>(null);
 const picker = ref<'sprite' | 'backdrop' | 'costume' | null>(null);
 // 新角色/造型 ID 的自增序号
 let nextTarget = 0;
+// 左侧视图：舞台 / 积木
+const view = ref<'stage' | 'blocks'>('stage');
+// 当前目标的积木显示列表
+const blockElements = ref<readonly BlockElement[]>([]);
 // 播放器实例
 let player: Player | null = null;
 
@@ -98,6 +105,18 @@ const costumes = computed(() => (selected.value?.costumes ?? []).map(
 
 /** 当前目标是否舞台。 */
 const isStage = computed(() => selected.value?.isStage === true);
+
+/** 当前目标的积木 JSON（布局输入）。 */
+const selectedBlocksJson = computed(() => JSON.stringify(selected.value?.blocks ?? {}));
+
+/** 刷新积木显示列表（只在积木视图需要）。 */
+const refreshBlocks = (): void => {
+    if (view.value === 'blocks') {
+        blockElements.value = player?.layoutBlocks(selectedBlocksJson.value) ?? [];
+    }
+};
+
+watch([view, selectedBlocksJson], refreshBlocks);
 
 /** 选择器条目（统一成缩略图 + 名称）。 */
 interface PickerItem {
@@ -145,6 +164,7 @@ onMounted(async () => {
         });
         await player.load(props.projectJson, props.assets);
         player.start();
+        refreshBlocks();
     } catch (cause) {
         failure.value = cause instanceof Error ? cause.message : String(cause);
     }
@@ -448,6 +468,22 @@ const switchCostume = (event: Event): void => {
         <section class="workspace">
             <div class="stage-panel">
                 <div class="stage-toolbar">
+                    <div class="view-switch">
+                        <button
+                            type="button"
+                            :class="['view-switch__button', {'view-switch__button--active': view === 'stage'}]"
+                            @click="view = 'stage'"
+                        >
+                            舞台
+                        </button>
+                        <button
+                            type="button"
+                            :class="['view-switch__button', {'view-switch__button--active': view === 'blocks'}]"
+                            @click="view = 'blocks'"
+                        >
+                            积木
+                        </button>
+                    </div>
                     <button
                         type="button"
                         class="stage-toolbar__flag"
@@ -474,9 +510,16 @@ const switchCostume = (event: Event): void => {
                         {{ props.savedLabel }}
                     </span>
                 </div>
-                <div class="stage-panel__canvas">
+                <div
+                    v-show="view === 'stage'"
+                    class="stage-panel__canvas"
+                >
                     <canvas ref="canvas" />
                 </div>
+                <BlockCanvas
+                    v-if="view === 'blocks'"
+                    :elements="blockElements"
+                />
                 <p
                     v-if="failure"
                     class="stage-panel__error"

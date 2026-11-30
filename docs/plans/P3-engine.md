@@ -353,6 +353,9 @@ files 匹配）、`typecheck:product`、`test:product`；Rust 侧是
   `tesslo_set_timezone(min)`、`tesslo_set_costume_size(md5ext, w, h)`
   （宿主解码造型后回填，边缘反弹/包围盒/碰到目标依赖它）。帧协议
   v10 在帧尾追加声音命令；v9 及以前字段不变。
+- **积木布局 ABI（2026-11-30）**：`tesslo_blocks_layout(blocksJson)` +
+  `tesslo_blocks_ptr/len` 输出积木显示列表（块/文本/槽位 + 坐标 + 颜色 +
+  字号）；不依赖运行时，编辑期可随时重排。
 - **渲染 ABI（2026-11-30）**：`tesslo_skin_register(md5ext, id, w, h,
   rx, ry, resolution)` / `tesslo_skin_clear` 登记皮肤几何；
   `tesslo_render_build` + `tesslo_render_ptr/len` 产出显示列表（目标 ID、
@@ -850,6 +853,10 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
       像素级命中仍待做）
 - [ ] S2 积木引擎：模型/布局/吸附/序列化；Vue 只做绘制与输入；
       XML/回环兼容
+      （2026-11-30：**只读工作区**——`packages/blocks` 解析目标积木 JSON，
+      排脚本堆叠、C 形嵌套、槽位字面量/菜单/报告器文本，wasm 输出显示
+      列表，Vue 用 SVG 绘制；约 40 种 opcode 有中文文案，未知积木回退
+      “未知积木”。拖拽/吸附/调色板/影子块拆装/XML 双向待做）
 - [ ] S3 画板：`packages/paint-engine` 替换 `scratch-paint`
 - [ ] S4 音频：`packages/audio-engine` 替换 `scratch-audio`
 - [ ] S5 素材与格式：storage / svg-renderer / parser / l10n 的 Rust 实现
@@ -911,7 +918,7 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
 | R3 原语移植 | **138/146** | 运动/数据/运算/外观/侦测/列表/画笔/克隆/过程/warp/边缘反弹/日期时间/声音播放与音效已通；缺像素级碰到颜色与 Scratch 2 遗留控制积木 |
 | R4 wasm 出口与门面 | 部分 | C ABI、帧 v10、`CoreSession`、Rust 显示列表/命中、`VmFacade` 第一批、编辑器属性面板（重载式）；patch ABI 与积木拖拽未做 |
 | R5 扩展宿主 | 核心完成 | 宿主回调 + JSON + 超时/异常；真实扩展 `getInfo()`/`util` 适配与第三方加载未做 |
-| S 剩余模块 Rust 重写 | 部分 | `packages/assets`、`packages/project`、`packages/render`（S1 前半：显示列表 + 命中测试）已建立；block-engine / paint / audio-engine 与 WebGL 后端未做 |
+| S 剩余模块 Rust 重写 | 部分 | `packages/assets`、`project`、`render`、`blocks`（S2 只读布局）已建立；paint / audio-engine、拖拽/吸附与 WebGL 后端未做 |
 | R6 切换与注销 | 未开始 | 产品仍用 `scratch-vm`；`vendor/scratch` 尚未注销 |
 
 ```text
@@ -1012,6 +1019,13 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
   气泡/声音全部正常（步数 1443 / 线程 2 / 声音 8）。
 
     ![鸿蒙模拟器：Rust 显示列表渲染](assets/p3-ohos-rust-render-2026-11-30.jpg)
+
+- **S2 只读积木工作区（2026-11-30 复核）**：编辑器新增“舞台 / 积木”切换；
+  积木视图由 `packages/blocks` 排布、经 wasm 显示列表交给 Vue SVG 绘制。
+  模拟器上 Sprite1 的两段脚本（移动/反弹/转向、播放声音等待/等待）正确
+  显示，C 形块嵌套与槽位值可见。
+
+    ![鸿蒙模拟器：只读积木工作区](assets/p3-ohos-blocks-2026-11-30.jpg)
 
 - **D1 精选素材库（2026-11-30 复核）**：离线素材镜像从
   `apps/host/ohos/assets/fetched` 移到 `packages/assets/library`，构建时

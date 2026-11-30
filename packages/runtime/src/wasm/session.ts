@@ -4,6 +4,7 @@
 // GUI 门面（VmFacade）在它之上，按 `vm.*` 的形状暴露成员。
 
 import {decodeFrame, type Frame} from './frame.ts';
+import {decodeBlockLayout, type BlockElement} from './blocks.ts';
 import {decodeRenderList, type RenderOp} from './render.ts';
 
 /** 核心导出的 C ABI。 */
@@ -73,6 +74,12 @@ export interface CoreExports {
     tesslo_hit_ptr(): number;
     /** 命中目标 ID 长度。 */
     tesslo_hit_len(): number;
+    /** 排布目标积木。 */
+    tesslo_blocks_layout(pointer: number, length: number): number;
+    /** 积木显示列表指针。 */
+    tesslo_blocks_ptr(): number;
+    /** 积木显示列表长度。 */
+    tesslo_blocks_len(): number;
 }
 
 /** 皮肤几何（与 Rust `SkinInfo` 同形）。 */
@@ -479,6 +486,29 @@ export class CoreSession {
         const length = this.exports.tesslo_render_len();
         const bytes = new Uint8Array(this.exports.memory.buffer, pointer, length);
         return decodeRenderList(bytes);
+    }
+
+    /**
+     * 排布一个目标的积木，返回显示列表。
+     *
+     * @param blocksJson - 目标 JSON 里的 `blocks` 对象。
+     * @returns 显示元素。
+     */
+    layoutBlocks(blocksJson: string): BlockElement[] {
+        const bytes = new TextEncoder().encode(blocksJson);
+        const pointer = this.exports.tesslo_alloc(bytes.length);
+        if (pointer === 0) {
+            throw new CoreError('核心分配内存失败', 1);
+        }
+        new Uint8Array(this.exports.memory.buffer, pointer, bytes.length).set(bytes);
+        const code = this.exports.tesslo_blocks_layout(pointer, bytes.length);
+        this.exports.tesslo_free(pointer, bytes.length);
+        if (code !== 0) {
+            throw new CoreError(`积木布局失败（返回码 ${code}）`, code);
+        }
+        const start = this.exports.tesslo_blocks_ptr();
+        const length = this.exports.tesslo_blocks_len();
+        return decodeBlockLayout(new Uint8Array(this.exports.memory.buffer, start, length));
     }
 
     /**
