@@ -1152,10 +1152,15 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
     ![拖动前：X/Y=0，步数 6798](assets/p3-ohos-patch-drag-before-2026-12-01.jpg)
     ![拖动后：X/Y=121/38，步数仍 6798](assets/p3-ohos-patch-drag-after-2026-12-01.jpg)
 
-- **舞台背景原位切换（2026-12-01）**：`set_target_property` 允许对舞台
-  使用 `costume` 字段（其余字段仍拒绝），背景下拉不再走重载。wasm 单测
-  覆盖两套背景补丁后 `costumeMd5` 切换；模拟器上侧栏选中 Stage 的
-  触摸坐标未稳定，UI 复验留待下轮。
+- **舞台背景原位切换 + 选中舞台修复（2026-12-01）**：
+  `set_target_property` 允许舞台使用 `costume`（其余字段仍拒绝）。
+  另外发现角色列表同时绑定 `@click` 与 `@pointerup`：点 Stage 时
+  `pointerup` 先选中舞台、按钮从 2 行变 1 行导致列表上移，随后的
+  `click` 落到别的角色，舞台永远选不中。移除多余的 `pointerup` 后
+  Stage 可选中，+背景 打开 85 项背景库；模拟器选中 Stage 并添加 Arctic
+  背景成功（画笔层保留），wasm 单测覆盖背景切换后的 `costumeMd5`。
+
+    ![模拟器：选中 Stage 并添加 Arctic 背景](assets/p3-ohos-stage-backdrop-2026-12-01.jpg)
 
 - **快照时间修正（2026-12-01）**：快照写入时把 `updated_at` 设为备份
   时刻（原先复制旧 meta，历史列表显示上一版时间），UI 用

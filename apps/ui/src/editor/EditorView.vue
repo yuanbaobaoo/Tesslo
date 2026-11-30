@@ -2445,7 +2445,6 @@ const switchCostume = (event: Event): void => {
                                 {'sprite-list__item--active': target.index === selectedIndex}
                             ]"
                             @click="selectSprite(target.index)"
-                            @pointerup="selectSprite(target.index)"
                         >
                             <span class="sprite-list__name">{{ target.name }}</span>
                             <span
