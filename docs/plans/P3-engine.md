@@ -856,8 +856,10 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
       （2026-11-30：**可编辑工作区第一版**——`packages/blocks` 排脚本
       堆叠/C 形嵌套/槽位，wasm 输出显示列表，Vue SVG 绘制；调色板
       （运动/外观/事件/控制，21 个积木）点击添加；拖动整段脚本改
-      `(x, y)`；空白处拖动平移。保存→重启→重开验证新增积木仍在。
-      吸附/插入到堆叠/影子块拆装/删除/XML 双向/完整 opcode 文案待做）
+      `(x, y)`；空白处拖动平移；**吸附插入**——拖到脚本末尾或空 C 嘴部
+      时高亮连接点，插入后维护 `next`/`parent`/`SUBSTACK`（禁止帽子块
+      与成环）。保存→重启→重开验证嵌入后的脚本仍在。
+      插到堆叠中间/影子块拆装/删除/撤销/XML 双向/完整 opcode 文案待做）
 - [ ] S3 画板：`packages/paint-engine` 替换 `scratch-paint`
 - [ ] S4 音频：`packages/audio-engine` 替换 `scratch-audio`
 - [ ] S5 素材与格式：storage / svg-renderer / parser / l10n 的 Rust 实现
@@ -919,7 +921,7 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
 | R3 原语移植 | **138/146** | 运动/数据/运算/外观/侦测/列表/画笔/克隆/过程/warp/边缘反弹/日期时间/声音播放与音效已通；缺像素级碰到颜色与 Scratch 2 遗留控制积木 |
 | R4 wasm 出口与门面 | 部分 | C ABI、帧 v10、`CoreSession`、Rust 显示列表/命中、`VmFacade` 第一批、编辑器属性面板（重载式）；patch ABI 与积木拖拽未做 |
 | R5 扩展宿主 | 核心完成 | 宿主回调 + JSON + 超时/异常；真实扩展 `getInfo()`/`util` 适配与第三方加载未做 |
-| S 剩余模块 Rust 重写 | 部分 | `packages/assets`、`project`、`render`、`blocks`（S2 布局 + 调色板/脚本拖动）已建立；paint / audio-engine、吸附/插入与 WebGL 后端未做 |
+| S 剩余模块 Rust 重写 | 部分 | `packages/assets`、`project`、`render`、`blocks`（S2 布局 + 调色板/拖动/吸附）已建立；paint / audio-engine、中间插入与 WebGL 后端未做 |
 | R6 切换与注销 | 未开始 | 产品仍用 `scratch-vm`；`vendor/scratch` 尚未注销 |
 
 ```text
@@ -1035,6 +1037,15 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
   `user-select: none`，需下一次构建复验）。
 
     ![积木调色板、脚本拖动与持久化](assets/p3-ohos-blocks-drag-2026-11-30.jpg)
+
+- **S2 吸附插入（2026-11-30 复核）**：Rust 布局额外产出连接点（脚本
+  末尾 + 空 C 嘴部），拖动时 36px 内吸附并高亮；松手后写
+  `next`/`parent`/`SUBSTACK`，拒绝帽子块与成环。模拟器上把独立的
+  “移动 10 步”拖进“重复执行”嘴部 → 保存 → 强杀重启 → 重开，积木
+  仍在循环体内（缩进、位于“右转 15 度”之后）；顺手把第二段脚本拖开
+  避免重叠。
+
+    ![吸附插入到重复执行嘴部并持久化](assets/p3-ohos-blocks-snap-2026-11-30.jpg)
 
 - **D1 精选素材库（2026-11-30 复核）**：离线素材镜像从
   `apps/host/ohos/assets/fetched` 移到 `packages/assets/library`，构建时

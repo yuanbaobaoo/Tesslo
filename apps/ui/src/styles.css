@@ -784,3 +784,11 @@ body {
     -webkit-user-select: none;
     -webkit-touch-callout: none;
 }
+
+/* 拖拽脚本时的吸附提示 */
+.block-canvas__drop {
+    fill: var(--t-ui-white);
+    stroke: var(--t-motion-primary);
+    stroke-width: 3;
+    pointer-events: none;
+}

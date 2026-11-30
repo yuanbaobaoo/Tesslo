@@ -12,7 +12,16 @@ const props = defineProps<{
 
 const emit = defineEmits<{
     'move-script': [scriptId: string, x: number, y: number];
+    'insert-script': [scriptId: string, blockId: string, role: 'next' | 'substack'];
 }>();
+
+/** 吸附目标：连接点所属积木与类型。 */
+interface ConnectorTarget {
+    readonly blockId: string;
+    readonly role: 'next' | 'substack';
+    readonly x: number;
+    readonly y: number;
+}
 
 // 当前拖拽状态；null 表示没在拖
 const drag = ref<{
@@ -23,6 +32,7 @@ const drag = ref<{
     startY: number;
     dx: number;
     dy: number;
+    target: ConnectorTarget | null;
 } | null>(null);
 // SVG 根节点（坐标换算用）
 const svg = ref<SVGSVGElement | null>(null);
@@ -72,6 +82,38 @@ const rendered = computed<readonly BlockElement[]>(() => {
         ? {...element, x: element.x + state.dx, y: element.y + state.dy}
         : element);
 });
+
+/**
+ * 找离指针最近的连接点（排除正在拖的脚本自身）。
+ *
+ * @param x - 工作区 X。
+ * @param y - 工作区 Y。
+ * @param scriptId - 正在拖的脚本。
+ * @returns 连接点；阈值内没有为 null。
+ */
+const nearestConnector = (x: number, y: number, scriptId: string): ConnectorTarget | null => {
+    let best: ConnectorTarget | null = null;
+    let bestDistance = 36;
+    for (const element of props.elements) {
+        if (element.scriptId === scriptId) {
+            continue;
+        }
+        let role: 'next' | 'substack';
+        if (element.kind === 'next-connector') {
+            role = 'next';
+        } else if (element.kind === 'substack-connector') {
+            role = 'substack';
+        } else {
+            continue;
+        }
+        const distance = Math.hypot(element.x - x, element.y - y);
+        if (distance < bestDistance) {
+            bestDistance = distance;
+            best = {blockId: element.text, role, x: element.x, y: element.y};
+        }
+    }
+    return best;
+};
 
 /** 屏幕坐标 → 工作区坐标。 */
 const pointOf = (event: PointerEvent): {x: number; y: number} => {
@@ -129,7 +171,8 @@ const onPointerDown = (event: PointerEvent): void => {
         startX: point.x,
         startY: point.y,
         dx: 0,
-        dy: 0
+        dy: 0,
+        target: null
     };
     svg.value?.setPointerCapture(event.pointerId);
     event.preventDefault();
@@ -153,6 +196,7 @@ const onPointerMove = (event: PointerEvent): void => {
     const point = pointOf(event);
     state.dx = point.x - state.startX;
     state.dy = point.y - state.startY;
+    state.target = nearestConnector(point.x, point.y, state.scriptId);
 };
 
 /** 抬起：位移足够时提交。 */
@@ -168,6 +212,10 @@ const onPointerUp = (event: PointerEvent): void => {
     }
     drag.value = null;
     svg.value?.releasePointerCapture(event.pointerId);
+    if (state.target !== null) {
+        emit('insert-script', state.scriptId, state.target.blockId, state.target.role);
+        return;
+    }
     if (Math.abs(state.dx) < 3 && Math.abs(state.dy) < 3) {
         return;
     }
@@ -231,6 +279,13 @@ const onPointerUp = (event: PointerEvent): void => {
                     </text>
                 </template>
             </g>
+            <circle
+                v-if="drag !== null && drag.target !== null"
+                :cx="drag.target.x"
+                :cy="drag.target.y"
+                r="9"
+                class="block-canvas__drop"
+            />
         </svg>
     </div>
 </template>

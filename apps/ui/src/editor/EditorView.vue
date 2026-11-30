@@ -466,6 +466,64 @@ const moveScript = (scriptId: string, x: number, y: number): void => {
     commit(project);
 };
 
+/**
+ * 把拖动的脚本插到另一个积木下面（吸附）。
+ *
+ * @param scriptId - 被拖脚本的顶层块 ID。
+ * @param blockId - 目标连接点所属积木。
+ * @param role - `next` 追加到堆叠；`substack` 放进 C 形嘴部。
+ */
+const insertScript = (scriptId: string, blockId: string, role: 'next' | 'substack'): void => {
+    const project = cloneProject();
+    const target = project.targets[selectedIndex.value];
+    const blocks = target?.blocks as Record<string, Record<string, unknown>> | undefined;
+    if (blocks === undefined) {
+        return;
+    }
+    const root = blocks[scriptId];
+    const container = blocks[blockId];
+    if (root === undefined || container === undefined) {
+        return;
+    }
+    // 帽子块只能独立成脚本。
+    if (/^(event_when|control_start_as_clone|procedures_definition)/.test(String(root['opcode']))) {
+        return;
+    }
+    if (role === 'next' && container['next'] != null) {
+        return;
+    }
+    if (role === 'substack' && container['inputs'] !== undefined) {
+        const inputs = container['inputs'] as Record<string, unknown>;
+        if (inputs['SUBSTACK'] !== undefined) {
+            return;
+        }
+    }
+    // 防环：容器的祖先链里不能有被拖脚本。
+    let cursor: string | undefined = blockId;
+    const seen = new Set<string>();
+    while (cursor !== undefined && !seen.has(cursor)) {
+        if (cursor === scriptId) {
+            return;
+        }
+        seen.add(cursor);
+        const parent: unknown = blocks[cursor]?.['parent'];
+        cursor = typeof parent === 'string' ? parent : undefined;
+    }
+    root['topLevel'] = false;
+    root['parent'] = blockId;
+    delete root['x'];
+    delete root['y'];
+    if (role === 'next') {
+        container['next'] = scriptId;
+    } else {
+        container['inputs'] = {
+            ...((container['inputs'] as Record<string, unknown> | undefined) ?? {}),
+            SUBSTACK: [2, scriptId]
+        };
+    }
+    commit(project);
+};
+
 /** 选择器点击：按模式分发。 */
 const choose = (item: PickerItem): void => {
     const mode = picker.value;
@@ -664,6 +722,7 @@ const switchCostume = (event: Event): void => {
                     <BlockCanvas
                         :elements="blockElements"
                         @move-script="moveScript"
+                        @insert-script="insertScript"
                     />
                 </div>
                 <p

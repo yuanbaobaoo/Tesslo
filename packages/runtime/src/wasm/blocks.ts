@@ -10,7 +10,7 @@
 /** 一条积木显示元素。 */
 export interface BlockElement {
     /** 类别。 */
-    readonly kind: 'block' | 'text' | 'slot';
+    readonly kind: 'block' | 'text' | 'slot' | 'next-connector' | 'substack-connector';
     /** 左上角 X。 */
     readonly x: number;
     /** 左上角 Y。 */
@@ -76,8 +76,9 @@ export const decodeBlockLayout = (bytes: Uint8Array): BlockElement[] => {
     const elements: BlockElement[] = [];
     for (let index = 0; index < count; index += 1) {
         const code = readU32();
+        const kinds = ['block', 'text', 'slot', 'next-connector', 'substack-connector'] as const;
         elements.push({
-            kind: code === 0 ? 'block' : code === 1 ? 'text' : 'slot',
+            kind: kinds[code] ?? 'block',
             x: readF64(),
             y: readF64(),
             w: readF64(),

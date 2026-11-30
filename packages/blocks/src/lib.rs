@@ -42,6 +42,10 @@ pub enum ElementKind {
     Text,
     /// 输入槽位（胶囊）。
     Slot,
+    /// 可接下一段脚本的连接点（块的底部）。
+    NextConnector,
+    /// C 形块嘴部的连接点（空循环体时）。
+    SubstackConnector,
 }
 
 /// 一条显示元素。
@@ -427,7 +431,7 @@ fn layout_stack(
 ///
 /// @returns 该积木的总高度。
 fn layout_block(
-    _id: &str,
+    id: &str,
     block: &ParsedBlock,
     blocks: &HashMap<String, ParsedBlock>,
     x: f64,
@@ -453,11 +457,8 @@ fn layout_block(
     let slots_width: f64 = slots.iter().map(|slot| slot.width + SLOT_GAP).sum();
     let width = (PADDING * 2.0 + text_part_width + slots_width).max(80.0);
     let is_c = spec.shape == Shape::C;
-    let footer = if is_c && block.inputs.contains_key("SUBSTACK") {
-        C_FOOTER
-    } else {
-        0.0
-    };
+    // 空循环体也要画底栏，否则 C 形块看起来是断的。
+    let footer = if is_c { C_FOOTER } else { 0.0 };
     // 先排循环体，拿到高度再画底栏。
     let body_height = if is_c {
         let body = match block.inputs.get("SUBSTACK") {
@@ -535,6 +536,36 @@ fn layout_block(
             text_color: 0,
             font_size: FONT_SIZE,
             text: String::new(),
+            script_id: script_id.to_string(),
+        });
+        // 空循环体：嘴部可以接一段脚本。
+        if !block.inputs.contains_key("SUBSTACK") {
+            out.push(Element {
+                kind: ElementKind::SubstackConnector,
+                x: x + 16.0,
+                y: y + ROW_HEIGHT,
+                w: 0.0,
+                h: 0.0,
+                fill: 0,
+                text_color: 0,
+                font_size: 0.0,
+                text: id.to_string(),
+                script_id: script_id.to_string(),
+            });
+        }
+    }
+    // 脚本末尾：可以再接一段（拖到此处 = 追加）。
+    if block.next.is_none() {
+        out.push(Element {
+            kind: ElementKind::NextConnector,
+            x,
+            y: y + total_height,
+            w: 0.0,
+            h: 0.0,
+            fill: 0,
+            text_color: 0,
+            font_size: 0.0,
+            text: id.to_string(),
             script_id: script_id.to_string(),
         });
     }
@@ -646,6 +677,44 @@ mod tests {
             .map(|element| element.text.as_str())
             .collect();
         assert_eq!(slots, vec!["Meow"]);
+    }
+
+    #[test]
+    fn empty_c_block_exposes_mouth_and_tail_connectors() {
+        let blocks = json!({
+            "forever": {"opcode": "control_forever", "next": null, "topLevel": true,
+                         "x": 40, "y": 60, "inputs": {}, "fields": {}}
+        });
+        let elements = layout(&blocks).expect("布局");
+        let mouth = elements
+            .iter()
+            .find(|element| element.kind == ElementKind::SubstackConnector)
+            .expect("嘴部连接点");
+        assert_eq!(mouth.x, 56.0);
+        assert_eq!(mouth.y, 100.0);
+        assert_eq!(mouth.text, "forever");
+        let tail = elements
+            .iter()
+            .find(|element| element.kind == ElementKind::NextConnector)
+            .expect("尾部连接点");
+        assert_eq!(tail.y, 60.0 + 40.0 + EMPTY_BODY + C_FOOTER);
+        assert_eq!(tail.text, "forever");
+    }
+
+    #[test]
+    fn tail_connector_follows_last_stack_block() {
+        let blocks = json!({
+            "a": {"opcode": "motion_movesteps", "next": "b", "topLevel": true,
+                   "x": 0, "y": 0, "inputs": {"STEPS": [1, [4, "1"]]}, "fields": {}},
+            "b": {"opcode": "looks_show", "next": null, "inputs": {}, "fields": {}}
+        });
+        let elements = layout(&blocks).expect("布局");
+        let connector = elements
+            .iter()
+            .find(|element| element.kind == ElementKind::NextConnector)
+            .expect("尾部连接点");
+        assert_eq!(connector.text, "b");
+        assert_eq!(connector.y, 80.0);
     }
 
     #[test]

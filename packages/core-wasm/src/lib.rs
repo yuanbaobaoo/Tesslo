@@ -743,6 +743,8 @@ fn encode_block_element(out: &mut Vec<u8>, element: &Element) {
         ElementKind::Block => 0u32,
         ElementKind::Text => 1,
         ElementKind::Slot => 2,
+        ElementKind::NextConnector => 3,
+        ElementKind::SubstackConnector => 4,
     };
     push_u32(out, kind);
     push_f64(out, element.x);
