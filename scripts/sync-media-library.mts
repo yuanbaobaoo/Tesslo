@@ -18,18 +18,7 @@ const libraries = path.join(repoRoot, 'vendor/scratch/scratch-gui/src/lib/librar
 const outputDir = path.join(repoRoot, 'apps/ui/public/library');
 const assetsDir = path.join(outputDir, 'assets');
 
-// 精选角色（名称需与 sprites.json 一致）
-const SPRITES = [
-    'Cat', 'Cat 2', 'Ball', 'Button1', 'Arrow1', 'Abby', 'Amon',
-    'Basketball', 'Dinosaur1', 'Duck', 'Fish', 'Ghost'
-] as const;
-// 精选背景
-const BACKDROPS = [
-    'Arctic', 'Baseball 1', 'Blue Sky', 'Desert', 'Galaxy', 'Jungle',
-    'Metro', 'Underwater 1'
-] as const;
-// 精选造型（添加到已有角色）
-const COSTUMES = ['Ball-a', 'Cat 2', 'Star', 'Sun', 'Cloud', 'Arrow1-a', 'Abby-a', 'Amon'] as const;
+// 完整素材库：直接使用官方 sprites/backdrops/costumes 清单。
 
 /** 造型/背景条目（library.json 形状）。 */
 interface CostumeEntry {
@@ -51,21 +40,6 @@ interface SpriteEntry {
 /** 读 JSON。 */
 const readJson = <T,>(file: string): T => JSON.parse(fs.readFileSync(file, 'utf8')) as T;
 
-/** 按名称取条目，缺失直接报错（避免默默生成空库）。 */
-const pick = <T extends {name: string},>(items: T[], names: readonly string[], label: string): T[] => {
-    const missing = names.filter(name => !items.some(item => item.name === name));
-    if (missing.length > 0) {
-        throw new Error(`${label} 缺少条目：${missing.join(', ')}`);
-    }
-    return names.map(name => {
-        const item = items.find(candidate => candidate.name === name);
-        if (item === undefined) {
-            throw new Error(`${label} 找不到 ${name}`);
-        }
-        return item;
-    });
-};
-
 /** 复制一个素材并校验源文件存在。 */
 const copyAsset = (md5ext: string): void => {
     const source = path.join(sourceDir, md5ext);
@@ -81,12 +55,12 @@ const spritesRaw = readJson<Array<{name: string; costumes: CostumeEntry[]}>>(
 const backdropsRaw = readJson<CostumeEntry[]>(path.join(libraries, 'backdrops.json'));
 const costumesRaw = readJson<CostumeEntry[]>(path.join(libraries, 'costumes.json'));
 
-const sprites: SpriteEntry[] = pick(spritesRaw, SPRITES, '角色').map(sprite => ({
+const sprites: SpriteEntry[] = spritesRaw.map(sprite => ({
     name: sprite.name,
     costumes: sprite.costumes
 }));
-const backdrops = pick(backdropsRaw, BACKDROPS, '背景');
-const costumes = pick(costumesRaw, COSTUMES, '造型');
+const backdrops = backdropsRaw;
+const costumes = costumesRaw;
 
 fs.rmSync(outputDir, {recursive: true, force: true});
 fs.mkdirSync(assetsDir, {recursive: true});

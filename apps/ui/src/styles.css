@@ -1075,3 +1075,19 @@ body {
     background: #f59e0b;
     color: #fff;
 }
+
+.picker__search {
+    flex: 1;
+    min-width: 0;
+    padding: 0.4rem 0.6rem;
+    border: 1px solid var(--t-border);
+    border-radius: var(--t-radius-md);
+    font-family: inherit;
+    font-size: var(--t-font-size-sm);
+}
+
+.picker__count {
+    color: var(--t-text-secondary);
+    font-size: var(--t-font-size-sm);
+    white-space: nowrap;
+}

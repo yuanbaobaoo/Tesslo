@@ -87,6 +87,8 @@ const selectedIndex = ref(0);
 const library = ref<MediaLibrary | null>(null);
 // 选择器模式；null 表示关闭
 const picker = ref<'sprite' | 'backdrop' | 'costume' | null>(null);
+// 素材搜索词
+const pickerQuery = ref('');
 // 新角色/造型 ID 的自增序号
 let nextTarget = 0;
 // 新积木 ID 的自增序号
@@ -458,15 +460,20 @@ const pickerItems = computed<readonly PickerItem[]>(() => {
     if (data === null || picker.value === null) {
         return [];
     }
+    const query = pickerQuery.value.trim().toLowerCase();
+    const matches = (name: string): boolean => query === '' || name.toLowerCase().includes(query);
     if (picker.value === 'sprite') {
-        return data.sprites.map(sprite => ({
-            key: `sprite-${sprite.name}`,
-            name: sprite.name,
-            thumbnail: libraryAssetUrl(sprite.costumes[0]?.md5ext ?? ''),
-            sprite
-        }));
+        return data.sprites
+            .filter(sprite => matches(sprite.name))
+            .map(sprite => ({
+                key: `sprite-${sprite.name}`,
+                name: sprite.name,
+                thumbnail: libraryAssetUrl(sprite.costumes[0]?.md5ext ?? ''),
+                sprite
+            }));
     }
-    const items = picker.value === 'backdrop' ? data.backdrops : data.costumes;
+    const items = (picker.value === 'backdrop' ? data.backdrops : data.costumes)
+        .filter(item => matches(item.name));
     return items.map(item => ({
         key: `costume-${item.name}`,
         name: item.name,
@@ -1176,6 +1183,7 @@ const openPicker = async (mode: 'sprite' | 'backdrop' | 'costume'): Promise<void
         if (library.value === null) {
             library.value = await loadMediaLibrary();
         }
+        pickerQuery.value = '';
         picker.value = mode;
     } catch (cause) {
         failure.value = cause instanceof Error ? cause.message : String(cause);
@@ -2508,6 +2516,14 @@ const switchCostume = (event: Event): void => {
                     <h2>
                         {{ picker === 'sprite' ? '添加角色' : picker === 'backdrop' ? '添加背景' : '添加造型' }}
                     </h2>
+                    <input
+                        v-model="pickerQuery"
+                        class="picker__search"
+                        type="search"
+                        placeholder="搜索名称"
+                        aria-label="搜索素材"
+                    >
+                    <span class="picker__count">{{ pickerItems.length }} 项</span>
                     <button
                         type="button"
                         class="picker__close"

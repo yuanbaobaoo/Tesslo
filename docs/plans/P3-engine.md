@@ -1152,6 +1152,15 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
     ![拖动前：X/Y=0，步数 6798](assets/p3-ohos-patch-drag-before-2026-12-01.jpg)
     ![拖动后：X/Y=121/38，步数仍 6798](assets/p3-ohos-patch-drag-after-2026-12-01.jpg)
 
+- **D1 完整素材库（2026-12-01）**：`sync-media-library` 不再挑精选子集，
+  改为全量 341 角色 / 85 背景 / 896 造型（44 MB，HAP 由 9 MB 增至
+  33 MB）；素材选择器加搜索框与条目计数，缩略图懒加载。模拟器验证：
+  添加造型选择器显示 **896 项**，选中 Arrow1-a 后立即成为当前造型并
+  显示在舞台；此前只暴露 8 个造型。
+
+    ![模拟器：完整造型库 896 项](assets/p3-ohos-full-library-2026-12-01.jpg)
+    ![模拟器：从完整库添加 Arrow1-a](assets/p3-ohos-full-library-added-2026-12-01.jpg)
+
 - **加速模式开关（2026-12-01）**：工具栏新增 ⚡ 按钮，调用
   `tesslo_set_turbo`；激活时按钮高亮。模拟器上运行 demo 后点 ⚡ 显示
   高亮，步数持续增长（关闭重绘让出）。工具栏状态文案保持单行可达。
