@@ -288,6 +288,11 @@ export class Player {
         this.session?.paintEraseLine(x1, y1, x2, y2, radius);
     }
 
+    /** 标记一次绘制操作的起点。 */
+    public paintMark(): void {
+        this.session?.paintMark();
+    }
+
     /** 撤销一步。 */
     public paintUndo(): boolean {
         return this.session?.paintUndo() ?? false;

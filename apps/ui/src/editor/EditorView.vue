@@ -644,6 +644,7 @@ const renderPaint = (): void => {
 
 /** 清空画板。 */
 const paintClear = (): void => {
+    player?.paintMark();
     player?.paintClear();
     renderPaint();
 };
@@ -676,6 +677,7 @@ const paintDown = (event: PointerEvent): void => {
     paintStart = point;
     paintCurrent = point;
     paintLast = point;
+    player?.paintMark();
     const radius = paintSize.value / 2;
     if (paintTool.value === 'brush') {
         player?.paintLine(point.x, point.y, point.x, point.y, radius, paintRgba());
@@ -739,7 +741,8 @@ const paintUp = (): void => {
 
 /** 撤销一步。 */
 const undoPaint = (): void => {
-    player?.paintUndo();
+    const ok = player?.paintUndo() ?? false;
+    paintStatus.value = ok ? '已撤销' : '没有可撤销';
     renderPaint();
 };
 

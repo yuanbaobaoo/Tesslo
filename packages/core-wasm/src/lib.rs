@@ -1153,7 +1153,6 @@ pub unsafe extern "C" fn tesslo_paint_load(pointer: *const u8, length: usize) ->
 /// 清空画板。
 #[unsafe(no_mangle)]
 pub extern "C" fn tesslo_paint_clear() {
-    paint_snapshot();
     PAINT_CANVAS.with(|slot| {
         if let Some(canvas) = slot.borrow_mut().as_mut() {
             canvas.clear();
@@ -1164,7 +1163,6 @@ pub extern "C" fn tesslo_paint_clear() {
 /// 画圆头线条。
 #[unsafe(no_mangle)]
 pub extern "C" fn tesslo_paint_line(x1: f32, y1: f32, x2: f32, y2: f32, radius: f32, color: u32) {
-    paint_snapshot();
     PAINT_CANVAS.with(|slot| {
         if let Some(canvas) = slot.borrow_mut().as_mut() {
             canvas.line(x1, y1, x2, y2, radius, paint_rgba(color));
@@ -1175,7 +1173,6 @@ pub extern "C" fn tesslo_paint_line(x1: f32, y1: f32, x2: f32, y2: f32, radius: 
 /// 填充矩形。
 #[unsafe(no_mangle)]
 pub extern "C" fn tesslo_paint_rect(x: f32, y: f32, width: f32, height: f32, color: u32) {
-    paint_snapshot();
     PAINT_CANVAS.with(|slot| {
         if let Some(canvas) = slot.borrow_mut().as_mut() {
             canvas.rect(x, y, width, height, paint_rgba(color));
@@ -1186,7 +1183,6 @@ pub extern "C" fn tesslo_paint_rect(x: f32, y: f32, width: f32, height: f32, col
 /// 填充椭圆。
 #[unsafe(no_mangle)]
 pub extern "C" fn tesslo_paint_ellipse(cx: f32, cy: f32, rx: f32, ry: f32, color: u32) {
-    paint_snapshot();
     PAINT_CANVAS.with(|slot| {
         if let Some(canvas) = slot.borrow_mut().as_mut() {
             canvas.ellipse(cx, cy, rx, ry, paint_rgba(color));
@@ -1197,7 +1193,6 @@ pub extern "C" fn tesslo_paint_ellipse(cx: f32, cy: f32, rx: f32, ry: f32, color
 /// 油漆桶。
 #[unsafe(no_mangle)]
 pub extern "C" fn tesslo_paint_fill(x: u32, y: u32, color: u32) {
-    paint_snapshot();
     PAINT_CANVAS.with(|slot| {
         if let Some(canvas) = slot.borrow_mut().as_mut() {
             canvas.flood_fill(x, y, paint_rgba(color));
@@ -1208,12 +1203,17 @@ pub extern "C" fn tesslo_paint_fill(x: u32, y: u32, color: u32) {
 /// 擦除线条。
 #[unsafe(no_mangle)]
 pub extern "C" fn tesslo_paint_erase_line(x1: f32, y1: f32, x2: f32, y2: f32, radius: f32) {
-    paint_snapshot();
     PAINT_CANVAS.with(|slot| {
         if let Some(canvas) = slot.borrow_mut().as_mut() {
             canvas.erase_line(x1, y1, x2, y2, radius);
         }
     });
+}
+
+/// 标记一次操作的起点（UI 在 pointerdown 调一次）。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_paint_mark() {
+    paint_snapshot();
 }
 
 /// 撤销一步。
@@ -1263,13 +1263,16 @@ mod paint_tests {
     #[test]
     fn paint_abi_undo_and_erase() {
         tesslo_paint_new(8, 8);
+        tesslo_paint_mark();
         tesslo_paint_line(0.0, 0.0, 7.0, 0.0, 1.0, 0xff0000ff);
+        tesslo_paint_mark();
         tesslo_paint_line(0.0, 4.0, 7.0, 4.0, 1.0, 0x00ff00ff);
         assert_eq!(tesslo_paint_undo(), 0, "撤销最后一条线");
         let pointer = tesslo_paint_pixels();
         // SAFETY: 画板仍在 thread_local 中。
         let pixels = unsafe { std::slice::from_raw_parts(pointer, 8 * 8 * 4) };
         assert_eq!(&pixels[(4 * 8 + 4) * 4..(4 * 8 + 4) * 4 + 4], &[0, 0, 0, 0]);
+        tesslo_paint_mark();
         tesslo_paint_erase_line(0.0, 0.0, 7.0, 0.0, 1.0);
         let pointer = tesslo_paint_pixels();
         // SAFETY: 同上。

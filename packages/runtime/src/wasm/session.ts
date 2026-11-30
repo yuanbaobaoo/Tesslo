@@ -100,6 +100,8 @@ export interface CoreExports {
     tesslo_paint_fill(x: number, y: number, color: number): void;
     /** 擦除线条。 */
     tesslo_paint_erase_line(x1: number, y1: number, x2: number, y2: number, radius: number): void;
+    /** 标记操作起点。 */
+    tesslo_paint_mark(): void;
     /** 撤销一步（0 成功）。 */
     tesslo_paint_undo(): number;
     /** 画板像素地址。 */
@@ -362,6 +364,11 @@ export class CoreSession {
     /** 擦除线条。 */
     public paintEraseLine(x1: number, y1: number, x2: number, y2: number, radius: number): void {
         this.exports.tesslo_paint_erase_line(x1, y1, x2, y2, radius);
+    }
+
+    /** 标记一次绘制操作的起点。 */
+    public paintMark(): void {
+        this.exports.tesslo_paint_mark();
     }
 
     /** 撤销一步。 */
