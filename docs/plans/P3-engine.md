@@ -879,14 +879,14 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
 | --- | --- | --- |
 | UI / 壳骨架 | ✅（2026-11-30） | `apps/ui`：Vue 3.5 + TS + Vite，typecheck/build 通过；`apps/desktop`（无 `src-tauri`）`cargo check` 与 debug 构建通过；正式壳 + Vue UI + wasm 运行时在鸿蒙模拟器跑通（IPC + 舞台渲染） |
 | Vue 舞台（示例作品） | ✅（2026-11-30） | 示例 `.sb3` 资产随 UI 提供；`CoreSession`（`renderer: true`）驱动拍，Canvas2D 按帧画舞台/角色/气泡/画笔；绿旗/停止/角色列表/步数与线程 |
-| D 宿主迁移与删壳 | 未开始 | 素材/项目/BLE/权限迁到 Rust/Tauri；完成后删除 `apps/host/ohos`，`apps/` 只留 `ui` + `desktop` |
+| D 宿主迁移与删壳 | 进行中 | D2 的 Rust 项目库（`packages/project`）与 13 个 Tauri 命令已落地；素材、BLE/Link、权限与 UI 接线待做，完成后删除 `apps/host/ohos` |
 | R0 技术验证 | ✅ | 模型 + 代表 opcode + 调度器 + 逐拍差分；原生 0.137µs/步，wasm 5 万步 13.7ms |
 | R1 模型与积木数据桥 | ✅（变量/注释事件待补） | XML↔积木、影子块、mutation、事件增量；迁移期桥，S2 由 Rust 积木引擎取代 |
 | R2 调度与编译 | ✅ 主体 | 单执行体、帽子重启/忽略、克隆上限、广播并等待、边沿帽子、发光数据 |
 | R3 原语移植 | **138/146** | 运动/数据/运算/外观/侦测/列表/画笔/克隆/过程/warp/边缘反弹/日期时间/声音播放与音效已通；缺像素级碰到颜色与 Scratch 2 遗留控制积木 |
 | R4 wasm 出口与门面 | 部分 | C ABI、帧 v9、`CoreSession`、渲染适配（假渲染器）、`VmFacade` 第一批；Tauri 宿主接线未做 |
 | R5 扩展宿主 | 核心完成 | 宿主回调 + JSON + 超时/异常；真实扩展 `getInfo()`/`util` 适配与第三方加载未做 |
-| S 剩余模块 Rust 重写 | 未开始 | render / block-engine / paint / audio / assets 尚未建立 |
+| S 剩余模块 Rust 重写 | 部分 | `packages/assets`（素材寻址）与 `packages/project` 已建立；render / block-engine / paint / audio-engine 尚未建立 |
 | R6 切换与注销 | 未开始 | 产品仍用 `scratch-vm`；`vendor/scratch` 尚未注销 |
 
 ```text
