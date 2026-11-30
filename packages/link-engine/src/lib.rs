@@ -354,7 +354,7 @@ fn serve_connection<A: BleAdapter>(stream: std::net::TcpStream, adapter: A) -> R
                 let payload =
                     serde_json::to_string(&response).map_err(|error| error.to_string())?;
                 socket
-                    .send(Message::Text(payload.into()))
+                    .send(Message::Text(payload))
                     .map_err(|error| error.to_string())?;
             }
             Ok(Message::Binary(bytes)) => {
@@ -363,7 +363,7 @@ fn serve_connection<A: BleAdapter>(stream: std::net::TcpStream, adapter: A) -> R
                     let payload =
                         serde_json::to_string(&response).map_err(|error| error.to_string())?;
                     socket
-                        .send(Message::Text(payload.into()))
+                        .send(Message::Text(payload))
                         .map_err(|error| error.to_string())?;
                 }
             }
