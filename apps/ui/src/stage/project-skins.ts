@@ -26,6 +26,8 @@ export interface ProjectJson {
 
 /** 一个造型的绘制信息。 */
 export interface Skin {
+    /** 宿主皮肤 ID（登记进核心渲染器）。 */
+    readonly id: number;
     /** 素材键。 */
     readonly md5ext: string;
     /** 解码后的图片。 */
@@ -66,6 +68,8 @@ const loadImage = async (bytes: ArrayBuffer, md5ext: string): Promise<HTMLImageE
 export class ProjectSkins {
     /** 素材键 → 皮肤。 */
     private readonly skins = new Map<string, Skin>();
+    /** 皮肤 ID → 皮肤。 */
+    private readonly byId = new Map<number, Skin>();
     /** 加载失败的素材键。 */
     private readonly failures: string[] = [];
 
@@ -76,6 +80,7 @@ export class ProjectSkins {
     private constructor(skins: Map<string, Skin>, failures: string[]) {
         for (const [key, skin] of skins) {
             this.skins.set(key, skin);
+            this.byId.set(skin.id, skin);
         }
         this.failures = failures;
     }
@@ -91,13 +96,16 @@ export class ProjectSkins {
         const skins = new Map<string, Skin>();
         const failures: string[] = [];
         const jobs: Promise<void>[] = [];
+        let nextId = 1;
         for (const target of project.targets ?? []) {
             for (const costume of target.costumes ?? []) {
                 if (skins.has(costume.md5ext)) {
                     continue;
                 }
+                const id = nextId;
+                nextId += 1;
                 jobs.push(
-                    ProjectSkins.loadOne(costume, assets).then(
+                    ProjectSkins.loadOne(costume, assets, id).then(
                         skin => {
                             skins.set(costume.md5ext, skin);
                         },
@@ -117,9 +125,10 @@ export class ProjectSkins {
      *
      * @param costume - 造型字段。
      * @param assets - 素材表。
+     * @param id - 皮肤 ID。
      * @returns 皮肤。
      */
-    private static async loadOne(costume: CostumeJson, assets: AssetCache): Promise<Skin> {
+    private static async loadOne(costume: CostumeJson, assets: AssetCache, id: number): Promise<Skin> {
         const bytes = await assets.get(costume.md5ext);
         const image = await loadImage(bytes, costume.md5ext);
         const resolution = costume.bitmapResolution ?? 1;
@@ -132,6 +141,7 @@ export class ProjectSkins {
             ? image.naturalHeight
             : (costume.rotationCenterY ?? 180) * 2;
         return {
+            id,
             md5ext: costume.md5ext,
             image,
             width,
@@ -153,12 +163,22 @@ export class ProjectSkins {
     }
 
     /**
-     * 全部皮肤（登记造型尺寸用）。
+     * 全部皮肤（登记进渲染器用）。
      *
      * @returns 皮肤列表。
      */
     all(): readonly Skin[] {
         return [...this.skins.values()];
+    }
+
+    /**
+     * 按宿主皮肤 ID 取皮肤。
+     *
+     * @param id - 皮肤 ID。
+     * @returns 皮肤；未加载到为 undefined。
+     */
+    getById(id: number): Skin | undefined {
+        return this.byId.get(id);
     }
 
     /**

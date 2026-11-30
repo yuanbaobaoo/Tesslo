@@ -18,6 +18,7 @@ use tesslo_core::frame::encode_frame;
 mod host;
 use tesslo_core::model::project::Project;
 use tesslo_core::scheduler::{OnePassClock, Runtime};
+use tesslo_render::{RenderOp, Renderer, SkinInfo, SkinRegistry};
 
 /// ABI 版本；布局变化时递增。
 const ABI_VERSION: u32 = 1;
@@ -32,6 +33,12 @@ struct State {
     runtime: Option<Runtime>,
     frame: Vec<u8>,
     error: Vec<u8>,
+    /// 宿主登记的皮肤几何。
+    skins: SkinRegistry,
+    /// 最近一次生成的显示列表。
+    render: Vec<u8>,
+    /// 最近一次命中测试的目标 ID。
+    hit: Vec<u8>,
 }
 
 /// ABI 版本号。
@@ -135,6 +142,149 @@ fn load_text(text: &str, has_renderer: bool) -> i32 {
         state.error.clear();
     });
     0
+}
+
+/// 登记皮肤几何：宿主解码造型后调用，渲染器据此产出显示列表。
+///
+/// @param ptr - `md5ext` 文本起始。
+/// @param len - 字节数。
+/// @param id - 宿主皮肤 ID。
+/// @param width - 物理像素宽。
+/// @param height - 物理像素高。
+/// @param rotation_x - 旋转中心 X（造型逻辑单位）。
+/// @param rotation_y - 旋转中心 Y。
+/// @param resolution - 位图分辨率（SVG 为 1）。
+/// @returns 0 成功；5 文本非法。
+///
+/// # Safety
+/// `ptr` 必须指向至少 `len` 字节的可读内存。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tesslo_skin_register(
+    ptr: *const u8,
+    len: usize,
+    id: u32,
+    width: f64,
+    height: f64,
+    rotation_x: f64,
+    rotation_y: f64,
+    resolution: f64,
+) -> i32 {
+    let text = match read_text(ptr, len) {
+        Ok(text) => text,
+        Err(code) => return code,
+    };
+    STATE.with(|state| {
+        state.borrow_mut().skins.register(
+            &text,
+            SkinInfo {
+                id,
+                width,
+                height,
+                rotation_x,
+                rotation_y,
+                resolution,
+            },
+        );
+    });
+    0
+}
+
+/// 清空皮肤表（重新载入作品时调用）。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_skin_clear() {
+    STATE.with(|state| state.borrow_mut().skins.clear());
+}
+
+/// 生成当前帧的显示列表。
+///
+/// @returns 0 成功；3 表示尚未加载项目。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_render_build() -> i32 {
+    STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        let Some(runtime) = state.runtime.as_ref() else {
+            return 3;
+        };
+        let ops = Renderer::build(runtime, &state.skins);
+        let mut buffer: Vec<u8> = Vec::with_capacity(32 + ops.len() * 80);
+        push_u32(&mut buffer, ops.len() as u32);
+        for op in &ops {
+            encode_op(&mut buffer, op);
+        }
+        state.render = buffer;
+        0
+    })
+}
+
+/// 显示列表指针。
+///
+/// @returns 指针。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_render_ptr() -> *const u8 {
+    STATE.with(|state| {
+        let buffer = &state.borrow().render;
+        if buffer.is_empty() {
+            std::ptr::null()
+        } else {
+            buffer.as_ptr()
+        }
+    })
+}
+
+/// 显示列表字节数。
+///
+/// @returns 字节数。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_render_len() -> usize {
+    STATE.with(|state| state.borrow().render.len())
+}
+
+/// 命中测试：命中时把目标 ID 写入内部缓冲。
+///
+/// @param x - 舞台坐标 X。
+/// @param y - 舞台坐标 Y。
+/// @returns 0 命中；1 未命中；3 尚未加载项目。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_hit_test(x: f64, y: f64) -> i32 {
+    STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        let Some(runtime) = state.runtime.as_ref() else {
+            return 3;
+        };
+        match Renderer::hit_test(runtime, &state.skins, x, y) {
+            Some(target_id) => {
+                state.hit = target_id.into_bytes();
+                0
+            }
+            None => {
+                state.hit.clear();
+                1
+            }
+        }
+    })
+}
+
+/// 命中目标 ID 指针。
+///
+/// @returns 指针。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_hit_ptr() -> *const u8 {
+    STATE.with(|state| {
+        let hit = &state.borrow().hit;
+        if hit.is_empty() {
+            std::ptr::null()
+        } else {
+            hit.as_ptr()
+        }
+    })
+}
+
+/// 命中目标 ID 长度。
+///
+/// @returns 字节数。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_hit_len() -> usize {
+    STATE.with(|state| state.borrow().hit.len())
 }
 
 /// 点绿旗（重新建立线程）。
@@ -499,6 +649,42 @@ fn set_error(message: String) {
     STATE.with(|state| {
         state.borrow_mut().error = message.into_bytes();
     });
+}
+
+/// 写入 u32。
+fn push_u32(out: &mut Vec<u8>, value: u32) {
+    out.extend_from_slice(&value.to_le_bytes());
+}
+
+/// 写入 f64。
+fn push_f64(out: &mut Vec<u8>, value: f64) {
+    out.extend_from_slice(&value.to_le_bytes());
+}
+
+/// 写入长度前缀字符串。
+fn push_str(out: &mut Vec<u8>, text: &str) {
+    let bytes = text.as_bytes();
+    let len = bytes.len().min(u16::MAX as usize);
+    out.extend_from_slice(&(len as u16).to_le_bytes());
+    out.extend_from_slice(&bytes[..len]);
+}
+
+/// 编码一条绘制指令。
+///
+/// @param out - 输出缓冲。
+/// @param op - 指令。
+fn encode_op(out: &mut Vec<u8>, op: &RenderOp) {
+    push_str(out, &op.target_id);
+    push_u32(out, op.skin);
+    let flags = u32::from(op.is_stage);
+    push_u32(out, flags);
+    push_f64(out, op.x);
+    push_f64(out, op.y);
+    push_f64(out, op.angle);
+    push_f64(out, op.scale_x);
+    push_f64(out, op.scale_y);
+    push_f64(out, op.alpha);
+    push_f64(out, op.brightness);
 }
 
 #[cfg(test)]

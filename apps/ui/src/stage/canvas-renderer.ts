@@ -1,10 +1,10 @@
-// 舞台渲染：把核心帧画到 Canvas2D。
+// 舞台后端：把 Rust 渲染器产出的显示列表画到 Canvas2D。
 //
-// 这是渲染器逻辑的宿主后端；几何（旋转中心、缩放、旋转风格）与图层顺序
-// 都在这里按官方 `_getRenderedDirectionAndScale` 的规则计算。S1 会把这部分
-// 决策搬进 `packages/render`（Rust）并换成 WebGL，本文件随后只留绘制调用。
+// 几何（图层顺序、旋转、翻转、透明度、亮度）全部由 `packages/render`
+// 计算；这里只按序执行 drawImage。气泡与画笔仍是宿主侧资源（官方也由
+// GUI/画笔皮肤处理），不参与显示列表的几何决策。
 
-import type {Frame, FrameTarget, PenCommand} from '@tesslo/runtime';
+import type {Frame, RenderOp} from '@tesslo/runtime';
 
 import type {ProjectSkins, Skin} from './project-skins.ts';
 
@@ -19,33 +19,11 @@ interface PenLayer {
     readonly context: CanvasRenderingContext2D;
 }
 
-/** 一个目标的绘制参数。 */
-interface DrawParams {
-    readonly angle: number;
-    readonly flip: number;
-    readonly scale: number;
-}
-
-/** 旋转风格决定绘制角度与水平翻转（官方 `_getRenderedDirectionAndScale`）。 */
-const drawParams = (target: FrameTarget): DrawParams => {
-    const scale = target.size / 100;
-    if (target.rotationStyle === 'left-right') {
-        return {angle: 0, flip: target.direction < 0 ? -1 : 1, scale};
-    }
-    if (target.rotationStyle === "don't rotate") {
-        return {angle: 0, flip: 1, scale};
-    }
-    return {angle: ((target.direction - 90) * Math.PI) / 180, flip: 1, scale};
-};
-
 /** 把 0..1 的 RGBA 分量转成 CSS 颜色。 */
 const cssColor = (color: readonly [number, number, number, number]): string => {
     const [red, green, blue, alpha] = color;
     return `rgba(${Math.round(red * 255)},${Math.round(green * 255)},${Math.round(blue * 255)},${alpha})`;
 };
-
-/** 把 NaN / 无穷钳到 0，避免画布变换矩阵失效。 */
-const finite = (value: number): number => (Number.isFinite(value) ? value : 0);
 
 /** 舞台渲染器。 */
 export class CanvasRenderer {
@@ -96,117 +74,66 @@ export class CanvasRenderer {
     }
 
     /**
-     * 画一帧。
+     * 画一帧：显示列表 + 画笔层 + 气泡。
      *
-     * @param frame - 核心帧。
+     * @param frame - 核心帧（画笔命令与气泡文字）。
      * @param skins - 皮肤表。
+     * @param ops - 渲染器产出的显示列表（已按图层排序）。
      */
-    public draw(frame: Frame, skins: ProjectSkins): void {
+    public draw(frame: Frame, skins: ProjectSkins, ops: readonly RenderOp[]): void {
         const context = this.context;
         context.save();
         context.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
         context.clearRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT);
 
-        const stage = frame.targets.find(target => target.isStage);
-        if (stage !== undefined) {
-            this.drawStage(stage, skins);
+        let index = 0;
+        const first = ops[0];
+        if (first !== undefined && first.isStage) {
+            this.drawOp(first, skins);
+            index = 1;
         }
         this.applyPenCommands(frame.commands);
         context.drawImage(this.pen.canvas, 0, 0, STAGE_WIDTH, STAGE_HEIGHT);
-
-        const sprites = frame.targets
-            .filter(target => !target.isStage && target.visible)
-            .slice()
-            .sort((left, right) => left.layer - right.layer);
-        for (const sprite of sprites) {
-            this.drawSprite(sprite, skins);
+        for (; index < ops.length; index += 1) {
+            const op = ops[index];
+            if (op !== undefined) {
+                this.drawOp(op, skins);
+            }
         }
-        for (const sprite of sprites) {
-            if (sprite.say !== '') {
-                this.drawBubble(sprite);
+        for (const target of frame.targets) {
+            if (!target.isStage && target.visible && target.say !== '') {
+                this.drawBubble(target.x, target.y, target.say);
             }
         }
         context.restore();
     }
 
     /**
-     * 命中测试：返回最靠前、包含该舞台坐标的目标 ID。
+     * 执行一条显示列表指令。
      *
-     * @param frame - 核心帧。
-     * @param skins - 皮肤表。
-     * @param stageX - 舞台坐标 X。
-     * @param stageY - 舞台坐标 Y。
-     * @returns 目标 ID；未命中为 null。
-     */
-    public hitTest(frame: Frame, skins: ProjectSkins, stageX: number, stageY: number): string | null {
-        const sprites = frame.targets
-            .filter(target => !target.isStage && target.visible)
-            .slice()
-            .sort((left, right) => right.layer - left.layer);
-        for (const sprite of sprites) {
-            const skin = skins.get(sprite.costumeMd5);
-            if (skin === undefined) {
-                continue;
-            }
-            const params = drawParams(sprite);
-            const dx = stageX - sprite.x;
-            const dy = stageY - sprite.y;
-            const cos = Math.cos(-params.angle);
-            const sin = Math.sin(-params.angle);
-            const localX = (dx * cos - dy * sin) / params.scale * params.flip;
-            const localY = (dx * sin + dy * cos) / params.scale;
-            const width = skin.width / skin.bitmapResolution;
-            const height = skin.height / skin.bitmapResolution;
-            if (
-                localX >= -skin.rotationCenterX &&
-                localX <= width - skin.rotationCenterX &&
-                localY >= -skin.rotationCenterY &&
-                localY <= height - skin.rotationCenterY
-            ) {
-                return sprite.id;
-            }
-        }
-        const stage = frame.targets.find(target => target.isStage);
-        return stage === undefined ? null : stage.id;
-    }
-
-    /**
-     * 画舞台背景：背景按舞台尺寸拉伸（官方舞台 drawable 固定 480×360）。
-     *
-     * @param stage - 舞台目标。
+     * @param op - 指令。
      * @param skins - 皮肤表。
      */
-    private drawStage(stage: FrameTarget, skins: ProjectSkins): void {
-        const skin = skins.get(stage.costumeMd5);
+    private drawOp(op: RenderOp, skins: ProjectSkins): void {
+        const skin = skins.getById(op.skin);
         if (skin === undefined) {
             return;
         }
-        this.context.drawImage(skin.image, 0, 0, STAGE_WIDTH, STAGE_HEIGHT);
-    }
-
-    /**
-     * 画一个角色。
-     *
-     * @param target - 目标状态。
-     * @param skins - 皮肤表。
-     */
-    private drawSprite(target: FrameTarget, skins: ProjectSkins): void {
-        const skin = skins.get(target.costumeMd5);
-        if (skin === undefined) {
+        if (op.isStage) {
+            this.context.drawImage(skin.image, 0, 0, STAGE_WIDTH, STAGE_HEIGHT);
             return;
         }
-        const params = drawParams(target);
         const context = this.context;
         context.save();
-        context.translate(STAGE_WIDTH / 2 + finite(target.x), STAGE_HEIGHT / 2 - finite(target.y));
-        if (params.angle !== 0) {
-            context.rotate(params.angle);
+        context.translate(STAGE_WIDTH / 2 + op.x, STAGE_HEIGHT / 2 - op.y);
+        if (op.angle !== 0) {
+            context.rotate(op.angle);
         }
-        context.scale(params.flip * params.scale, params.scale);
-        context.globalAlpha = this.alphaOf(target);
-        const filter = this.filterOf(target);
-        if (filter !== '') {
-            context.filter = filter;
+        context.scale(op.scaleX, op.scaleY);
+        context.globalAlpha = Math.min(1, Math.max(0, op.alpha));
+        if (op.brightness !== 0) {
+            const brightness = Math.min(100, Math.max(-100, op.brightness));
+            context.filter = `brightness(${100 + brightness}%)`;
         }
         this.drawSkin(skin);
         context.restore();
@@ -233,35 +160,14 @@ export class CanvasRenderer {
     }
 
     /**
-     * 透明度效果：ghost 0..100 → alpha 1..0。
-     *
-     * @param target - 目标状态。
-     * @returns 0..1 的透明度。
-     */
-    private alphaOf(target: FrameTarget): number {
-        const ghost = Math.min(100, Math.max(0, target.effects.ghost ?? 0));
-        return 1 - ghost / 100;
-    }
-
-    /**
-     * 亮度效果：-100..100 → CSS brightness 百分比。
-     *
-     * @param target - 目标状态。
-     * @returns CSS filter；无效果为空串。
-     */
-    private filterOf(target: FrameTarget): string {
-        const brightness = Math.min(100, Math.max(-100, target.effects.brightness ?? 0));
-        return brightness === 0 ? '' : `brightness(${100 + brightness}%)`;
-    }
-
-    /**
      * 说话气泡：白底圆角矩形 + 文本，锚在角色上方。
      *
-     * @param target - 目标状态。
+     * @param x - 舞台坐标 X。
+     * @param y - 舞台坐标 Y。
+     * @param text - 气泡文本。
      */
-    private drawBubble(target: FrameTarget): void {
+    private drawBubble(x: number, y: number, text: string): void {
         const context = this.context;
-        const text = target.say;
         context.save();
         context.font = '14px "Helvetica Neue", Helvetica, Arial, sans-serif';
         const maxWidth = 170;
@@ -284,8 +190,8 @@ export class CanvasRenderer {
             Math.max(40, ...lines.map(item => context.measureText(item).width)) + 16
         );
         const height = lines.length * 18 + 14;
-        const centerX = STAGE_WIDTH / 2 + target.x;
-        const centerY = STAGE_HEIGHT / 2 - target.y - 60;
+        const centerX = STAGE_WIDTH / 2 + x;
+        const centerY = STAGE_HEIGHT / 2 - y - 60;
         const left = Math.min(Math.max(4, centerX - width / 2), STAGE_WIDTH - width - 4);
         const top = Math.min(Math.max(4, centerY - height), STAGE_HEIGHT - height - 4);
         context.fillStyle = '#ffffff';
@@ -308,7 +214,7 @@ export class CanvasRenderer {
      *
      * @param commands - 画笔命令。
      */
-    private applyPenCommands(commands: readonly PenCommand[]): void {
+    private applyPenCommands(commands: Frame['commands']): void {
         const context = this.pen.context;
         for (const command of commands) {
             if (command.kind === 'clear') {

@@ -197,6 +197,7 @@ version = "0.1.0"
 dependencies = [
  "serde_json",
  "tesslo-core",
+ "tesslo-render",
 ]
 
 [[package]]
@@ -207,6 +208,13 @@ dependencies = [
  "serde_json",
  "tesslo-assets",
  "thiserror",
+]
+
+[[package]]
+name = "tesslo-render"
+version = "0.1.0"
+dependencies = [
+ "tesslo-core",
 ]
 
 [[package]]

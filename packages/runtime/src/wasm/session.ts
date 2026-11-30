@@ -4,6 +4,7 @@
 // GUI 门面（VmFacade）在它之上，按 `vm.*` 的形状暴露成员。
 
 import {decodeFrame, type Frame} from './frame.ts';
+import {decodeRenderList, type RenderOp} from './render.ts';
 
 /** 核心导出的 C ABI。 */
 export interface CoreExports {
@@ -47,6 +48,47 @@ export interface CoreExports {
     tesslo_frame_len(): number;
     /** 已执行步数。 */
     tesslo_steps(): number;
+    /** 登记皮肤几何。 */
+    tesslo_skin_register(
+        pointer: number,
+        length: number,
+        id: number,
+        width: number,
+        height: number,
+        rotationX: number,
+        rotationY: number,
+        resolution: number
+    ): number;
+    /** 清空皮肤表。 */
+    tesslo_skin_clear(): void;
+    /** 生成显示列表。 */
+    tesslo_render_build(): number;
+    /** 显示列表指针。 */
+    tesslo_render_ptr(): number;
+    /** 显示列表长度。 */
+    tesslo_render_len(): number;
+    /** 命中测试（返回码）。 */
+    tesslo_hit_test(x: number, y: number): number;
+    /** 命中目标 ID 指针。 */
+    tesslo_hit_ptr(): number;
+    /** 命中目标 ID 长度。 */
+    tesslo_hit_len(): number;
+}
+
+/** 皮肤几何（与 Rust `SkinInfo` 同形）。 */
+export interface SkinRegistration {
+    /** 宿主皮肤 ID。 */
+    readonly id: number;
+    /** 物理像素宽。 */
+    readonly width: number;
+    /** 物理像素高。 */
+    readonly height: number;
+    /** 旋转中心 X（造型逻辑单位）。 */
+    readonly rotationX: number;
+    /** 旋转中心 Y。 */
+    readonly rotationY: number;
+    /** 位图分辨率。 */
+    readonly resolution: number;
 }
 
 /** 扩展积木的宿主实现：核心不认识的 opcode 会走到这里。 */
@@ -390,5 +432,69 @@ export class CoreSession {
      */
     steps(): number {
         return this.exports.tesslo_steps();
+    }
+
+    /**
+     * 登记皮肤几何：宿主解码造型后调用。
+     *
+     * @param md5ext - 素材键。
+     * @param skin - 皮肤几何。
+     */
+    registerSkin(md5ext: string, skin: SkinRegistration): void {
+        const bytes = new TextEncoder().encode(md5ext);
+        const pointer = this.exports.tesslo_alloc(bytes.length);
+        if (pointer === 0) {
+            throw new CoreError('核心分配内存失败', 1);
+        }
+        new Uint8Array(this.exports.memory.buffer, pointer, bytes.length).set(bytes);
+        this.exports.tesslo_skin_register(
+            pointer,
+            bytes.length,
+            skin.id,
+            skin.width,
+            skin.height,
+            skin.rotationX,
+            skin.rotationY,
+            skin.resolution
+        );
+        this.exports.tesslo_free(pointer, bytes.length);
+    }
+
+    /** 清空皮肤表（重新加载作品前调用）。 */
+    clearSkins(): void {
+        this.exports.tesslo_skin_clear();
+    }
+
+    /**
+     * 生成并解码本帧的显示列表。
+     *
+     * @returns 绘制指令（已按图层排序）。
+     */
+    renderOps(): RenderOp[] {
+        const code = this.exports.tesslo_render_build();
+        if (code !== 0) {
+            throw new CoreError(`生成显示列表失败（返回码 ${code}）`, code);
+        }
+        const pointer = this.exports.tesslo_render_ptr();
+        const length = this.exports.tesslo_render_len();
+        const bytes = new Uint8Array(this.exports.memory.buffer, pointer, length);
+        return decodeRenderList(bytes);
+    }
+
+    /**
+     * 命中测试。
+     *
+     * @param x - 舞台坐标 X。
+     * @param y - 舞台坐标 Y。
+     * @returns 目标 ID；未命中为 null。
+     */
+    hitTest(x: number, y: number): string | null {
+        const code = this.exports.tesslo_hit_test(x, y);
+        if (code !== 0) {
+            return null;
+        }
+        const pointer = this.exports.tesslo_hit_ptr();
+        const length = this.exports.tesslo_hit_len();
+        return new TextDecoder().decode(new Uint8Array(this.exports.memory.buffer, pointer, length));
     }
 }

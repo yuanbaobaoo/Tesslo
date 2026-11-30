@@ -22,6 +22,11 @@ export {
 } from './bridge/events.ts';
 export {childOf, escapeXml, parseXml, serializeXml, XmlError, type XmlNode} from './bridge/xml.ts';
 export {
+    decodeRenderList,
+    RenderListError,
+    type RenderOp
+} from './wasm/render.ts';
+export {
     decodeFrame,
     FRAME_MAGIC,
     FRAME_VERSION,
@@ -33,6 +38,6 @@ export {
     type PenState,
     type SoundCommand
 } from './wasm/frame.ts';
-export {CoreError, CoreSession, type CoreExports} from './wasm/session.ts';
+export {CoreError, CoreSession, type CoreExports, type SkinRegistration} from './wasm/session.ts';
 export {signatureOfTargets, VmFacade, type TargetView, type VmCore, type VmFacadeOptions, type VmListener} from './facade/vm-facade.ts';
 export {RenderAdapter, type RendererLike, type SkinResolver} from './render/render-adapter.ts';

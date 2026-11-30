@@ -10,4 +10,5 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 tesslo-core = { path = "../core" }
+tesslo-render = { path = "../render" }
 serde_json = "1"

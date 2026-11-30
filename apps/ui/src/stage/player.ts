@@ -133,9 +133,17 @@ export class Player {
         this.audio = new AudioPlayer(assets);
         this.session = await CoreSession.create(await source.arrayBuffer(), {renderer: true});
         this.session.loadProject(projectJson);
-        // 造型尺寸由宿主解码后回填：边缘反弹与包围盒在核心里算。
+        // 造型尺寸与皮肤几何回填核心：渲染决策与边缘反弹都在 Rust 侧。
         for (const skin of this.skins.all()) {
             this.session.setCostumeSize(skin.md5ext, skin.width, skin.height);
+            this.session.registerSkin(skin.md5ext, {
+                id: skin.id,
+                width: skin.width,
+                height: skin.height,
+                rotationX: skin.rotationCenterX,
+                rotationY: skin.rotationCenterY,
+                resolution: skin.bitmapResolution
+            });
         }
         // 日期/时间积木按本地时区解释；核心不读系统时钟。
         this.session.setTimezone(-new Date().getTimezoneOffset());
@@ -183,7 +191,7 @@ export class Player {
         }
         const frame = this.session.frame();
         this.frame = frame;
-        this.renderer.draw(frame, this.skins);
+        this.renderer.draw(frame, this.skins, this.session.renderOps());
     }
 
     /** 安排下一拍。 */
@@ -215,7 +223,7 @@ export class Player {
             for (const command of frame.sounds) {
                 this.audio?.handle(command);
             }
-            this.renderer.draw(frame, this.skins);
+            this.renderer.draw(frame, this.skins, this.session.renderOps());
             this.emit('');
             this.schedule();
         } catch (cause) {
@@ -243,7 +251,7 @@ export class Player {
         this.session.setMouse(point.x, point.y, true);
         // 指针按下是用户手势：借此恢复音频上下文。
         void this.audio?.resume();
-        const targetId = this.renderer.hitTest(this.frame, this.skins, point.x, point.y);
+        const targetId = this.session.hitTest(point.x, point.y);
         if (targetId === null) {
             return;
         }

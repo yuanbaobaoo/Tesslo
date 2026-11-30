@@ -90,6 +90,9 @@ test('wasm 通路：加载项目 → 绿旗 → 推进一拍 → 解码二进制
     assert.equal(session.version, 1, 'ABI 版本应为 1');
 
     session.loadProject(PROJECT);
+    session.registerSkin('abc.svg', {
+        id: 7, width: 100, height: 100, rotationX: 50, rotationY: 50, resolution: 1
+    });
     session.greenFlag();
     session.tick(0);
 
@@ -104,6 +107,15 @@ test('wasm 通路：加载项目 → 绿旗 → 推进一拍 → 解码二进制
     assert.equal(sprite.costumeMd5, 'abc.svg', '帧里应当带当前造型的素材键');
     const stage = frame.targets.find(target => target.id === 'stage');
     assert.equal(stage?.variables['g1'], '7', '舞台变量应当被脚本改写');
+
+    // 渲染器在核心里：显示列表由 Rust 生成，命中测试也在 Rust 侧。
+    const ops = session.renderOps();
+    assert.equal(ops.length, 1, '没有舞台造型时只画角色');
+    assert.equal(ops[0]?.targetId, 'sprite1');
+    assert.equal(ops[0]?.skin, 7);
+    assert.equal(ops[0]?.x, 10);
+    assert.equal(session.hitTest(10, 0), 'sprite1');
+    assert.equal(session.hitTest(300, 300), 'stage', '未命中角色时回退到舞台');
 });
 
 test('wasm 吞吐：5 万步直线脚本的单拍耗时', async () => {

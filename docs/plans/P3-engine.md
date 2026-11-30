@@ -353,6 +353,11 @@ files 匹配）、`typecheck:product`、`test:product`；Rust 侧是
   `tesslo_set_timezone(min)`、`tesslo_set_costume_size(md5ext, w, h)`
   （宿主解码造型后回填，边缘反弹/包围盒/碰到目标依赖它）。帧协议
   v10 在帧尾追加声音命令；v9 及以前字段不变。
+- **渲染 ABI（2026-11-30）**：`tesslo_skin_register(md5ext, id, w, h,
+  rx, ry, resolution)` / `tesslo_skin_clear` 登记皮肤几何；
+  `tesslo_render_build` + `tesslo_render_ptr/len` 产出显示列表（目标 ID、
+  皮肤、舞台标记、坐标、角度、缩放、透明度、亮度）；`tesslo_hit_test`
+  + `tesslo_hit_ptr/len` 返回命中目标。几何全在 Rust，宿主只执行绘制。
 
 ### 原生出口（Tauri 宿主）
 
@@ -804,10 +809,11 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
       线程（含"当前块"，代码视图高亮与脚本发光用）、声音命令；
       列表内容与发光字段待补；`packages/runtime` 的
       `decodeFrame` / `CoreSession`）
-- [x] 渲染适配层：帧差分 → drawable 调用（2026-11-30：
+- [x] 渲染适配层（R0 临时）：帧差分 → drawable 调用（2026-11-30：
       `packages/runtime/src/render/render-adapter.ts`；建/删 drawable、
       位置/方向缩放/可见/皮肤/图层/图形效果，没变的字段不发调用；皮肤由
-      宿主按 `md5ext` 解析；画笔命令按序画到 `createPenSkin` 的皮肤上）
+      宿主按 `md5ext` 解析；画笔命令按序画到 `createPenSkin` 的皮肤上。
+      **S1 起 UI 改用 Rust 显示列表**，本适配层只剩测试/旧路径用途）
 - [ ] `VmFacade` 58 个成员按组实现，每批在真机上验对应面板
       （2026-11-30：第一批已落——生命周期 greenFlag/stopAll/setTurboMode/
       start/stop、目标 editingTarget/runtime.targets/getTargetById/
@@ -834,6 +840,10 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
 
 - [ ] S1 渲染器：`packages/render` 替换 `scratch-render`；视觉回归、
       帧率、画笔与特效对等
+      （2026-11-30：**前半完成**——Rust 显示列表（舞台/角色/图层顺序/
+      旋转/翻转/透明度/亮度）与命中测试、wasm ABI、Canvas2D 执行后端、
+      5 个单测；WebGL 后端、皮肤/纹理管理与 SVG 栅格化、画笔皮肤、
+      像素级命中仍待做）
 - [ ] S2 积木引擎：模型/布局/吸附/序列化；Vue 只做绘制与输入；
       XML/回环兼容
 - [ ] S3 画板：`packages/paint-engine` 替换 `scratch-paint`
@@ -888,7 +898,7 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
 | R3 原语移植 | **138/146** | 运动/数据/运算/外观/侦测/列表/画笔/克隆/过程/warp/边缘反弹/日期时间/声音播放与音效已通；缺像素级碰到颜色与 Scratch 2 遗留控制积木 |
 | R4 wasm 出口与门面 | 部分 | C ABI、帧 v9、`CoreSession`、渲染适配（假渲染器）、`VmFacade` 第一批；Tauri 宿主接线未做 |
 | R5 扩展宿主 | 核心完成 | 宿主回调 + JSON + 超时/异常；真实扩展 `getInfo()`/`util` 适配与第三方加载未做 |
-| S 剩余模块 Rust 重写 | 部分 | `packages/assets`（素材寻址）与 `packages/project` 已建立；render / block-engine / paint / audio-engine 尚未建立 |
+| S 剩余模块 Rust 重写 | 部分 | `packages/assets`、`packages/project`、`packages/render`（S1 前半：显示列表 + 命中测试）已建立；block-engine / paint / audio-engine 与 WebGL 后端未做 |
 | R6 切换与注销 | 未开始 | 产品仍用 `scratch-vm`；`vendor/scratch` 尚未注销 |
 
 ```text
@@ -982,6 +992,13 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
     里真实跑通。
 
     ![鸿蒙模拟器上的 Tesslo：Vue 舞台 + Rust wasm 运行时](assets/p3-ohos-emulator-2026-11-30.jpg)
+
+- **S1 前半（2026-11-30 复核）**：渲染决策迁到 `packages/render`，
+  wasm 每拍产出显示列表，页面 `CanvasRenderer` 只按序 `drawImage`；
+  命中测试也走 `tesslo_hit_test`。模拟器上打开示例作品，角色/旋转/
+  气泡/声音全部正常（步数 1443 / 线程 2 / 声音 8）。
+
+    ![鸿蒙模拟器：Rust 显示列表渲染](assets/p3-ohos-rust-render-2026-11-30.jpg)
 
 - **D2 项目库（2026-11-30 复核）**：模拟器上首次启动自动放入示例作品；
   作品库路径 `/data/storage/el2/base/haps/entry/files/projects`（Tauri
