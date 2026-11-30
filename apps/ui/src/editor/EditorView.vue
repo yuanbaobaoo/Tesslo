@@ -91,6 +91,14 @@ const blockElements = ref<readonly BlockElement[]>([]);
 const selectedBlock = ref<{blockId: string; scriptId: string; x: number; y: number} | null>(null);
 // 撤销历史（工程 JSON 快照）
 const history = ref<readonly string[]>([]);
+// 当前编辑的输入槽（点击槽位设置）
+const slotEditor = ref<{
+    blockId: string;
+    input: string;
+    kind: 'literal' | 'menu' | 'reporter' | '';
+    text: string;
+    inputType: number;
+} | null>(null);
 // 调色板当前分类
 const activeGroup = ref('运动');
 // 播放器实例
@@ -326,11 +334,16 @@ const refreshBlocks = (): void => {
     }
 };
 
+watch(view, () => {
+    slotEditor.value = null;
+});
+
 watch([view, selectedBlocksJson], refreshBlocks);
 
 // 切换目标时清掉积木选择。
 watch(selectedIndex, () => {
     selectedBlock.value = null;
+    slotEditor.value = null;
 });
 
 /** 选择器条目（统一成缩略图 + 名称）。 */
@@ -783,6 +796,136 @@ const addBlock = (entry: PaletteEntry): void => {
     commit(project);
 };
 
+/** 菜单输入对应的影子块 opcode 与字段名。 */
+const MENU_META: Readonly<Record<string, {opcode: string; field: string}>> = {
+    SOUND_MENU: {opcode: 'sound_sounds_menu', field: 'SOUND_MENU'},
+    COSTUME_MENU: {opcode: 'looks_costume', field: 'COSTUME'},
+    BROADCAST_OPTION: {opcode: 'event_broadcast_menu', field: 'BROADCAST_OPTION'}
+};
+
+/** 菜单槽的可选项。 */
+const slotOptions = computed<string[]>(() => {
+    const slot = slotEditor.value;
+    if (slot === null) {
+        return [];
+    }
+    if (slot.input === 'SOUND_MENU') {
+        return sounds.value;
+    }
+    if (slot.input === 'COSTUME_MENU') {
+        return costumes.value;
+    }
+    return [];
+});
+
+/** 点选槽位。 */
+const selectSlot = (slot: {
+    blockId: string;
+    input: string;
+    kind: 'literal' | 'menu' | 'reporter' | '';
+    text: string;
+    inputType: number;
+}): void => {
+    selectedBlock.value = null;
+    slotEditor.value = slot;
+};
+
+/** 把槽位写成字面量。 */
+const setLiteral = (blockId: string, input: string, value: string, type: number): void => {
+    const project = cloneProject();
+    const target = project.targets[selectedIndex.value];
+    const blocks = target?.blocks as Record<string, Record<string, unknown>> | undefined;
+    const block = blocks?.[blockId];
+    if (blocks === undefined || block === undefined) {
+        return;
+    }
+    const inputs = (block['inputs'] ?? {}) as Record<string, unknown>;
+    const existing = inputs[input];
+    if (Array.isArray(existing) && typeof existing[1] === 'string') {
+        const child = blocks[existing[1]];
+        if (child?.['shadow'] === true) {
+            delete blocks[existing[1]];
+        }
+    }
+    inputs[input] = [1, [type, value]];
+    block['inputs'] = inputs;
+    commit(project);
+};
+
+/** 把菜单槽写成影子菜单块。 */
+const setMenu = (blockId: string, input: string, value: string): void => {
+    const meta = MENU_META[input];
+    if (meta === undefined) {
+        return;
+    }
+    const project = cloneProject();
+    const target = project.targets[selectedIndex.value];
+    const blocks = target?.blocks as Record<string, Record<string, unknown>> | undefined;
+    const block = blocks?.[blockId];
+    if (blocks === undefined || block === undefined) {
+        return;
+    }
+    const inputs = (block['inputs'] ?? {}) as Record<string, unknown>;
+    const existing = inputs[input];
+    let menuId: string | undefined;
+    if (Array.isArray(existing) && typeof existing[1] === 'string') {
+        const child = blocks[existing[1]];
+        if (child !== undefined) {
+            menuId = existing[1];
+            child['fields'] = {...((child['fields'] as Record<string, unknown> | undefined) ?? {}), [meta.field]: [value, null]};
+        }
+    }
+    if (menuId === undefined) {
+        menuId = `menu-${Date.now().toString(36)}-${nextBlock}`;
+        nextBlock += 1;
+        blocks[menuId] = {
+            opcode: meta.opcode,
+            next: null,
+            parent: blockId,
+            inputs: {},
+            fields: {[meta.field]: [value, null]},
+            shadow: true
+        };
+        inputs[input] = [1, menuId];
+    }
+    block['inputs'] = inputs;
+    commit(project);
+};
+
+/** 数字槽位加减。 */
+const adjustSlot = (delta: number): void => {
+    const slot = slotEditor.value;
+    if (slot === null || slot.kind !== 'literal' || slot.inputType !== 4) {
+        return;
+    }
+    const current = Number.parseFloat(slot.text);
+    const next = String((Number.isFinite(current) ? current : 0) + delta);
+    setLiteral(slot.blockId, slot.input, next, 4);
+    slotEditor.value = {...slot, text: next};
+};
+
+/** 文本槽位提交。 */
+const applySlotText = (event: Event): void => {
+    const slot = slotEditor.value;
+    if (slot === null) {
+        return;
+    }
+    const value = (event.target as HTMLInputElement).value;
+    setLiteral(slot.blockId, slot.input, value, slot.inputType === 4 ? 4 : 10);
+    slotEditor.value = {...slot, text: value};
+};
+
+/** 菜单选择。 */
+const chooseSlotOption = (event: Event): void => {
+    const slot = slotEditor.value;
+    if (slot === null) {
+        return;
+    }
+    const value = (event.target as HTMLSelectElement).value;
+    setMenu(slot.blockId, slot.input, value);
+    slotEditor.value = {...slot, text: value};
+};
+
 /**
  * 拖动整段脚本后写回顶层块的坐标。
  *
@@ -1052,6 +1195,86 @@ const switchCostume = (event: Event): void => {
                     </span>
                 </div>
                 <div
+                    v-if="slotEditor !== null"
+                    class="slot-editor"
+                >
+                    <span class="slot-editor__label">输入 {{ slotEditor.input }}</span>
+                    <template v-if="slotEditor.kind === 'menu'">
+                        <select
+                            class="slot-editor__input"
+                            :value="slotEditor.text"
+                            @change="chooseSlotOption"
+                        >
+                            <option
+                                v-for="option in slotOptions"
+                                :key="option"
+                                :value="option"
+                            >
+                                {{ option }}
+                            </option>
+                        </select>
+                        <span
+                            v-if="slotOptions.length === 0"
+                            class="slot-editor__hint"
+                        >
+                            没有可选项
+                        </span>
+                    </template>
+                    <template v-else-if="slotEditor.kind === 'literal'">
+                        <template v-if="slotEditor.inputType === 4">
+                            <button
+                                type="button"
+                                class="slot-editor__button"
+                                @click="adjustSlot(-10)"
+                            >
+                                −10
+                            </button>
+                            <button
+                                type="button"
+                                class="slot-editor__button"
+                                @click="adjustSlot(-1)"
+                            >
+                                −1
+                            </button>
+                        </template>
+                        <input
+                            class="slot-editor__input"
+                            type="text"
+                            :value="slotEditor.text"
+                            @change="applySlotText"
+                        >
+                        <template v-if="slotEditor.inputType === 4">
+                            <button
+                                type="button"
+                                class="slot-editor__button"
+                                @click="adjustSlot(1)"
+                            >
+                                +1
+                            </button>
+                            <button
+                                type="button"
+                                class="slot-editor__button"
+                                @click="adjustSlot(10)"
+                            >
+                                +10
+                            </button>
+                        </template>
+                    </template>
+                    <span
+                        v-else
+                        class="slot-editor__hint"
+                    >
+                        报告器输入暂不支持编辑
+                    </span>
+                    <button
+                        type="button"
+                        class="slot-editor__button"
+                        @click="slotEditor = null"
+                    >
+                        关闭
+                    </button>
+                </div>
+                <div
                     v-show="view === 'stage'"
                     class="stage-panel__canvas"
                 >
@@ -1111,6 +1334,7 @@ const switchCostume = (event: Event): void => {
                         @move-script="moveScript"
                         @insert-script="insertScript"
                         @select-block="selectBlock"
+                        @select-slot="selectSlot"
                         @clear-selection="selectedBlock = null"
                     />
                 </div>

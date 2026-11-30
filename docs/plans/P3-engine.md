@@ -864,8 +864,10 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
       编辑进 50 步撤销栈。**调色板补全（第一批）**——分类标签切换；
       声音积木自动生成菜单影子块（取角色第一个声音）；变量分类可
       一键新建全局变量并生成设值/增加/显示/隐藏积木（自动命名，避免
-      触摸设备打字）。插到堆叠中间/影子块拆装/XML 双向/完整 opcode
-      文案待做）
+      触摸设备打字）。**输入槽编辑**——槽位带输入名/类型元数据，点击
+      后出编辑条：数字可用 ±1/±10 步进或直接输入，菜单槽用下拉选择
+      （声音/造型）。插到堆叠中间/影子块拆装/报告器嵌套/XML 双向/
+      完整 opcode 文案待做）
 - [ ] S3 画板：`packages/paint-engine` 替换 `scratch-paint`
 - [ ] S4 音频：`packages/audio-engine` 替换 `scratch-audio`
 - [ ] S5 素材与格式：storage / svg-renderer / parser / l10n 的 Rust 实现
@@ -927,7 +929,7 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
 | R3 原语移植 | **138/146** | 运动/数据/运算/外观/侦测/列表/画笔/克隆/过程/warp/边缘反弹/日期时间/声音播放与音效已通；缺像素级碰到颜色与 Scratch 2 遗留控制积木 |
 | R4 wasm 出口与门面 | 部分 | C ABI、帧 v10、`CoreSession`、Rust 显示列表/命中、`VmFacade` 第一批、编辑器属性面板（重载式）；patch ABI 与积木拖拽未做 |
 | R5 扩展宿主 | 核心完成 | 宿主回调 + JSON + 超时/异常；真实扩展 `getInfo()`/`util` 适配与第三方加载未做 |
-| S 剩余模块 Rust 重写 | 部分 | `packages/assets`、`project`、`render`、`blocks`（布局 + 调色板/拖动/吸附/删除/撤销/变量/声音菜单）已建立；paint / audio-engine、中间插入与 WebGL 后端未做 |
+| S 剩余模块 Rust 重写 | 部分 | `packages/assets`、`project`、`render`、`blocks`（布局 + 调色板/拖动/吸附/删除/撤销/变量/菜单/输入槽编辑）已建立；paint / audio-engine、中间插入与 WebGL 后端未做 |
 | R6 切换与注销 | 未开始 | 产品仍用 `scratch-vm`；`vendor/scratch` 尚未注销 |
 
 ```text
@@ -1068,6 +1070,14 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
   重启 → 重开“变量”分类，变量仍在。
 
     ![调色板变量分类与变量积木](assets/p3-ohos-blocks-variables-2026-11-30.jpg)
+
+- **S2 输入槽编辑（2026-11-30 复核）**：布局给槽位附带输入名、类型
+  （字面量/菜单/报告器）与字面量类型；点击槽位弹出编辑条：数字用
+  ±1/±10 步进（也可键入），菜单用下拉选择（声音/造型），报告器提示
+  暂不支持。模拟器上点“移动 10 步”的 10 → +1 两次变 12 → 保存 →
+  强杀重启 → 重开仍是“移动 12 步”。
+
+    ![点击槽位步进编辑并持久化](assets/p3-ohos-blocks-slot-2026-11-30.jpg)
 
 - **D1 精选素材库（2026-11-30 复核）**：离线素材镜像从
   `apps/host/ohos/assets/fetched` 移到 `packages/assets/library`，构建时

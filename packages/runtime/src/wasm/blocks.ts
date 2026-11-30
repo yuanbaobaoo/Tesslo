@@ -31,6 +31,12 @@ export interface BlockElement {
     readonly scriptId: string;
     /** 元素归属的积木 ID（选择/删除用）。 */
     readonly blockId: string;
+    /** 槽位对应的输入名（仅槽位）。 */
+    readonly input: string;
+    /** 槽位类型。 */
+    readonly inputKind: 'literal' | 'menu' | 'reporter' | '';
+    /** 字面量类型（4 数字 / 10 文本）。 */
+    readonly inputType: number;
 }
 
 /** 显示列表格式错误。 */
@@ -90,7 +96,10 @@ export const decodeBlockLayout = (bytes: Uint8Array): BlockElement[] => {
             fontSize: readF64(),
             text: readString(),
             scriptId: readString(),
-            blockId: readString()
+            blockId: readString(),
+            input: readString(),
+            inputKind: readString() as 'literal' | 'menu' | 'reporter' | '',
+            inputType: readU32()
         });
     }
     return elements;

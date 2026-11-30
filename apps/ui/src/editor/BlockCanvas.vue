@@ -15,6 +15,13 @@ const emit = defineEmits<{
     'move-script': [scriptId: string, x: number, y: number];
     'insert-script': [scriptId: string, blockId: string, role: 'next' | 'substack'];
     'select-block': [blockId: string, scriptId: string, x: number, y: number];
+    'select-slot': [slot: {
+        blockId: string;
+        input: string;
+        kind: 'literal' | 'menu' | 'reporter' | '';
+        text: string;
+        inputType: number;
+    }];
     'clear-selection': [];
 }>();
 
@@ -166,6 +173,24 @@ const hitTest = (x: number, y: number): BlockElement | undefined =>
 /** 按下：开始拖动整段脚本。 */
 const onPointerDown = (event: PointerEvent): void => {
     const point = pointOf(event);
+    // 槽位优先：点输入直接进入编辑，不触发拖拽。
+    const slot = [...props.elements].reverse().find(element =>
+        element.kind === 'slot'
+        && point.x >= element.x
+        && point.x <= element.x + element.w
+        && point.y >= element.y
+        && point.y <= element.y + element.h
+    );
+    if (slot !== undefined) {
+        emit('select-slot', {
+            blockId: slot.blockId,
+            input: slot.input,
+            kind: slot.inputKind,
+            text: slot.text,
+            inputType: slot.inputType
+        });
+        return;
+    }
     const hit = hitTest(point.x, point.y);
     if (hit === undefined) {
         // 空白处拖动 = 平移画布（触摸设备没有滚轮）。
