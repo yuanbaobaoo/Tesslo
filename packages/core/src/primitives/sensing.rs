@@ -6,6 +6,58 @@ use crate::model::target::Target;
 use crate::primitives::{Args, Flags};
 use crate::value::Value;
 
+/// 解析颜色输入（`#rrggbb`、`0xRRGGBB` 或十进制整数）。
+fn parse_color(value: &Value) -> Option<u32> {
+    let text = value.to_string_value();
+    let trimmed = text.trim();
+    if let Some(hex) = trimmed
+        .strip_prefix('#')
+        .or_else(|| trimmed.strip_prefix("0x"))
+        .or_else(|| trimmed.strip_prefix("0X"))
+    {
+        return u32::from_str_radix(hex, 16)
+            .ok()
+            .map(|value| value & 0xFFFFFF);
+    }
+    if let Ok(value) = trimmed.parse::<f64>() {
+        if value.is_finite() && value >= 0.0 {
+            return Some((value as u32) & 0xFFFFFF);
+        }
+    }
+    None
+}
+
+/// 碰到颜色（`sensing_touchingcolor`）：交给宿主做像素判断。
+///
+/// @param args - `COLOR`。
+/// @param target - 当前目标。
+/// @param flags - 端上状态。
+/// @returns 是否碰到。
+pub fn touching_color(args: &Args, target: &mut Target, flags: &mut Flags) -> Value {
+    let color = parse_color(&args.get("COLOR")).unwrap_or(0);
+    let hit = flags
+        .color_probe
+        .map(|probe| probe(target, color, 0, 5))
+        .unwrap_or(false);
+    Value::Bool(hit)
+}
+
+/// 颜色碰到颜色（`sensing_coloristouchingcolor`）。
+///
+/// @param args - `COLOR` / `COLOR2`。
+/// @param target - 当前目标。
+/// @param flags - 端上状态。
+/// @returns 是否碰到。
+pub fn color_is_touching_color(args: &Args, target: &mut Target, flags: &mut Flags) -> Value {
+    let color = parse_color(&args.get("COLOR")).unwrap_or(0);
+    let other = parse_color(&args.get("COLOR2")).unwrap_or(0);
+    let hit = flags
+        .color_probe
+        .map(|probe| probe(target, color, other, 5))
+        .unwrap_or(false);
+    Value::Bool(hit)
+}
+
 /// 计时器（`sensing_timer`）：返回距绿旗的秒数。
 ///
 /// @param _args - 无。
@@ -327,5 +379,30 @@ mod tests {
                 .map(|(name, value)| (name.to_string(), value))
                 .collect(),
         )
+    }
+
+    fn red_probe(_target: &Target, first: u32, second: u32, _tolerance: u8) -> bool {
+        first == 0xff0000 && second == 0
+    }
+
+    #[test]
+    fn touching_color_uses_probe() {
+        let mut target = Target::new("s", "Sprite1", false);
+        let mut flags = Flags {
+            color_probe: Some(red_probe),
+            ..Flags::default()
+        };
+        let hit = touching_color(
+            &args(vec![("COLOR", Value::str("#ff0000"))]),
+            &mut target,
+            &mut flags,
+        );
+        assert!(matches!(hit, Value::Bool(true)));
+        let miss = touching_color(
+            &args(vec![("COLOR", Value::str("#00ff00"))]),
+            &mut target,
+            &mut flags,
+        );
+        assert!(matches!(miss, Value::Bool(false)));
     }
 }

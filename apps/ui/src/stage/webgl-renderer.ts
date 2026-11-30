@@ -198,6 +198,13 @@ export class WebGLRenderer {
         this.gl.viewport(0, 0, width, height);
     }
 
+    /**
+     * WebGL 暂不支持颜色侦测（ArkWeb 无 WebGL，实际回退 Canvas2D）。
+     */
+    public colorProbe(_targetId: string, _first: number, _second: number, _tolerance: number): boolean {
+        return false;
+    }
+
     /** 清空画笔层。 */
     public clearPen(): void {
         this.penContext.clearRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT);

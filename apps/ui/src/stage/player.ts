@@ -166,7 +166,11 @@ export class Player {
             throw new Error(`读取 wasm 失败：${source.status}`);
         }
         this.audio = new AudioPlayer(assets, bytes => this.session?.decodeWav(bytes) ?? null);
-        this.session = await CoreSession.create(await source.arrayBuffer(), {renderer: true});
+        this.session = await CoreSession.create(await source.arrayBuffer(), {
+            renderer: true,
+            colorProbe: (id, first, second, tolerance) =>
+                this.renderer?.colorProbe(id, first, second, tolerance) ?? false
+        });
         this.skins = await ProjectSkins.load(
             project,
             assets,

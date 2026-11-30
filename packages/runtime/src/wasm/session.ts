@@ -172,6 +172,8 @@ export interface CoreSessionOptions {
      * 尺寸类积木在无渲染器时按官方 headless 语义不生效，播放端要开。
      */
     readonly renderer?: boolean;
+    /** 颜色侦测：目标 ID、颜色 1、颜色 2（单色为 0）、容差 0..255。 */
+    readonly colorProbe?: (targetId: string, rgb1: number, rgb2: number, tolerance: number) => boolean;
 }
 
 /** 核心返回非零时的错误。 */
@@ -194,12 +196,21 @@ export class CoreError extends Error {
 // wasm 导入桥：把扩展调用转给 JS，并把结果按句柄登记，供核心回读。
 class HostBridge {
     private readonly host: ExtensionDispatcher | undefined;
+    private readonly colorProbe:
+        | ((targetId: string, rgb1: number, rgb2: number, tolerance: number) => boolean)
+        | undefined;
     private exports: CoreExports | undefined;
     private readonly results = new Map<number, Uint8Array>();
     private nextHandle = 1;
 
-    public constructor(host: ExtensionDispatcher | undefined) {
+    public constructor(
+        host: ExtensionDispatcher | undefined,
+        colorProbe:
+            | ((targetId: string, rgb1: number, rgb2: number, tolerance: number) => boolean)
+            | undefined
+    ) {
         this.host = host;
+        this.colorProbe = colorProbe;
     }
 
     public attach(exports: CoreExports): void {
@@ -213,7 +224,35 @@ class HostBridge {
                     this.call(opPtr, opLen, argsPtr, argsLen),
                 host_result_len: (handle: number): number => this.results.get(handle)?.length ?? -1,
                 host_result_copy: (handle: number, dstPtr: number, capacity: number): number =>
-                    this.copy(handle, dstPtr, capacity)
+                    this.copy(handle, dstPtr, capacity),
+                tesslo_host_touching_color: (
+                    pointer: number,
+                    length: number,
+                    r: number,
+                    g: number,
+                    b: number,
+                    tolerance: number
+                ): number => {
+                    const id = this.readText(pointer, length);
+                    const color = (r << 16) | (g << 8) | b;
+                    return this.colorProbe?.(id, color, 0, tolerance) === true ? 1 : 0;
+                },
+                tesslo_host_color_touching: (
+                    pointer: number,
+                    length: number,
+                    r1: number,
+                    g1: number,
+                    b1: number,
+                    r2: number,
+                    g2: number,
+                    b2: number,
+                    tolerance: number
+                ): number => {
+                    const id = this.readText(pointer, length);
+                    const first = (r1 << 16) | (g1 << 8) | b1;
+                    const second = (r2 << 16) | (g2 << 8) | b2;
+                    return this.colorProbe?.(id, first, second, tolerance) === true ? 1 : 0;
+                }
             }
         };
     }
@@ -290,7 +329,7 @@ export class CoreSession {
         // 先 compile 再 instantiate：BufferSource 的重载在部分 TS 版本里
         // 被推断成返回 Instance，分开调用可以避开歧义。
         const module = await WebAssembly.compile(source);
-        const bridge = new HostBridge(options.host);
+        const bridge = new HostBridge(options.host, options.colorProbe);
         const instance = await WebAssembly.instantiate(module, bridge.imports());
         const exports = instance.exports as unknown as CoreExports;
         bridge.attach(exports);

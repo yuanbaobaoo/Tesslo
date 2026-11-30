@@ -1143,6 +1143,19 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
     调色板/布局，原语分发缺失）。补上 RGB→HSV 转换与分发、单测后，
     模拟器轨迹变为红色粗圆环：`line d=4.0 c=1,0,0,1`。
 
+- **R3 补齐最后 2 个 opcode：颜色侦测（2026-12-01）**：
+  - 核心：`sensing_touchingcolor` / `sensing_coloristouchingcolor`
+    解析 `#rrggbb`/整数颜色，经 `Flags.color_probe` 回调宿主
+  - wasm：导入 `tesslo_host_touching_color` / `tesslo_host_color_touching`
+  - 运行时：`CoreSessionOptions.colorProbe` 接到渲染器
+  - Canvas2D：离屏场景（排除目标）+ 目标轮廓遮罩，逐像素按 RGB 容差比较；
+    WebGL 暂返回 false（ArkWeb 无 WebGL，实际回退 Canvas2D）
+  - 单测：颜色解析/probe 调用；wasm 构建通过
+  模拟器验证：导入“红色背景 + 猫 + 若碰到红色则大小设为 50”的 sb3，
+  绿旗后猫变为 50% 大小（步数 1），证明像素侦测命中。
+
+    ![模拟器：碰到颜色后缩小](assets/p3-ohos-touching-color-2026-12-01.jpg)
+
 - **S5 Rust SVG 栅格化（2026-12-01）**：新增 `packages/svg`（resvg 0.45 /
   tiny-skia）：等比 contain 到目标画布，含单测；wasm 导出
   `tesslo_svg_rasterize` 与像素指针，`CoreSession.rasterizeSvg` 拷贝 RGBA。

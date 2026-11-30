@@ -194,6 +194,9 @@ fn hsv_to_rgb(h: f64, s: f64, v: f64) -> (u8, u8, u8) {
 }
 
 /// 端上状态：重绘请求、是否有渲染器、当前时刻。
+/// 颜色侦测回调：目标、颜色 1、颜色 2（单色为 0）、容差。
+pub type ColorProbe = fn(&crate::model::target::Target, u32, u32, u8) -> bool;
+
 #[derive(Clone, Debug)]
 pub struct Flags {
     /// 本拍是否已有重绘请求。
@@ -210,6 +213,8 @@ pub struct Flags {
     pub timer_start_ms: f64,
     /// 本拍产生的画笔命令（帧里带给宿主）。
     pub pen_commands: Vec<PenCommand>,
+    /// 宿主颜色侦测（touching color / color is touching color）。
+    pub color_probe: Option<ColorProbe>,
     /// 最近一次回答（`sensing_answer`）。
     pub answer: String,
     /// 正在等待回答的问题；没有为 `None`。
@@ -242,6 +247,7 @@ impl Default for Flags {
             unknown_opcode: None,
             timer_start_ms: 0.0,
             pen_commands: Vec::new(),
+            color_probe: None,
             answer: String::new(),
             question: None,
             answer_ready: false,
@@ -363,6 +369,8 @@ pub fn call(op: &str, args: &Args, target: &mut Target, flags: &mut Flags) -> Va
         "sound_setvolumeto" => sound::set_volume(args, target),
         "sound_changevolumeby" => sound::change_volume(args, target),
         "sensing_timer" => sensing::timer(args, target, flags),
+        "sensing_touchingcolor" => sensing::touching_color(args, target, flags),
+        "sensing_coloristouchingcolor" => sensing::color_is_touching_color(args, target, flags),
         "sensing_resettimer" => sensing::reset_timer(args, target, flags),
         "sensing_username" => sensing::username(args, target, flags),
         "sensing_answer" => sensing::answer(args, target, flags),

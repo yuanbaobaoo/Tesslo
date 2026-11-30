@@ -30,6 +30,12 @@ export class CanvasRenderer {
     private readonly context: CanvasRenderingContext2D;
     /** 累计画笔命令（直接重放到主画布，避免 ArkWeb 离屏合成问题）。 */
     private penHistory: Array<Frame['commands'][number]> = [];
+    /** 最近一帧的数据，颜色侦测用。 */
+    private lastFrame: Frame | null = null;
+    private lastSkins: ProjectSkins | null = null;
+    private lastOps: readonly RenderOp[] = [];
+    private probeScene: CanvasRenderer | null = null;
+    private probeMask: CanvasRenderer | null = null;
     /** 当前 devicePixelRatio（画布物理尺寸按它放大）。 */
     private ratio = 1;
 
@@ -75,6 +81,9 @@ export class CanvasRenderer {
         ops: readonly RenderOp[],
         overrides?: ReadonlyMap<string, {x: number; y: number}>
     ): void {
+        this.lastFrame = frame;
+        this.lastSkins = skins;
+        this.lastOps = ops;
         const context = this.context;
         context.save();
         context.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
@@ -110,6 +119,110 @@ export class CanvasRenderer {
      * @param op - 指令。
      * @param skins - 皮肤表。
      */
+    /**
+     * 颜色侦测：把目标轮廓与场景分开画到离屏画布，再做像素比较。
+     *
+     * @param targetId - 目标 ID。
+     * @param first - 目标颜色（单色侦测时为场景颜色）。
+     * @param second - 场景颜色；0 表示单色侦测。
+     * @param tolerance - 每通道容差 0..255。
+     */
+    public colorProbe(targetId: string, first: number, second: number, tolerance: number): boolean {
+        const frame = this.lastFrame;
+        const skins = this.lastSkins;
+        if (frame === null || skins === null) {
+            return false;
+        }
+        const scene = this.probeScene ?? this.createProbeRenderer();
+        const mask = this.probeMask ?? this.createProbeRenderer();
+        this.probeScene = scene;
+        this.probeMask = mask;
+        scene.drawProbe(frame, skins, this.lastOps, {hidden: targetId});
+        mask.drawProbe(frame, skins, this.lastOps, {only: targetId});
+        const sceneContext = scene.context;
+        const maskContext = mask.context;
+        const width = scene.canvas.width;
+        const height = scene.canvas.height;
+        let sceneData: ImageData;
+        let maskData: ImageData;
+        try {
+            sceneData = sceneContext.getImageData(0, 0, width, height);
+            maskData = maskContext.getImageData(0, 0, width, height);
+        } catch {
+            return false;
+        }
+        const toleranceValue = Math.max(0, Math.min(255, Math.round(tolerance)));
+        const matches = (r: number, g: number, b: number, color: number): boolean => {
+            const tr = (color >> 16) & 0xff;
+            const tg = (color >> 8) & 0xff;
+            const tb = color & 0xff;
+            return (
+                Math.abs(r - tr) <= toleranceValue &&
+                Math.abs(g - tg) <= toleranceValue &&
+                Math.abs(b - tb) <= toleranceValue
+            );
+        };
+        const scenePixels = sceneData.data;
+        const maskPixels = maskData.data;
+        for (let index = 0; index < maskPixels.length; index += 4) {
+            if (maskPixels[index + 3] === 0) {
+                continue;
+            }
+            const sceneAlpha = scenePixels[index + 3];
+            if (sceneAlpha === 0) {
+                continue;
+            }
+            if (second === 0) {
+                if (matches(scenePixels[index] ?? 0, scenePixels[index + 1] ?? 0, scenePixels[index + 2] ?? 0, first)) {
+                    return true;
+                }
+            } else if (
+                matches(maskPixels[index] ?? 0, maskPixels[index + 1] ?? 0, maskPixels[index + 2] ?? 0, first) &&
+                matches(scenePixels[index] ?? 0, scenePixels[index + 1] ?? 0, scenePixels[index + 2] ?? 0, second)
+            ) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 创建一个 480×360 的离屏侦测渲染器。 */
+    private createProbeRenderer(): CanvasRenderer {
+        const canvas = document.createElement('canvas');
+        canvas.width = STAGE_WIDTH;
+        canvas.height = STAGE_HEIGHT;
+        // 侦测用固定 1 倍比例，避免高分屏物理像素干扰。
+        const renderer = new CanvasRenderer(canvas);
+        renderer.ratio = 1;
+        renderer.canvas.width = STAGE_WIDTH;
+        renderer.canvas.height = STAGE_HEIGHT;
+        renderer.context.setTransform(1, 0, 0, 1, 0, 0);
+        return renderer;
+    }
+
+    /** 只画显示列表（不画画笔/气泡），用于颜色侦测。 */
+    private drawProbe(
+        _frame: Frame,
+        skins: ProjectSkins,
+        ops: readonly RenderOp[],
+        filter: {only?: string; hidden?: string}
+    ): void {
+        const context = this.context;
+        context.save();
+        context.setTransform(1, 0, 0, 1, 0, 0);
+        context.clearRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT);
+        for (const op of ops) {
+            if (filter.hidden !== undefined && op.targetId === filter.hidden && !op.isStage) {
+                continue;
+            }
+            if (filter.only !== undefined && (op.isStage || op.targetId !== filter.only)) {
+                continue;
+            }
+            this.drawOp(op, skins);
+        }
+        context.restore();
+    }
+
     private drawOp(op: RenderOp, skins: ProjectSkins): void {
         const skin = skins.getById(op.skin);
         if (skin === undefined) {
