@@ -251,6 +251,26 @@ export class Player {
         this.session?.paintLine(x1, y1, x2, y2, radius, color);
     }
 
+    /** 填充矩形。 */
+    public paintRect(x: number, y: number, width: number, height: number, color: number): void {
+        this.session?.paintRect(x, y, width, height, color);
+    }
+
+    /** 填充椭圆。 */
+    public paintEllipse(cx: number, cy: number, rx: number, ry: number, color: number): void {
+        this.session?.paintEllipse(cx, cy, rx, ry, color);
+    }
+
+    /** 擦除线条。 */
+    public paintEraseLine(x1: number, y1: number, x2: number, y2: number, radius: number): void {
+        this.session?.paintEraseLine(x1, y1, x2, y2, radius);
+    }
+
+    /** 撤销一步。 */
+    public paintUndo(): boolean {
+        return this.session?.paintUndo() ?? false;
+    }
+
     /** 油漆桶。 */
     public paintFill(x: number, y: number, color: number): void {
         this.session?.paintFill(x, y, color);

@@ -1045,3 +1045,8 @@ body {
     background: #ffffff;
     touch-action: none;
 }
+
+.slot-editor__button--active {
+    background: var(--t-brand-primary);
+    color: var(--t-ui-white);
+}

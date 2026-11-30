@@ -104,6 +104,9 @@ const paintColor = ref('#ff0000');
 const paintSize = ref(8);
 const paintCanvas = ref<HTMLCanvasElement | null>(null);
 const paintStatus = ref('');
+const paintTool = ref<'brush' | 'eraser' | 'rect' | 'ellipse' | 'fill'>('brush');
+let paintStart: {x: number; y: number} | null = null;
+let paintCurrent: {x: number; y: number} | null = null;
 let paintLast: {x: number; y: number} | null = null;
 // 舞台拖拽角色状态
 const stageDrag = ref<{
@@ -606,8 +609,17 @@ const paintDown = (event: PointerEvent): void => {
     if (point === null) {
         return;
     }
+    paintStart = point;
+    paintCurrent = point;
     paintLast = point;
-    player?.paintLine(point.x, point.y, point.x, point.y, paintSize.value / 2, paintRgba());
+    const radius = paintSize.value / 2;
+    if (paintTool.value === 'brush') {
+        player?.paintLine(point.x, point.y, point.x, point.y, radius, paintRgba());
+    } else if (paintTool.value === 'eraser') {
+        player?.paintEraseLine(point.x, point.y, point.x, point.y, radius);
+    } else if (paintTool.value === 'fill') {
+        player?.paintFill(Math.round(point.x), Math.round(point.y), paintRgba());
+    }
     renderPaint();
 };
 
@@ -620,14 +632,51 @@ const paintMove = (event: PointerEvent): void => {
     if (point === null) {
         return;
     }
-    player?.paintLine(paintLast.x, paintLast.y, point.x, point.y, paintSize.value / 2, paintRgba());
+    paintCurrent = point;
+    const radius = paintSize.value / 2;
+    if (paintTool.value === 'brush') {
+        player?.paintLine(paintLast.x, paintLast.y, point.x, point.y, radius, paintRgba());
+        renderPaint();
+    } else if (paintTool.value === 'eraser') {
+        player?.paintEraseLine(paintLast.x, paintLast.y, point.x, point.y, radius);
+        renderPaint();
+    }
     paintLast = point;
-    renderPaint();
 };
 
 /** 画板抬起。 */
 const paintUp = (): void => {
+    const start = paintStart;
+    const end = paintCurrent;
+    if (start !== null && end !== null) {
+        if (paintTool.value === 'rect') {
+            player?.paintRect(
+                Math.min(start.x, end.x),
+                Math.min(start.y, end.y),
+                Math.abs(end.x - start.x),
+                Math.abs(end.y - start.y),
+                paintRgba()
+            );
+        } else if (paintTool.value === 'ellipse') {
+            player?.paintEllipse(
+                (start.x + end.x) / 2,
+                (start.y + end.y) / 2,
+                Math.abs(end.x - start.x) / 2,
+                Math.abs(end.y - start.y) / 2,
+                paintRgba()
+            );
+        }
+        renderPaint();
+    }
+    paintStart = null;
+    paintCurrent = null;
     paintLast = null;
+};
+
+/** 撤销一步。 */
+const undoPaint = (): void => {
+    player?.paintUndo();
+    renderPaint();
 };
 
 /** 保存画板为造型。 */
@@ -2389,6 +2438,28 @@ const switchCostume = (event: Event): void => {
                                 max="40"
                             >
                         </label>
+                        <button
+                            v-for="tool in ([
+                                {id: 'brush', label: '画笔'},
+                                {id: 'eraser', label: '橡皮'},
+                                {id: 'rect', label: '矩形'},
+                                {id: 'ellipse', label: '椭圆'},
+                                {id: 'fill', label: '油漆桶'}
+                            ] as const)"
+                            :key="tool.id"
+                            type="button"
+                            :class="['slot-editor__button', {'slot-editor__button--active': paintTool === tool.id}]"
+                            @click="paintTool = tool.id"
+                        >
+                            {{ tool.label }}
+                        </button>
+                        <button
+                            type="button"
+                            class="slot-editor__button"
+                            @click="undoPaint"
+                        >
+                            撤销
+                        </button>
                         <button
                             type="button"
                             class="slot-editor__button"

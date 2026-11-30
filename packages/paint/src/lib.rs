@@ -46,6 +46,18 @@ impl PaintCanvas {
         &self.pixels
     }
 
+    /// 用整块 RGBA 覆盖（撤销用）。
+    ///
+    /// @param pixels - 长度必须等于 `width*height*4`。
+    /// @returns 是否成功。
+    pub fn replace_pixels(&mut self, pixels: Vec<u8>) -> bool {
+        if pixels.len() != self.pixels.len() {
+            return false;
+        }
+        self.pixels = pixels;
+        true
+    }
+
     /// 清空为透明。
     pub fn clear(&mut self) {
         self.pixels.fill(0);
@@ -117,6 +129,43 @@ impl PaintCanvas {
         for step in 0..=steps {
             let t = step as f32 / steps as f32;
             self.dot(x1 + dx * t, y1 + dy * t, radius, color);
+        }
+    }
+
+    /// 擦除一个圆点（把 alpha 清 0）。
+    pub fn erase_dot(&mut self, x: f32, y: f32, radius: f32) {
+        let radius = radius.max(0.5);
+        let min_x = (x - radius).floor() as i32;
+        let max_x = (x + radius).ceil() as i32;
+        let min_y = (y - radius).floor() as i32;
+        let max_y = (y + radius).ceil() as i32;
+        for py in min_y..=max_y {
+            for px in min_x..=max_x {
+                let dx = px as f32 + 0.5 - x;
+                let dy = py as f32 + 0.5 - y;
+                if dx * dx + dy * dy <= radius * radius
+                    && px >= 0
+                    && py >= 0
+                    && px < self.width as i32
+                    && py < self.height as i32
+                {
+                    let index = ((py as u32 * self.width + px as u32) * 4) as usize;
+                    self.pixels[index..index + 4].fill(0);
+                }
+            }
+        }
+    }
+
+    /// 擦除一条线。
+    pub fn erase_line(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, radius: f32) {
+        let dx = x2 - x1;
+        let dy = y2 - y1;
+        let distance = (dx * dx + dy * dy).sqrt();
+        let spacing = (radius * 0.5).max(0.5);
+        let steps = (distance / spacing).ceil().max(1.0) as u32;
+        for step in 0..=steps {
+            let t = step as f32 / steps as f32;
+            self.erase_dot(x1 + dx * t, y1 + dy * t, radius);
         }
     }
 
@@ -210,6 +259,15 @@ mod tests {
         canvas.flood_fill(2, 2, [255, 0, 0, 255]);
         assert_eq!(canvas.pixel(2, 2), [255, 0, 0, 255]);
         assert_eq!(canvas.pixel(2, 0), [0, 0, 0, 255]);
+    }
+
+    #[test]
+    fn eraser_clears_pixels() {
+        let mut canvas = PaintCanvas::new(8, 8);
+        canvas.rect(0.0, 0.0, 8.0, 8.0, [255, 0, 0, 255]);
+        canvas.erase_line(0.0, 4.0, 7.0, 4.0, 1.0);
+        assert_eq!(canvas.pixel(4, 4), [0, 0, 0, 0]);
+        assert_eq!(canvas.pixel(4, 0), [255, 0, 0, 255]);
     }
 
     #[test]

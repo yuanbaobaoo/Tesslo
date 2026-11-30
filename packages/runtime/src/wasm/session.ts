@@ -96,6 +96,10 @@ export interface CoreExports {
     tesslo_paint_ellipse(cx: number, cy: number, rx: number, ry: number, color: number): void;
     /** 油漆桶。 */
     tesslo_paint_fill(x: number, y: number, color: number): void;
+    /** 擦除线条。 */
+    tesslo_paint_erase_line(x1: number, y1: number, x2: number, y2: number, radius: number): void;
+    /** 撤销一步（0 成功）。 */
+    tesslo_paint_undo(): number;
     /** 画板像素地址。 */
     tesslo_paint_pixels(): number;
     /** 画板宽度。 */
@@ -311,6 +315,26 @@ export class CoreSession {
      */
     public paintLine(x1: number, y1: number, x2: number, y2: number, radius: number, color: number): void {
         this.exports.tesslo_paint_line(x1, y1, x2, y2, radius, color);
+    }
+
+    /** 填充矩形。 */
+    public paintRect(x: number, y: number, width: number, height: number, color: number): void {
+        this.exports.tesslo_paint_rect(x, y, width, height, color);
+    }
+
+    /** 填充椭圆。 */
+    public paintEllipse(cx: number, cy: number, rx: number, ry: number, color: number): void {
+        this.exports.tesslo_paint_ellipse(cx, cy, rx, ry, color);
+    }
+
+    /** 擦除线条。 */
+    public paintEraseLine(x1: number, y1: number, x2: number, y2: number, radius: number): void {
+        this.exports.tesslo_paint_erase_line(x1, y1, x2, y2, radius);
+    }
+
+    /** 撤销一步。 */
+    public paintUndo(): boolean {
+        return this.exports.tesslo_paint_undo() === 0;
     }
 
     /** 油漆桶。 */
