@@ -88,6 +88,8 @@ export interface CoreExports {
     tesslo_paint_new(width: number, height: number): number;
     /** 清空画板。 */
     tesslo_paint_clear(): void;
+    /** 载入 RGBA 像素。 */
+    tesslo_paint_load(pointer: number, length: number): number;
     /** 画线。 */
     tesslo_paint_line(x1: number, y1: number, x2: number, y2: number, radius: number, color: number): void;
     /** 填充矩形。 */
@@ -301,6 +303,22 @@ export class CoreSession {
     /** 清空画板。 */
     public paintClear(): void {
         this.exports.tesslo_paint_clear();
+    }
+
+    /**
+     * 载入 RGBA 像素到画板。
+     *
+     * @param data - 像素。
+     */
+    public paintLoad(data: Uint8ClampedArray): boolean {
+        const pointer = this.exports.tesslo_alloc(data.length);
+        if (pointer === 0) {
+            return false;
+        }
+        new Uint8Array(this.exports.memory.buffer, pointer, data.length).set(data);
+        const code = this.exports.tesslo_paint_load(pointer, data.length);
+        this.exports.tesslo_free(pointer, data.length);
+        return code === 0;
     }
 
     /**

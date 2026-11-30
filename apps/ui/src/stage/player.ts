@@ -244,6 +244,11 @@ export class Player {
         this.session?.paintClear();
     }
 
+    /** 载入像素到画板。 */
+    public paintLoad(data: Uint8ClampedArray): boolean {
+        return this.session?.paintLoad(data) ?? false;
+    }
+
     /**
      * 画线。
      */

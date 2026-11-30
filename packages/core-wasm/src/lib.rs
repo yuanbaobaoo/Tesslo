@@ -1006,6 +1006,30 @@ pub extern "C" fn tesslo_paint_new(width: u32, height: u32) -> i32 {
     0
 }
 
+/// 载入 RGBA 像素到画板（编辑已有造型）。
+///
+/// @param pointer - 像素地址。
+/// @param length - 长度（必须等于 width*height*4）。
+/// @returns 0 成功。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tesslo_paint_load(pointer: *const u8, length: usize) -> i32 {
+    if pointer.is_null() {
+        return -1;
+    }
+    // SAFETY: 调用方保证 [pointer, pointer+length) 在 wasm 线性内存内。
+    let bytes = unsafe { std::slice::from_raw_parts(pointer, length) };
+    paint_snapshot();
+    PAINT_CANVAS.with(|slot| {
+        let mut borrowed = slot.borrow_mut();
+        if let Some(canvas) = borrowed.as_mut()
+            && canvas.replace_pixels(bytes.to_vec())
+        {
+            return 0;
+        }
+        -1
+    })
+}
+
 /// 清空画板。
 #[unsafe(no_mangle)]
 pub extern "C" fn tesslo_paint_clear() {

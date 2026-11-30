@@ -104,6 +104,7 @@ const paintColor = ref('#ff0000');
 const paintSize = ref(8);
 const paintCanvas = ref<HTMLCanvasElement | null>(null);
 const paintStatus = ref('');
+const paintEditing = ref(false);
 const paintTool = ref<'brush' | 'eraser' | 'rect' | 'ellipse' | 'fill'>('brush');
 let paintStart: {x: number; y: number} | null = null;
 let paintCurrent: {x: number; y: number} | null = null;
@@ -541,8 +542,24 @@ const stagePointerUp = (): void => {
     commit(project);
 };
 
-/** 打开画板（Rust 软件光栅）。 */
-const openPaint = (): void => {
+/** 当前造型若为 PNG，返回可编辑信息。 */
+const editableCostume = (): {md5ext: string} | null => {
+    const target = working.value.targets[selectedIndex.value];
+    if (target === undefined) {
+        return null;
+    }
+    const index = target.currentCostume ?? 0;
+    const costume = (target.costumes ?? [])[index] as {md5ext?: unknown} | undefined;
+    if (costume === undefined || typeof costume.md5ext !== 'string') {
+        return null;
+    }
+    return costume.md5ext.toLowerCase().endsWith('.png') ? {md5ext: costume.md5ext} : null;
+};
+
+/** 打开画板；当前造型是 PNG 时回填像素。 */
+const openPaint = async (): Promise<void> => {
+    const editable = editableCostume();
+    paintEditing.value = editable !== null;
     try {
         player?.paintNew(480, 360);
     } catch (cause) {
@@ -552,10 +569,40 @@ const openPaint = (): void => {
     paintTool.value = 'brush';
     paintStatus.value = '';
     paintLast = null;
-    void nextTick(() => {
-        paintClear();
-        renderPaint();
-    });
+    await nextTick();
+    renderPaint();
+    if (editable === null) {
+        return;
+    }
+    try {
+        const bytes = await props.assets.get(editable.md5ext);
+        const url = URL.createObjectURL(new Blob([bytes], {type: 'image/png'}));
+        const image = new Image();
+        await new Promise<void>((resolve, reject) => {
+            image.addEventListener('load', () => resolve());
+            image.addEventListener('error', () => reject(new Error('造型图片加载失败')));
+            image.src = url;
+        });
+        URL.revokeObjectURL(url);
+        const canvas = paintCanvas.value;
+        if (canvas !== null) {
+            const ratio = Math.min(canvas.width / image.naturalWidth, canvas.height / image.naturalHeight);
+            const width = image.naturalWidth * ratio;
+            const height = image.naturalHeight * ratio;
+            const temp = document.createElement('canvas');
+            temp.width = canvas.width;
+            temp.height = canvas.height;
+            const context = temp.getContext('2d');
+            if (context !== null) {
+                context.drawImage(image, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
+                const data = context.getImageData(0, 0, canvas.width, canvas.height);
+                player?.paintLoad(data.data);
+                renderPaint();
+            }
+        }
+    } catch (cause) {
+        paintStatus.value = `回填造型失败：${cause instanceof Error ? cause.message : String(cause)}`;
+    }
 };
 
 /** 关闭画板。 */
@@ -700,12 +747,23 @@ const savePaint = async (): Promise<void> => {
         }
         const random = new Uint8Array(16);
         crypto.getRandomValues(random);
-        const name = `${Array.from(random, byte => byte.toString(16).padStart(2, '0')).join('')}.png`;
-        await props.writeAsset(name, await blob.arrayBuffer());
+        const generated = `${Array.from(random, byte => byte.toString(16).padStart(2, '0')).join('')}.png`;
+        const editing = paintEditing.value ? editableCostume() : null;
+        const name = editing?.md5ext ?? generated;
+        const bytes = await blob.arrayBuffer();
+        await props.writeAsset(name, bytes);
+        // 覆盖同一素材时刷新缓存，避免重载继续用旧图。
+        props.assets.put(name, bytes);
         const project = cloneProject();
         const target = project.targets[selectedIndex.value];
         if (target === undefined) {
             paintStatus.value = '没有选中角色';
+            return;
+        }
+        if (editing !== null) {
+            paintStatus.value = '';
+            closePaint();
+            commit(project);
             return;
         }
         const costumes = (target.costumes ?? []) as Array<Record<string, unknown>>;
@@ -2422,7 +2480,7 @@ const switchCostume = (event: Event): void => {
         >
             <div class="paint-modal__panel">
                 <header class="paint-modal__head">
-                    <h2>画板</h2>
+                    <h2>{{ paintEditing ? '编辑造型' : '画板' }}</h2>
                     <div class="paint-modal__tools">
                         <label class="paint-modal__field">
                             颜色
