@@ -363,7 +363,8 @@ const exportHtml = async (): Promise<void> => {
             assets[name] = `data:${mimeOf(name)};base64,${toBase64(bytes)}`;
         }
         const payload = JSON.stringify({name: project.name, projectJson: project.projectJson, assets});
-        const escape = (text: string): string => text.replace(/<\/script/gi, '<\\/script');
+        const closeScript = '</' + 'script>';
+        const escape = (text: string): string => text.split('</script').join('<\\/script');
         const html = `<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -374,8 +375,8 @@ const exportHtml = async (): Promise<void> => {
 </head>
 <body>
 <div id="app"></div>
-<script>window.__TESSLO_EMBED__=${escape(payload)};window.__TESSLO_WASM_B64__="${toBase64(wasm)}";<\/script>
-<script type="module">${escape(scriptText)}<\/script>
+<script>window.__TESSLO_EMBED__=${escape(payload)};window.__TESSLO_WASM_B64__="${toBase64(wasm)}";${closeScript}
+<script type="module">${escape(scriptText)}${closeScript}
 </body>
 </html>`;
         if (host !== null) {

@@ -1994,20 +1994,20 @@ const switchCostume = (event: Event): void => {
                 TESSLO
             </h1>
             <div class="shell__actions">
-                    <button
-                        type="button"
-                        class="shell__button"
-                        @click="emit('play')"
-                    >
-                        播放
-                    </button>
-                    <button
-                        type="button"
-                        class="shell__button"
-                        @click="emit('exportHtml')"
-                    >
-                        HTML
-                    </button>
+                <button
+                    type="button"
+                    class="shell__button"
+                    @click="emit('play')"
+                >
+                    播放
+                </button>
+                <button
+                    type="button"
+                    class="shell__button"
+                    @click="emit('exportHtml')"
+                >
+                    HTML
+                </button>
                 <span class="shell__project">{{ props.name }}</span>
                 <button
                     v-if="props.canSave"
