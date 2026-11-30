@@ -1,3 +1,4 @@
+/* global AudioWorkletProcessor, sampleRate, registerProcessor */
 // Tesslo 声音播放 AudioWorklet：在音频线程混合多个声音。
 // 主线程发送已解码的 PCM（Float32 声道）与播放参数，这里负责重采样、
 // 音高、音量、声像与循环。
