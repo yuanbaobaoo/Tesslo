@@ -1152,6 +1152,14 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
     ![拖动前：X/Y=0，步数 6798](assets/p3-ohos-patch-drag-before-2026-12-01.jpg)
     ![拖动后：X/Y=121/38，步数仍 6798](assets/p3-ohos-patch-drag-after-2026-12-01.jpg)
 
+- **D1 声音库（2026-12-01）**：素材同步加入 **354 个声音**（`sounds.json`），
+  选择器新增“添加声音”模式（搜索 + 计数）；角色属性栏显示当前声音
+  列表。模拟器验证：声音选择器显示 **354 项**，选中 A Bass 后声音列表
+  变为 `声音 2 Meow A Bass`。素材总量 65 MB，HAP 48 MB。
+
+    ![模拟器：声音库 354 项](assets/p3-ohos-sound-library-2026-12-01.jpg)
+    ![模拟器：添加 A Bass](assets/p3-ohos-sound-added-2026-12-01.jpg)
+
 - **D1 完整素材库（2026-12-01）**：`sync-media-library` 不再挑精选子集，
   改为全量 341 角色 / 85 背景 / 896 造型（44 MB，HAP 由 9 MB 增至
   33 MB）；素材选择器加搜索框与条目计数，缩略图懒加载。模拟器验证：

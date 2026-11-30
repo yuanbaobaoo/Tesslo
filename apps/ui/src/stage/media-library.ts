@@ -14,10 +14,21 @@ export interface LibraryCostume {
     readonly rotationCenterY: number;
 }
 
+/** 声音条目。 */
+export interface LibrarySound {
+    readonly name: string;
+    readonly assetId?: string;
+    readonly md5ext: string;
+    readonly dataFormat: string;
+    readonly rate: number;
+    readonly sampleCount: number;
+}
+
 /** 角色条目。 */
 export interface LibrarySprite {
     readonly name: string;
     readonly costumes: readonly LibraryCostume[];
+    readonly sounds: readonly LibrarySound[];
 }
 
 /** 清单。 */
@@ -25,6 +36,7 @@ export interface MediaLibrary {
     readonly sprites: readonly LibrarySprite[];
     readonly backdrops: readonly LibraryCostume[];
     readonly costumes: readonly LibraryCostume[];
+    readonly sounds: readonly LibrarySound[];
 }
 
 /**

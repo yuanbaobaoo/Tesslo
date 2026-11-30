@@ -1091,3 +1091,38 @@ body {
     font-size: var(--t-font-size-sm);
     white-space: nowrap;
 }
+
+.picker__sound {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    aspect-ratio: 1;
+    border-radius: var(--t-radius-md);
+    background: var(--t-ui-secondary);
+    font-size: 2rem;
+    color: var(--t-brand, #855cd6);
+}
+
+.sidebar__sounds {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    align-items: center;
+}
+
+.sidebar__sounds-title {
+    color: var(--t-text-secondary);
+    font-size: var(--t-font-size-sm);
+}
+
+.sidebar__sound {
+    padding: 0.1rem 0.4rem;
+    border-radius: var(--t-radius-sm);
+    background: var(--t-ui-secondary);
+    font-size: var(--t-font-size-sm);
+}
+
+.sidebar__sounds {
+    grid-column: 1 / -1;
+}

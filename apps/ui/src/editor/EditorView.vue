@@ -11,6 +11,7 @@ import {
     loadLibraryAsset,
     loadMediaLibrary,
     type LibraryCostume,
+    type LibrarySound,
     type LibrarySprite,
     type MediaLibrary
 } from '../stage/media-library.ts';
@@ -86,7 +87,7 @@ const selectedIndex = ref(0);
 // 内置媒体库（首次打开选择器时加载）
 const library = ref<MediaLibrary | null>(null);
 // 选择器模式；null 表示关闭
-const picker = ref<'sprite' | 'backdrop' | 'costume' | null>(null);
+const picker = ref<'sprite' | 'backdrop' | 'costume' | 'sound' | null>(null);
 // 素材搜索词
 const pickerQuery = ref('');
 // 新角色/造型 ID 的自增序号
@@ -449,9 +450,10 @@ watch(selectedIndex, () => {
 interface PickerItem {
     readonly key: string;
     readonly name: string;
-    readonly thumbnail: string;
+    readonly thumbnail?: string;
     readonly sprite?: LibrarySprite;
     readonly costume?: LibraryCostume;
+    readonly sound?: LibrarySound;
 }
 
 /** 当前选择器要展示的条目。 */
@@ -462,6 +464,15 @@ const pickerItems = computed<readonly PickerItem[]>(() => {
     }
     const query = pickerQuery.value.trim().toLowerCase();
     const matches = (name: string): boolean => query === '' || name.toLowerCase().includes(query);
+    if (picker.value === 'sound') {
+        return data.sounds
+            .filter(sound => matches(sound.name))
+            .map(sound => ({
+                key: `sound-${sound.name}`,
+                name: sound.name,
+                sound
+            }));
+    }
     if (picker.value === 'sprite') {
         return data.sprites
             .filter(sprite => matches(sprite.name))
@@ -1177,7 +1188,7 @@ const writeAssets = async (names: readonly string[]): Promise<void> => {
 };
 
 /** 打开素材选择器（首次打开时加载清单）。 */
-const openPicker = async (mode: 'sprite' | 'backdrop' | 'costume'): Promise<void> => {
+const openPicker = async (mode: 'sprite' | 'backdrop' | 'costume' | 'sound'): Promise<void> => {
     failure.value = '';
     try {
         if (library.value === null) {
@@ -1262,6 +1273,27 @@ const addCostume = async (costume: LibraryCostume): Promise<void> => {
     target.currentCostume = costumes.length - 1;
     try {
         await writeAssets([costume.md5ext]);
+        picker.value = null;
+        commit(project);
+    } catch (cause) {
+        failure.value = cause instanceof Error ? cause.message : String(cause);
+    }
+};
+
+/**
+ * 添加声音素材。
+ *
+ * @param sound - 媒体库声音。
+ */
+const addSound = async (sound: LibrarySound): Promise<void> => {
+    const project = cloneProject();
+    const target = project.targets[selectedIndex.value];
+    if (target === undefined) {
+        return;
+    }
+    target.sounds = [...(target.sounds ?? []), {...sound}];
+    try {
+        await writeAssets([sound.md5ext]);
         picker.value = null;
         commit(project);
     } catch (cause) {
@@ -1845,6 +1877,10 @@ const insertScript = (
 /** 选择器点击：按模式分发。 */
 const choose = (item: PickerItem): void => {
     const mode = picker.value;
+    if (mode === 'sound' && item.sound !== undefined) {
+        void addSound(item.sound);
+        return;
+    }
     if (mode === 'sprite' && item.sprite !== undefined) {
         void addSprite(item.sprite);
         return;
@@ -2338,6 +2374,14 @@ const switchCostume = (event: Event): void => {
                             v-if="!isStage"
                             type="button"
                             class="sidebar__add-button"
+                            @click="openPicker('sound')"
+                        >
+                            + 声音
+                        </button>
+                        <button
+                            v-if="!isStage"
+                            type="button"
+                            class="sidebar__add-button"
                             @click="openPaint"
                         >
                             画板
@@ -2399,6 +2443,17 @@ const switchCostume = (event: Event): void => {
                             </option>
                         </select>
                     </label>
+                    <div
+                        v-if="!isStage && sounds.length > 0"
+                        class="sidebar__sounds"
+                    >
+                        <span class="sidebar__sounds-title">声音 {{ sounds.length }}</span>
+                        <span
+                            v-for="(name, index) in sounds"
+                            :key="`${name}-${index}`"
+                            class="sidebar__sound"
+                        >{{ name }}</span>
+                    </div>
                     <template v-if="!isStage">
                         <div class="inspector__row">
                             <label class="inspector__field">
@@ -2514,7 +2569,7 @@ const switchCostume = (event: Event): void => {
             <div class="picker__panel">
                 <header class="picker__head">
                     <h2>
-                        {{ picker === 'sprite' ? '添加角色' : picker === 'backdrop' ? '添加背景' : '添加造型' }}
+                        {{ picker === 'sprite' ? '添加角色' : picker === 'backdrop' ? '添加背景' : picker === 'sound' ? '添加声音' : '添加造型' }}
                     </h2>
                     <input
                         v-model="pickerQuery"
@@ -2544,10 +2599,16 @@ const switchCostume = (event: Event): void => {
                             @click="choose(item)"
                         >
                             <img
+                                v-if="item.thumbnail"
                                 :src="item.thumbnail"
                                 :alt="item.name"
                                 loading="lazy"
                             >
+                            <span
+                                v-else
+                                class="picker__sound"
+                                aria-hidden="true"
+                            >♪</span>
                             <span>{{ item.name }}</span>
                         </button>
                     </li>

@@ -31,6 +31,16 @@ interface CostumeEntry {
     rotationCenterY: number;
 }
 
+/** 声音条目。 */
+interface SoundEntry {
+    name: string;
+    assetId?: string;
+    md5ext: string;
+    dataFormat: string;
+    rate: number;
+    sampleCount: number;
+}
+
 /** 角色条目。 */
 interface SpriteEntry {
     name: string;
@@ -54,6 +64,7 @@ const spritesRaw = readJson<Array<{name: string; costumes: CostumeEntry[]}>>(
 );
 const backdropsRaw = readJson<CostumeEntry[]>(path.join(libraries, 'backdrops.json'));
 const costumesRaw = readJson<CostumeEntry[]>(path.join(libraries, 'costumes.json'));
+const soundsRaw = readJson<SoundEntry[]>(path.join(libraries, 'sounds.json'));
 
 const sprites: SpriteEntry[] = spritesRaw.map(sprite => ({
     name: sprite.name,
@@ -75,10 +86,13 @@ for (const backdrop of backdrops) {
 for (const costume of costumes) {
     copyAsset(costume.md5ext);
 }
+for (const sound of soundsRaw) {
+    copyAsset(sound.md5ext);
+}
 fs.writeFileSync(
     path.join(outputDir, 'library.json'),
-    JSON.stringify({sprites, backdrops, costumes}, null, 2)
+    JSON.stringify({sprites, backdrops, costumes, sounds: soundsRaw}, null, 2)
 );
 console.log(
-    `[media-library] ${sprites.length} 角色 / ${backdrops.length} 背景 / ${costumes.length} 造型`
+    `[media-library] ${sprites.length} 角色 / ${backdrops.length} 背景 / ${costumes.length} 造型 / ${soundsRaw.length} 声音`
 );
