@@ -85,6 +85,10 @@ let nextBlock = 0;
 const view = ref<'stage' | 'blocks'>('stage');
 // 当前目标的积木显示列表
 const blockElements = ref<readonly BlockElement[]>([]);
+// 当前选中的积木（点击积木设置）
+const selectedBlock = ref<{blockId: string; scriptId: string; x: number; y: number} | null>(null);
+// 撤销历史（工程 JSON 快照）
+const history = ref<readonly string[]>([]);
 // 播放器实例
 let player: Player | null = null;
 
@@ -179,6 +183,11 @@ const refreshBlocks = (): void => {
 
 watch([view, selectedBlocksJson], refreshBlocks);
 
+// 切换目标时清掉积木选择。
+watch(selectedIndex, () => {
+    selectedBlock.value = null;
+});
+
 /** 选择器条目（统一成缩略图 + 名称）。 */
 interface PickerItem {
     readonly key: string;
@@ -257,15 +266,184 @@ const cloneProject = (): ProjectJson =>
     JSON.parse(JSON.stringify(working.value)) as ProjectJson;
 
 /**
- * 提交工程改动：同步父组件、刷新舞台。
+ * 应用工程改动：同步父组件、刷新舞台（不记历史）。
  *
  * @param project - 新工程 JSON。
  */
-const commit = (project: ProjectJson): void => {
+const applyProject = (project: ProjectJson): void => {
     working.value = project;
     const text = JSON.stringify(project);
     emit('update', text);
     void player?.reload(text);
+};
+
+/**
+ * 提交工程改动：先记一份撤销快照。
+ *
+ * @param project - 新工程 JSON。
+ */
+const commit = (project: ProjectJson): void => {
+    history.value = [...history.value.slice(-49), JSON.stringify(working.value)];
+    applyProject(project);
+};
+
+/** 撤销上一步编辑。 */
+const undo = (): void => {
+    const previous = history.value[history.value.length - 1];
+    if (previous === undefined) {
+        return;
+    }
+    history.value = history.value.slice(0, -1);
+    applyProject(JSON.parse(previous) as ProjectJson);
+    selectedBlock.value = null;
+};
+
+/** 当前选中积木的 ID（传给画布高亮）。 */
+const selectedBlockId = computed(() => selectedBlock.value?.blockId ?? '');
+
+/**
+ * 画布点击选中积木。
+ *
+ * @param blockId - 积木 ID。
+ * @param scriptId - 所属脚本。
+ * @param x - 工作区 X。
+ * @param y - 工作区 Y。
+ */
+const selectBlock = (blockId: string, scriptId: string, x: number, y: number): void => {
+    selectedBlock.value = {blockId, scriptId, x, y};
+};
+
+/** 删除选中的积木及其内部嵌套；后续积木重新接上或独立。 */
+const deleteSelected = (): void => {
+    const selected = selectedBlock.value;
+    if (selected === null) {
+        return;
+    }
+    const project = cloneProject();
+    const target = project.targets[selectedIndex.value];
+    const blocks = target?.blocks as Record<string, Record<string, unknown>> | undefined;
+    const block = blocks?.[selected.blockId];
+    if (blocks === undefined || block === undefined) {
+        return;
+    }
+    // 递归收集输入里引用的积木（SUBSTACK/报告器/菜单）。
+    const subtree = new Set<string>();
+    const collect = (id: string): void => {
+        if (subtree.has(id) || blocks[id] === undefined) {
+            return;
+        }
+        subtree.add(id);
+        const inputs = blocks[id]?.['inputs'] as Record<string, unknown> | undefined;
+        for (const value of Object.values(inputs ?? {})) {
+            if (Array.isArray(value)) {
+                const reference = value[1];
+                if (typeof reference === 'string') {
+                    collect(reference);
+                }
+            }
+        }
+    };
+    collect(selected.blockId);
+    const parentId = typeof block['parent'] === 'string' ? block['parent'] : undefined;
+    const nextId = typeof block['next'] === 'string' ? block['next'] : undefined;
+    if (parentId !== undefined) {
+        const parent = blocks[parentId];
+        if (parent !== undefined && parent['next'] === selected.blockId) {
+            parent['next'] = nextId ?? null;
+            if (nextId !== undefined) {
+                const nextBlock = blocks[nextId];
+                if (nextBlock !== undefined) {
+                    nextBlock['parent'] = parentId;
+                }
+            }
+        } else if (parent !== undefined) {
+            // 父块通过输入（SUBSTACK/报告器）引用：后继直接顶替进同一个输入。
+            const inputs = parent['inputs'] as Record<string, unknown> | undefined;
+            let spliced = false;
+            for (const [name, value] of Object.entries(inputs ?? {})) {
+                if (!Array.isArray(value) || value[1] !== selected.blockId) {
+                    continue;
+                }
+                if (nextId !== undefined) {
+                    const replacement = [...value];
+                    replacement[1] = nextId;
+                    inputs![name] = replacement;
+                    const nextBlock = blocks[nextId];
+                    if (nextBlock !== undefined) {
+                        nextBlock['parent'] = parentId;
+                    }
+                    spliced = true;
+                } else {
+                    delete inputs?.[name];
+                }
+            }
+            if (nextId !== undefined && !spliced) {
+                const nextBlock = blocks[nextId];
+                if (nextBlock !== undefined) {
+                    nextBlock['topLevel'] = true;
+                    nextBlock['parent'] = null;
+                    nextBlock['x'] = 40;
+                    nextBlock['y'] = 40;
+                }
+            }
+        }
+    } else if (nextId !== undefined) {
+        const nextBlock = blocks[nextId];
+        if (nextBlock !== undefined) {
+            nextBlock['topLevel'] = true;
+            nextBlock['parent'] = null;
+            nextBlock['x'] = typeof block['x'] === 'number' ? block['x'] : 40;
+            nextBlock['y'] = (typeof block['y'] === 'number' ? block['y'] : 0) + 40;
+        }
+    }
+    for (const id of subtree) {
+        delete blocks[id];
+    }
+    commit(project);
+    selectedBlock.value = null;
+};
+
+/** 把选中的积木从所在堆叠/嘴部拆出来，变成独立脚本。 */
+const detachSelected = (): void => {
+    const selected = selectedBlock.value;
+    if (selected === null) {
+        return;
+    }
+    const project = cloneProject();
+    const target = project.targets[selectedIndex.value];
+    const blocks = target?.blocks as Record<string, Record<string, unknown>> | undefined;
+    const block = blocks?.[selected.blockId];
+    const parentId = typeof block?.['parent'] === 'string' ? block['parent'] : undefined;
+    if (blocks === undefined || block === undefined || parentId === undefined) {
+        return;
+    }
+    const parent = blocks[parentId];
+    if (parent === undefined) {
+        return;
+    }
+    const nextId = typeof block['next'] === 'string' ? block['next'] : undefined;
+    if (parent['next'] === selected.blockId) {
+        parent['next'] = nextId ?? null;
+        if (nextId !== undefined) {
+            const nextBlock = blocks[nextId];
+            if (nextBlock !== undefined) {
+                nextBlock['parent'] = parentId;
+            }
+        }
+    } else {
+        const inputs = parent['inputs'] as Record<string, unknown> | undefined;
+        for (const [name, value] of Object.entries(inputs ?? {})) {
+            if (Array.isArray(value) && value[1] === selected.blockId) {
+                delete inputs?.[name];
+            }
+        }
+    }
+    block['topLevel'] = true;
+    block['parent'] = null;
+    block['x'] = Math.max(0, selected.x);
+    block['y'] = Math.max(0, selected.y);
+    commit(project);
+    selectedBlock.value = null;
 };
 
 /**
@@ -680,6 +858,30 @@ const switchCostume = (event: Event): void => {
                     >
                         <span aria-hidden="true">■</span>
                     </button>
+                    <button
+                        type="button"
+                        class="stage-toolbar__text"
+                        :disabled="history.length === 0"
+                        @click="undo"
+                    >
+                        撤销
+                    </button>
+                    <button
+                        v-if="selectedBlock !== null"
+                        type="button"
+                        class="stage-toolbar__text"
+                        @click="detachSelected"
+                    >
+                        拆出
+                    </button>
+                    <button
+                        v-if="selectedBlock !== null"
+                        type="button"
+                        class="stage-toolbar__text stage-toolbar__text--danger"
+                        @click="deleteSelected"
+                    >
+                        删除
+                    </button>
                     <span class="stage-toolbar__status">
                         {{ state.running ? '运行中' : '已停止' }}
                     </span>
@@ -721,8 +923,11 @@ const switchCostume = (event: Event): void => {
                     </aside>
                     <BlockCanvas
                         :elements="blockElements"
+                        :selected-block-id="selectedBlockId"
                         @move-script="moveScript"
                         @insert-script="insertScript"
+                        @select-block="selectBlock"
+                        @clear-selection="selectedBlock = null"
                     />
                 </div>
                 <p

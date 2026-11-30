@@ -8,11 +8,14 @@ import type {BlockElement} from '@tesslo/runtime';
 
 const props = defineProps<{
     elements: readonly BlockElement[];
+    selectedBlockId?: string;
 }>();
 
 const emit = defineEmits<{
     'move-script': [scriptId: string, x: number, y: number];
     'insert-script': [scriptId: string, blockId: string, role: 'next' | 'substack'];
+    'select-block': [blockId: string, scriptId: string, x: number, y: number];
+    'clear-selection': [];
 }>();
 
 /** 吸附目标：连接点所属积木与类型。 */
@@ -30,6 +33,9 @@ const drag = ref<{
     originY: number;
     startX: number;
     startY: number;
+    blockId: string;
+    hitX: number;
+    hitY: number;
     dx: number;
     dy: number;
     target: ConnectorTarget | null;
@@ -115,6 +121,23 @@ const nearestConnector = (x: number, y: number, scriptId: string): ConnectorTarg
     return best;
 };
 
+/** 当前选中积木的外框。 */
+const selectedBounds = computed(() => {
+    const id = props.selectedBlockId;
+    if (id === undefined || id === '') {
+        return null;
+    }
+    const blocks = props.elements.filter(element => element.kind === 'block' && element.blockId === id);
+    if (blocks.length === 0) {
+        return null;
+    }
+    const minX = Math.min(...blocks.map(element => element.x));
+    const minY = Math.min(...blocks.map(element => element.y));
+    const maxX = Math.max(...blocks.map(element => element.x + element.w));
+    const maxY = Math.max(...blocks.map(element => element.y + element.h));
+    return {x: minX - 3, y: minY - 3, width: maxX - minX + 6, height: maxY - minY + 6};
+});
+
 /** 屏幕坐标 → 工作区坐标。 */
 const pointOf = (event: PointerEvent): {x: number; y: number} => {
     const element = svg.value;
@@ -146,6 +169,7 @@ const onPointerDown = (event: PointerEvent): void => {
     const hit = hitTest(point.x, point.y);
     if (hit === undefined) {
         // 空白处拖动 = 平移画布（触摸设备没有滚轮）。
+        emit('clear-selection');
         const element = container.value;
         if (element !== null) {
             pan.value = {
@@ -168,6 +192,9 @@ const onPointerDown = (event: PointerEvent): void => {
         scriptId: hit.scriptId,
         originX,
         originY,
+        blockId: hit.blockId,
+        hitX: hit.x,
+        hitY: hit.y,
         startX: point.x,
         startY: point.y,
         dx: 0,
@@ -217,6 +244,7 @@ const onPointerUp = (event: PointerEvent): void => {
         return;
     }
     if (Math.abs(state.dx) < 3 && Math.abs(state.dy) < 3) {
+        emit('select-block', state.blockId, state.scriptId, state.hitX, state.hitY);
         return;
     }
     emit(
@@ -279,6 +307,15 @@ const onPointerUp = (event: PointerEvent): void => {
                     </text>
                 </template>
             </g>
+            <rect
+                v-if="selectedBounds !== null"
+                :x="selectedBounds.x"
+                :y="selectedBounds.y"
+                :width="selectedBounds.width"
+                :height="selectedBounds.height"
+                rx="8"
+                class="block-canvas__selection"
+            />
             <circle
                 v-if="drag !== null && drag.target !== null"
                 :cx="drag.target.x"

@@ -859,7 +859,10 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
       `(x, y)`；空白处拖动平移；**吸附插入**——拖到脚本末尾或空 C 嘴部
       时高亮连接点，插入后维护 `next`/`parent`/`SUBSTACK`（禁止帽子块
       与成环）。保存→重启→重开验证嵌入后的脚本仍在。
-      插到堆叠中间/影子块拆装/删除/撤销/XML 双向/完整 opcode 文案待做）
+      **删除/拆出/撤销**——点选积木高亮，删除时后继顶替进 `next` 或
+      `SUBSTACK`（不会掉成独立脚本），拆出把积木变回独立脚本；所有
+      编辑进 50 步撤销栈。插到堆叠中间/影子块拆装/XML 双向/完整
+      opcode 文案待做）
 - [ ] S3 画板：`packages/paint-engine` 替换 `scratch-paint`
 - [ ] S4 音频：`packages/audio-engine` 替换 `scratch-audio`
 - [ ] S5 素材与格式：storage / svg-renderer / parser / l10n 的 Rust 实现
@@ -921,7 +924,7 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
 | R3 原语移植 | **138/146** | 运动/数据/运算/外观/侦测/列表/画笔/克隆/过程/warp/边缘反弹/日期时间/声音播放与音效已通；缺像素级碰到颜色与 Scratch 2 遗留控制积木 |
 | R4 wasm 出口与门面 | 部分 | C ABI、帧 v10、`CoreSession`、Rust 显示列表/命中、`VmFacade` 第一批、编辑器属性面板（重载式）；patch ABI 与积木拖拽未做 |
 | R5 扩展宿主 | 核心完成 | 宿主回调 + JSON + 超时/异常；真实扩展 `getInfo()`/`util` 适配与第三方加载未做 |
-| S 剩余模块 Rust 重写 | 部分 | `packages/assets`、`project`、`render`、`blocks`（S2 布局 + 调色板/拖动/吸附）已建立；paint / audio-engine、中间插入与 WebGL 后端未做 |
+| S 剩余模块 Rust 重写 | 部分 | `packages/assets`、`project`、`render`、`blocks`（布局 + 调色板/拖动/吸附/删除/撤销）已建立；paint / audio-engine、中间插入与 WebGL 后端未做 |
 | R6 切换与注销 | 未开始 | 产品仍用 `scratch-vm`；`vendor/scratch` 尚未注销 |
 
 ```text
@@ -1046,6 +1049,14 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
   避免重叠。
 
     ![吸附插入到重复执行嘴部并持久化](assets/p3-ohos-blocks-snap-2026-11-30.jpg)
+
+- **S2 删除与撤销（2026-11-30 复核）**：布局给每个元素带积木 ID；
+  点击积木出现虚线框与“拆出/删除”，删除时把后继顶替进父块的
+  `next` 或 `SUBSTACK`（嘴部第一块删除后，后面的块仍在嘴里），
+  所有编辑进 50 步撤销栈。模拟器上删掉循环体第一块“播放声音”→
+  “等待 0.2 秒”顶到嘴部首行 → 点“撤销”完整恢复。
+
+    ![删除嘴部积木后后继顶替、撤销可恢复](assets/p3-ohos-blocks-delete-2026-11-30.jpg)
 
 - **D1 精选素材库（2026-11-30 复核）**：离线素材镜像从
   `apps/host/ohos/assets/fetched` 移到 `packages/assets/library`，构建时

@@ -756,6 +756,7 @@ fn encode_block_element(out: &mut Vec<u8>, element: &Element) {
     push_f64(out, element.font_size);
     push_str(out, &element.text);
     push_str(out, &element.script_id);
+    push_str(out, &element.block_id);
 }
 
 /// 编码一条绘制指令。

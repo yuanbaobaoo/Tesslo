@@ -29,6 +29,8 @@ export interface BlockElement {
     readonly text: string;
     /** 所属脚本的顶层块 ID（拖拽整段脚本用）。 */
     readonly scriptId: string;
+    /** 元素归属的积木 ID（选择/删除用）。 */
+    readonly blockId: string;
 }
 
 /** 显示列表格式错误。 */
@@ -87,7 +89,8 @@ export const decodeBlockLayout = (bytes: Uint8Array): BlockElement[] => {
             textColor: readU32(),
             fontSize: readF64(),
             text: readString(),
-            scriptId: readString()
+            scriptId: readString(),
+            blockId: readString()
         });
     }
     return elements;

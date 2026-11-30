@@ -71,6 +71,8 @@ pub struct Element {
     pub text: String,
     /// 所属脚本的顶层块 ID（拖拽整段脚本用；文本/槽位可能为空）。
     pub script_id: String,
+    /// 元素归属的积木 ID（选择/删除用；连接点为所属积木）。
+    pub block_id: String,
 }
 
 /// 积木形状。
@@ -485,6 +487,7 @@ fn layout_block(
         font_size: FONT_SIZE,
         text: String::new(),
         script_id: script_id.to_string(),
+        block_id: id.to_string(),
     });
     // 文本与槽位。
     let cursor_x = x + PADDING;
@@ -503,6 +506,7 @@ fn layout_block(
                 font_size: FONT_SIZE,
                 text: part.to_string(),
                 script_id: script_id.to_string(),
+                block_id: id.to_string(),
             });
             text_cursor += text_width(part);
         }
@@ -520,6 +524,7 @@ fn layout_block(
                 font_size: FONT_SIZE - 1.0,
                 text: slot.text.clone(),
                 script_id: script_id.to_string(),
+                block_id: id.to_string(),
             });
             text_cursor += slot.width + SLOT_GAP;
         }
@@ -537,6 +542,7 @@ fn layout_block(
             font_size: FONT_SIZE,
             text: String::new(),
             script_id: script_id.to_string(),
+            block_id: id.to_string(),
         });
         // 空循环体：嘴部可以接一段脚本。
         if !block.inputs.contains_key("SUBSTACK") {
@@ -551,6 +557,7 @@ fn layout_block(
                 font_size: 0.0,
                 text: id.to_string(),
                 script_id: script_id.to_string(),
+                block_id: id.to_string(),
             });
         }
     }
@@ -567,6 +574,7 @@ fn layout_block(
             font_size: 0.0,
             text: id.to_string(),
             script_id: script_id.to_string(),
+            block_id: id.to_string(),
         });
     }
     total_height

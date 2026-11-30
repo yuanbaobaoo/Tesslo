@@ -792,3 +792,34 @@ body {
     stroke-width: 3;
     pointer-events: none;
 }
+
+/* 选中积木的虚线框 */
+.block-canvas__selection {
+    fill: none;
+    stroke: var(--t-motion-primary);
+    stroke-width: 2;
+    stroke-dasharray: 6 4;
+    pointer-events: none;
+}
+
+/* 工具栏文字按钮（撤销/删除等） */
+.stage-toolbar .stage-toolbar__text {
+    width: auto;
+    padding: 0 0.75rem;
+    border-radius: var(--t-radius);
+    background: var(--t-ui-white);
+    color: var(--t-text-primary);
+    font-family: inherit;
+    font-size: var(--t-font-size-sm);
+    white-space: nowrap;
+    box-shadow: var(--t-shadow-card);
+}
+
+.stage-toolbar .stage-toolbar__text:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.stage-toolbar .stage-toolbar__text--danger {
+    color: var(--t-error-primary, #d92b2b);
+}
