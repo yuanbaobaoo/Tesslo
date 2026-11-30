@@ -80,6 +80,7 @@ export default tseslint.config(
             'apps/host/ohos/assets/**',
             'apps/host/ohos/entry/**',
             'apps/host/ohos/AppScope/**',
+            'apps/desktop/gen/**',
             '.pnpm-store/**'
         ]
     },
@@ -89,7 +90,8 @@ export default tseslint.config(
     {
         files: ['apps/ui/**/*.vue'],
         languageOptions: {
-            parserOptions: {parser: tseslint.parser}
+            parserOptions: {parser: tseslint.parser},
+            globals: globals.browser
         },
         rules: {
             'vue/multi-word-component-names': 'off',
@@ -100,7 +102,7 @@ export default tseslint.config(
 
     // —— Node 侧：构建脚本 / 测试 / webpack 配置（CommonJS + Node globals）——
     {
-        files: ['tests/**/*.js', 'tests/**/*.mjs', '**/*.config.{js,cjs}', 'scripts/**/*.{js,mjs}',
+        files: ['tests/**/*.js', 'tests/**/*.mjs', '**/*.config.{js,cjs}', 'scripts/**/*.{js,mjs,mts}',
             'apps/host/ohos/web/webpack.player.js'],
         languageOptions: {
             sourceType: 'commonjs',
@@ -130,7 +132,8 @@ export default tseslint.config(
             'apps/host/ohos/web/src/**/*.{ts,tsx,js,jsx}',
             'apps/host/**/*.ts',
             'apps/ui/**/*.ts',
-            'scripts/**/*.ts'
+            'scripts/**/*.ts',
+            'scripts/**/*.mts'
         ],
         plugins: {boundaries},
         settings: boundarySettings,
@@ -182,7 +185,8 @@ export default tseslint.config(
             'packages/{app,state,ui,formats,runtime,codegen,extensions,platform-adapter}/**/*.{ts,tsx}',
             'apps/host/**/*.ts',
             'apps/ui/**/*.ts',
-            'scripts/**/*.ts'
+            'scripts/**/*.ts',
+            'scripts/**/*.mts'
         ],
         languageOptions: {
             parserOptions: {projectService: true}

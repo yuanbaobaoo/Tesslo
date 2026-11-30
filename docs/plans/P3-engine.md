@@ -849,7 +849,8 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
 
 | 阶段 | 状态 | 说明 |
 | --- | --- | --- |
-| UI / 壳骨架 | ✅（2026-11-30） | `apps/ui`：Vue 3.5 + TS + Vite，typecheck/build 通过；Tauri 桌面骨架 `apps/desktop`（无 `src-tauri`）`cargo check` 与 debug 构建通过；Tauri-OHOS 探针在模拟器跑通 |
+| UI / 壳骨架 | ✅（2026-11-30） | `apps/ui`：Vue 3.5 + TS + Vite，typecheck/build 通过；`apps/desktop`（无 `src-tauri`）`cargo check` 与 debug 构建通过；正式壳 + Vue UI + wasm 运行时在鸿蒙模拟器跑通（IPC + 舞台渲染） |
+| Vue 舞台（示例作品） | ✅（2026-11-30） | 示例 `.sb3` 资产随 UI 提供；`CoreSession`（`renderer: true`）驱动拍，Canvas2D 按帧画舞台/角色/气泡/画笔；绿旗/停止/角色列表/步数与线程 |
 | D 宿主迁移与删壳 | 未开始 | 素材/项目/BLE/权限迁到 Rust/Tauri；完成后删除 `apps/host/ohos`，`apps/` 只留 `ui` + `desktop` |
 | R0 技术验证 | ✅ | 模型 + 代表 opcode + 调度器 + 逐拍差分；原生 0.137µs/步，wasm 5 万步 13.7ms |
 | R1 模型与积木数据桥 | ✅（变量/注释事件待补） | XML↔积木、影子块、mutation、事件增量；迁移期桥，S2 由 Rust 积木引擎取代 |
@@ -920,6 +921,46 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
 - 按维护者决定：**删除 `apps/host/ohos`，`apps/` 只保留 `ui` 与
   `desktop`**。删除动作放在 D5，前置是 D1–D4 把素材/项目/BLE/权限迁到
   Rust + Tauri；否则会缺宿主能力。
+
+### 复核（2026-11-30 晚：扁平化后的 `apps/desktop`）
+
+`apps/desktop` 去掉 `src-tauri` 层级后重新走了一遍鸿蒙链路，跑的不再是
+探针，而是正式壳 + Vue UI + wasm 运行时：
+
+- **工程**：`apps/desktop/gen/ohos`（Tauri-OHOS 生成物，随仓库提交；
+  `build-profile.json5` 含本机签名材料，已 gitignore）。
+  包名 `com.tesslo.desktop`；签名由 `devecocli signature generate` 生成。
+- **构建**：`pnpm build:ui`（Vite + 同步 wasm）→
+  `pnpm build:desktop:ohos`（`ohrs build --arch arm64 --release` →
+  复制 `.so` → `hvigorw assembleHap`）。**不再调用
+  `cargo tauri ohos build`**：它把 `ohpm`/`hvigorw` 的路径硬编码到
+  DevEco Studio，不认 command-line-tools。
+- **必须开 `custom-protocol`**：没有这个 feature 时 Tauri 走 `devUrl`
+  （`http://localhost:5173`），安装包打开后是错误页；打包脚本固定加
+  `--features custom-protocol`。
+- **模拟器**：`devecocli emulator start "MateBook Pro"`（2in1，
+  HarmonyOS 7.0.0 / API 26，`127.0.0.1:5555`）；HAP 6MB。
+  `hdc install -r` + `aa start` 后：
+  - Vue UI 正常装载（Tesslo 顶栏、舞台、角色列表）；
+  - `invoke('host_info')` 返回 `0.1.0` / 协议 `v1`，WebView ↔ Rust IPC
+    正常；
+  - wasm 核心加载示例作品并运行：角色按 `motion_movesteps` 移动、
+    `control_if` + `operator_gt` 转向，侧栏步数持续增长（359 步 /
+    1 线程），Canvas2D 按帧绘制角色与旋转。
+- **发现的问题**：
+  - ArkWeb 的 WebView 在本窗口形态下不派发
+    `requestAnimationFrame`；播放循环改为 `setTimeout(16ms)` 驱动（帧率
+    由核心 `stepTime` 决定，不依赖 vsync）。桌面浏览器不受影响。
+  - `motion_ifonedgebounce` **尚未实现**（原计划 R3 的“边缘回弹”）。
+    示例作品改用 `x 坐标 + 条件转向` 绕开；该原语仍待补，补齐前
+    “碰到边缘就反弹”的作品会在新运行时里跑出舞台。
+
+### 复核结论
+
+- 扁平化布局（`apps/ui` + `apps/desktop`，无 `src-tauri`）在鸿蒙模拟器
+  上**端到端成立**：壳、UI、wasm 引擎、渲染都在真实 ArkWeb 里跑起来了。
+- 下一步的硬缺口按依赖顺序：D1/D2 宿主服务（素材/项目）→ R3 剩余原语
+  → S1 Rust 渲染器 → Vue 面板。
 
 ## 验收标准
 

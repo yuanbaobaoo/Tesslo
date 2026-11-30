@@ -1,0 +1,149 @@
+// 造型皮肤：把项目里的 `md5.ext` 解析成可绘制的图片与几何信息。
+//
+// 渲染器只认 `md5ext`（帧协议如此），素材字节的解析在主线程做一次并缓存：
+// SVG / PNG / JPG 统一走 `Image`，由浏览器完成解码。
+
+/** 项目 JSON 里与造型有关的字段（其余字段不需要）。 */
+export interface CostumeJson {
+    readonly md5ext: string;
+    readonly rotationCenterX?: number;
+    readonly rotationCenterY?: number;
+    readonly bitmapResolution?: number;
+}
+
+/** 项目 JSON 里与目标有关的字段。 */
+export interface TargetJson {
+    readonly isStage?: boolean;
+    readonly costumes?: readonly CostumeJson[];
+}
+
+/** 项目 JSON 的最小投影。 */
+export interface ProjectJson {
+    readonly targets?: readonly TargetJson[];
+}
+
+/** 一个造型的绘制信息。 */
+export interface Skin {
+    /** 素材键。 */
+    readonly md5ext: string;
+    /** 解码后的图片。 */
+    readonly image: HTMLImageElement;
+    /** 物理像素宽（图片自身尺寸）。 */
+    readonly width: number;
+    /** 物理像素高。 */
+    readonly height: number;
+    /** 旋转中心 X（造型逻辑单位）。 */
+    readonly rotationCenterX: number;
+    /** 旋转中心 Y（造型逻辑单位）。 */
+    readonly rotationCenterY: number;
+    /** 位图分辨率（SVG 为 1）。 */
+    readonly bitmapResolution: number;
+}
+
+/** 加载图片：`Image.decode()` 在 WebKit / ArkWeb 上同样可用。 */
+const loadImage = async (url: string): Promise<HTMLImageElement> => {
+    const image = new Image();
+    image.decoding = 'async';
+    image.src = url;
+    await image.decode();
+    return image;
+};
+
+/** 一个项目的全部皮肤。 */
+export class ProjectSkins {
+    /** 素材键 → 皮肤。 */
+    private readonly skins = new Map<string, Skin>();
+    /** 加载失败的素材键。 */
+    private readonly failures: string[] = [];
+
+    /**
+     * @param skins - 已加载的皮肤。
+     * @param failures - 加载失败的素材键。
+     */
+    private constructor(skins: Map<string, Skin>, failures: string[]) {
+        for (const [key, skin] of skins) {
+            this.skins.set(key, skin);
+        }
+        this.failures = failures;
+    }
+
+    /**
+     * 按项目 JSON 加载全部造型。
+     *
+     * @param project - 项目 JSON 的最小投影。
+     * @param baseUrl - 素材根（以 `/` 结尾）。
+     * @returns 皮肤表。
+     */
+    static async load(project: ProjectJson, baseUrl: string): Promise<ProjectSkins> {
+        const skins = new Map<string, Skin>();
+        const failures: string[] = [];
+        const jobs: Promise<void>[] = [];
+        for (const target of project.targets ?? []) {
+            for (const costume of target.costumes ?? []) {
+                if (skins.has(costume.md5ext)) {
+                    continue;
+                }
+                jobs.push(
+                    ProjectSkins.loadOne(costume, baseUrl).then(
+                        skin => {
+                            skins.set(costume.md5ext, skin);
+                        },
+                        () => {
+                            failures.push(costume.md5ext);
+                        }
+                    )
+                );
+            }
+        }
+        await Promise.all(jobs);
+        return new ProjectSkins(skins, failures);
+    }
+
+    /**
+     * 加载单个造型。
+     *
+     * @param costume - 造型字段。
+     * @param baseUrl - 素材根。
+     * @returns 皮肤。
+     */
+    private static async loadOne(costume: CostumeJson, baseUrl: string): Promise<Skin> {
+        const image = await loadImage(new URL(costume.md5ext, baseUrl).href);
+        const resolution = costume.bitmapResolution ?? 1;
+        // SVG 的 width/height 可能缺失；缺失时按旋转中心的两倍兜底，
+        // 避免出现 300×150 的浏览器默认尺寸。
+        const width = image.naturalWidth > 0
+            ? image.naturalWidth
+            : (costume.rotationCenterX ?? 240) * 2;
+        const height = image.naturalHeight > 0
+            ? image.naturalHeight
+            : (costume.rotationCenterY ?? 180) * 2;
+        return {
+            md5ext: costume.md5ext,
+            image,
+            width,
+            height,
+            rotationCenterX: costume.rotationCenterX ?? width / 2,
+            rotationCenterY: costume.rotationCenterY ?? height / 2,
+            bitmapResolution: resolution
+        };
+    }
+
+    /**
+     * 取皮肤。
+     *
+     * @param md5ext - 素材键。
+     * @returns 皮肤；未加载到时为 undefined。
+     */
+    get(md5ext: string): Skin | undefined {
+        return this.skins.get(md5ext);
+    }
+
+    /**
+     * 加载失败的素材键。
+     *
+     * @returns 素材键列表。
+     */
+    failed(): readonly string[] {
+        return this.failures;
+    }
+}

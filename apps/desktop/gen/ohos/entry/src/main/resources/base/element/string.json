@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "module description"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "Tesslo 编辑器"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Tesslo"
+    }
+  ]
+}

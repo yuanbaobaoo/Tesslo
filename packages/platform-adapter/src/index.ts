@@ -10,6 +10,7 @@ export type {AssetStore, CreateProjectOptions, DeleteProjectOptions, PlatformAda
     ProjectStore, ProjectSummary, SnapshotContent} from './types.ts';
 export {asPlatformError, platformError} from './errors.ts';
 export type {PlatformError, PlatformErrorCode} from './errors.ts';
+export {hostInfo, isTauriHost, type HostInfo} from './desktop.ts';
 export {harmonyAdapter};
 export {browserAdapter};
 

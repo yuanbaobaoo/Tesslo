@@ -2,14 +2,35 @@
 name = "tesslo-desktop"
 version = "0.1.0"
 edition = "2021"
-description = "Tesslo 桌面壳（Tauri 2）"
+description = "Tesslo 桌面与鸿蒙壳（Tauri 2）"
+
+[lib]
+name = "tesslo_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
 
 [workspace]
 
+[features]
+# 构建期启用：Tauri 用内嵌的 frontendDist 起页面，而不是连 devUrl。
+# 必须由打包脚本显式打开（`tauri dev` 需要关闭）。
+custom-protocol = ["tauri/custom-protocol"]
+
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+tauri-build = { git = "https://github.com/Darkatse/tauri", rev = "ed12183b91ad7816193ad4f7d1f52d8d817cc675", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { git = "https://github.com/Darkatse/tauri", rev = "ed12183b91ad7816193ad4f7d1f52d8d817cc675", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+# Tauri 的鸿蒙分支（feat/open-harmony）只存在于社区 fork；桌面三系统
+# 与鸿蒙共用同一份壳代码，因此三个 crate 都必须锁定同一组提交。
+[patch.crates-io]
+tauri-runtime-wry = { git = "https://github.com/Darkatse/tauri", rev = "ed12183b91ad7816193ad4f7d1f52d8d817cc675" }
+wry = { git = "https://github.com/Darkatse/wry", rev = "2eebde3ed8cbb687348397667ccf572d9cbab1c9" }
+tao = { git = "https://github.com/Darkatse/tao", rev = "a6f06b5f05dceb16a983f64bdece6c93141850cb" }
+
+# 鸿蒙目标下 Tauri 的宏展开需要 napi-ohos；其它平台不引入。
+[target.'cfg(target_env = "ohos")'.dependencies]
+napi-ohos = "=1.2.0"
+napi-derive-ohos = "=1.2.0"

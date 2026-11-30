@@ -49,3 +49,10 @@ apps/host/ohos/build-profile*.local
 # signing:keygen 产物（含私钥，绝不入库）
 .certs/
 /.pnpm-store/
+
+# wasm 核心由 scripts/sync-core-wasm.mts 生成
+apps/ui/public/wasm/
+
+# Tauri-OHOS 生成工程：签名与本地 SDK 相关文件不入库
+apps/desktop/gen/ohos/build-profile.json5
+apps/desktop/gen/ohos/**/oh_modules/

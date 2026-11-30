@@ -15,8 +15,10 @@ export interface CoreExports {
     tesslo_alloc(length: number): number;
     /** 释放缓冲。 */
     tesslo_free(pointer: number, length: number): void;
-    /** 加载 project.json。 */
+    /** 加载 project.json（无渲染器语义）。 */
     tesslo_load(pointer: number, length: number): number;
+    /** 加载 project.json，并声明宿主已接渲染器。 */
+    tesslo_load_with_renderer(pointer: number, length: number): number;
     /** 点绿旗。 */
     tesslo_green_flag(): number;
     /** 停止全部。 */
@@ -60,6 +62,11 @@ export interface ExtensionDispatcher {
 export interface CoreSessionOptions {
     /** 扩展分发器。 */
     readonly host?: ExtensionDispatcher;
+    /**
+     * 是否声明宿主已接渲染器。
+     * 尺寸类积木在无渲染器时按官方 headless 语义不生效，播放端要开。
+     */
+    readonly renderer?: boolean;
 }
 
 /** 核心返回非零时的错误。 */
@@ -156,12 +163,16 @@ class HostBridge {
 export class CoreSession {
     /** 核心导出面。 */
     private readonly exports: CoreExports;
+    /** 是否按"宿主已接渲染器"加载作品。 */
+    private readonly hasRenderer: boolean;
 
     /**
      * @param exports - 核心导出面。
+     * @param hasRenderer - 是否按渲染器语义加载作品。
      */
-    private constructor(exports: CoreExports) {
+    private constructor(exports: CoreExports, hasRenderer: boolean) {
         this.exports = exports;
+        this.hasRenderer = hasRenderer;
     }
 
     /**
@@ -178,7 +189,7 @@ export class CoreSession {
         const instance = await WebAssembly.instantiate(module, bridge.imports());
         const exports = instance.exports as unknown as CoreExports;
         bridge.attach(exports);
-        return new CoreSession(exports);
+        return new CoreSession(exports, options.renderer === true);
     }
 
     /**
@@ -202,7 +213,9 @@ export class CoreSession {
             throw new CoreError('核心分配内存失败', 1);
         }
         new Uint8Array(this.exports.memory.buffer, pointer, bytes.length).set(bytes);
-        const code = this.exports.tesslo_load(pointer, bytes.length);
+        const code = this.hasRenderer
+            ? this.exports.tesslo_load_with_renderer(pointer, bytes.length)
+            : this.exports.tesslo_load(pointer, bytes.length);
         this.exports.tesslo_free(pointer, bytes.length);
         if (code !== 0) {
             throw new CoreError(`加载作品失败（返回码 ${code}）`, code);

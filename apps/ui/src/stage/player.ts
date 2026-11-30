@@ -1,0 +1,263 @@
+// 播放器：加载作品、驱动 wasm 核心的拍、把帧交给渲染器。
+//
+// 一拍一次 `tick(now)`；核心内部按自己的步长累积，宿主只需给单调时钟。
+// 运行状态通过回调交给 Vue 组件，播放器本身不依赖任何 UI 框架。
+
+import {CoreSession, type Frame} from '@tesslo/runtime';
+
+import {CanvasRenderer, STAGE_HEIGHT, STAGE_WIDTH} from './canvas-renderer.ts';
+import {ProjectSkins, type ProjectJson} from './project-skins.ts';
+
+/** 舞台上的一个目标（给列表用）。 */
+export interface PlayerTarget {
+    /** 稳定 ID。 */
+    readonly id: string;
+    /** 名称。 */
+    readonly name: string;
+    /** 是否舞台。 */
+    readonly isStage: boolean;
+    /** 是否可见。 */
+    readonly visible: boolean;
+}
+
+/** 播放器对外暴露的快照。 */
+export interface PlayerState {
+    /** 是否正在运行（绿旗后）。 */
+    readonly running: boolean;
+    /** 已执行的原语步数。 */
+    readonly steps: number;
+    /** 仍在运行的线程数。 */
+    readonly threads: number;
+    /** 目标列表（含克隆体）。 */
+    readonly targets: readonly PlayerTarget[];
+    /** 最近一次错误。 */
+    readonly error: string;
+}
+
+/** 官方 Scratch 键名映射（与 `scratch-vm/src/io/keyboard.js` 一致）。 */
+const keyName = (event: KeyboardEvent): string | null => {
+    switch (event.key) {
+        case ' ':
+            return 'space';
+        case 'ArrowLeft':
+            return 'left arrow';
+        case 'ArrowUp':
+            return 'up arrow';
+        case 'ArrowRight':
+            return 'right arrow';
+        case 'ArrowDown':
+            return 'down arrow';
+        case 'Enter':
+            return 'enter';
+        default:
+            break;
+    }
+    if (event.key.length === 1) {
+        return event.key.toUpperCase();
+    }
+    return null;
+};
+
+/** 一个已加载作品的播放会话。 */
+export class Player {
+    /** 主画布。 */
+    private readonly canvas: HTMLCanvasElement;
+    /** 渲染器。 */
+    private readonly renderer: CanvasRenderer;
+    /** 状态回调。 */
+    private readonly onState: (state: PlayerState) => void;
+    /** 核心会话。 */
+    private session: CoreSession | null = null;
+    /** 皮肤表。 */
+    private skins: ProjectSkins | null = null;
+    /** 最近一帧（点击命中测试用）。 */
+    private frame: Frame | null = null;
+    /** 播放循环的定时器句柄；null 表示未运行。 */
+    private timer: number | null = null;
+    /** 是否已点绿旗。 */
+    private running = false;
+
+    /**
+     * @param canvas - 舞台画布。
+     * @param onState - 状态回调。
+     */
+    public constructor(canvas: HTMLCanvasElement, onState: (state: PlayerState) => void) {
+        this.canvas = canvas;
+        this.renderer = new CanvasRenderer(canvas);
+        this.onState = onState;
+        canvas.addEventListener('pointerdown', this.handlePointer);
+        window.addEventListener('keydown', this.handleKey);
+        window.addEventListener('resize', this.handleResize);
+    }
+
+    /** 释放监听与循环。 */
+    public dispose(): void {
+        this.clearTimer();
+        this.canvas.removeEventListener('pointerdown', this.handlePointer);
+        window.removeEventListener('keydown', this.handleKey);
+        window.removeEventListener('resize', this.handleResize);
+        this.session = null;
+        this.skins = null;
+    }
+
+    /**
+     * 载入作品。
+     *
+     * @param projectJson - `project.json` 文本。
+     * @param assetBase - 素材根（以 `/` 结尾）。
+     */
+    public async load(projectJson: string, assetBase: string): Promise<void> {
+        const project = JSON.parse(projectJson) as ProjectJson;
+        this.skins = await ProjectSkins.load(project, assetBase);
+        const source = await fetch(new URL('wasm/tesslo_core.wasm', document.baseURI));
+        if (!source.ok) {
+            throw new Error(`读取 wasm 失败：${source.status}`);
+        }
+        this.session = await CoreSession.create(await source.arrayBuffer(), {renderer: true});
+        this.session.loadProject(projectJson);
+        this.running = false;
+        this.emit('');
+        this.drawOnce();
+    }
+
+    /** 点绿旗并开始播放。 */
+    public start(): void {
+        if (this.session === null) {
+            return;
+        }
+        try {
+            this.session.greenFlag();
+            this.running = true;
+            this.emit('');
+            // ArkWeb 的 WebView 在部分窗口形态下不派发 requestAnimationFrame；
+            // 用定时器驱动拍，帧率由核心的 stepTime 决定，不依赖 vsync。
+            this.schedule();
+        } catch (cause) {
+            this.emit(cause instanceof Error ? cause.message : String(cause));
+        }
+    }
+
+    /** 停止全部脚本，保留当前画面。 */
+    public stop(): void {
+        this.running = false;
+        this.clearTimer();
+        if (this.session !== null) {
+            try {
+                this.session.stopAll();
+            } catch (cause) {
+                this.emit(cause instanceof Error ? cause.message : String(cause));
+            }
+        }
+        this.emit('');
+    }
+
+    /** 重画画笔层之外的一帧（停止后也保留画面）。 */
+    private drawOnce(): void {
+        if (this.session === null || this.skins === null) {
+            return;
+        }
+        const frame = this.session.frame();
+        this.frame = frame;
+        this.renderer.draw(frame, this.skins);
+    }
+
+    /** 安排下一拍。 */
+    private schedule(): void {
+        if (this.timer !== null) {
+            return;
+        }
+        this.timer = window.setTimeout(this.loop, 16);
+    }
+
+    /** 取消播放循环。 */
+    private clearTimer(): void {
+        if (this.timer !== null) {
+            window.clearTimeout(this.timer);
+            this.timer = null;
+        }
+    }
+
+    /** 推进一拍并重绘；循环期间持续安排下一拍。 */
+    private readonly loop = (): void => {
+        this.timer = null;
+        if (this.session === null || this.skins === null) {
+            return;
+        }
+        try {
+            this.session.tick(performance.now());
+            const frame = this.session.frame();
+            this.frame = frame;
+            this.renderer.draw(frame, this.skins);
+            this.emit('');
+            this.schedule();
+        } catch (cause) {
+            this.running = false;
+            this.emit(cause instanceof Error ? cause.message : String(cause));
+        }
+    };
+
+    /** 点击舞台：命中测试后注入点击帽子。 */
+    private readonly handlePointer = (event: PointerEvent): void => {
+        if (this.session === null || this.frame === null || this.skins === null) {
+            return;
+        }
+        const rect = this.canvas.getBoundingClientRect();
+        const stageX = ((event.clientX - rect.left) / rect.width) * STAGE_WIDTH - STAGE_WIDTH / 2;
+        const stageY = STAGE_HEIGHT / 2 - ((event.clientY - rect.top) / rect.height) * STAGE_HEIGHT;
+        const targetId = this.renderer.hitTest(this.frame, this.skins, stageX, stageY);
+        if (targetId === null) {
+            return;
+        }
+        try {
+            this.session.click(targetId);
+        } catch (cause) {
+            this.emit(cause instanceof Error ? cause.message : String(cause));
+        }
+    };
+
+    /** 键盘：归一化后注入按键帽子。 */
+    private readonly handleKey = (event: KeyboardEvent): void => {
+        if (this.session === null) {
+            return;
+        }
+        const key = keyName(event);
+        if (key === null) {
+            return;
+        }
+        try {
+            this.session.keyPress(key);
+        } catch (cause) {
+            this.emit(cause instanceof Error ? cause.message : String(cause));
+        }
+    };
+
+    /** 窗口尺寸变化时重建画布。 */
+    private readonly handleResize = (): void => {
+        this.renderer.resize();
+        this.drawOnce();
+    };
+
+    /**
+     * 上报状态。
+     *
+     * @param error - 最近错误；空串表示正常。
+     */
+    private emit(error: string): void {
+        const session = this.session;
+        const targets = this.frame === null
+            ? []
+            : this.frame.targets.map(target => ({
+                id: target.id,
+                name: target.name,
+                isStage: target.isStage,
+                visible: target.visible
+            }));
+        this.onState({
+            running: this.running,
+            steps: session === null ? 0 : session.steps(),
+            threads: this.frame === null ? 0 : this.frame.threadCount,
+            targets,
+            error
+        });
+    }
+}

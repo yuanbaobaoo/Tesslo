@@ -89,7 +89,36 @@ pub unsafe extern "C" fn tesslo_load(ptr: *const u8, len: usize) -> i32 {
         Ok(text) => text,
         Err(code) => return code,
     };
-    let project = match Project::from_json_str(&text) {
+    load_text(&text, false)
+}
+
+/// 加载 `project.json`，并声明"宿主已接渲染器"。
+///
+/// 与 `tesslo_load` 的差异只有 `Runtime::has_renderer`：尺寸类积木在
+/// 无渲染器时按官方 headless 语义不生效，播放端必须用本入口。
+///
+/// @param ptr - 文本起始。
+/// @param len - 字节数。
+/// @returns 0 成功；非 0 失败（错误文本用 `tesslo_error_*` 取）。
+///
+/// # Safety
+/// `ptr` 必须指向至少 `len` 字节的可读内存。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tesslo_load_with_renderer(ptr: *const u8, len: usize) -> i32 {
+    let text = match read_text(ptr, len) {
+        Ok(text) => text,
+        Err(code) => return code,
+    };
+    load_text(&text, true)
+}
+
+/// 加载项目文本并建立运行时。
+///
+/// @param text - `project.json` 文本。
+/// @param has_renderer - 是否声明宿主已接渲染器。
+/// @returns 0 成功；2 项目非法。
+fn load_text(text: &str, has_renderer: bool) -> i32 {
+    let project = match Project::from_json_str(text) {
         Ok(project) => project,
         Err(error) => {
             set_error(error.to_string());
@@ -98,8 +127,7 @@ pub unsafe extern "C" fn tesslo_load(ptr: *const u8, len: usize) -> i32 {
     };
     STATE.with(|state| {
         let mut state = state.borrow_mut();
-        // 无渲染器：与差分基准同一语义。
-        let mut runtime = Runtime::new(project, false, Box::new(OnePassClock::default()));
+        let mut runtime = Runtime::new(project, has_renderer, Box::new(OnePassClock::default()));
         #[cfg(target_arch = "wasm32")]
         runtime.set_extension_host(Box::new(host::WasmHost));
         runtime.green_flag();

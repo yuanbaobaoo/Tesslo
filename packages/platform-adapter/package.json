@@ -9,5 +9,8 @@
   "types": "src/index.ts",
   "exports": {
     ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.9.0"
   }
 }

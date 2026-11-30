@@ -21,7 +21,17 @@ export {
     type MoveEvent
 } from './bridge/events.ts';
 export {childOf, escapeXml, parseXml, serializeXml, XmlError, type XmlNode} from './bridge/xml.ts';
-export {decodeFrame, FRAME_MAGIC, FRAME_VERSION, FrameError, type Frame, type FrameTarget} from './wasm/frame.ts';
+export {
+    decodeFrame,
+    FRAME_MAGIC,
+    FRAME_VERSION,
+    FrameError,
+    type Frame,
+    type FrameTarget,
+    type FrameThread,
+    type PenCommand,
+    type PenState
+} from './wasm/frame.ts';
 export {CoreError, CoreSession, type CoreExports} from './wasm/session.ts';
 export {signatureOfTargets, VmFacade, type TargetView, type VmCore, type VmFacadeOptions, type VmListener} from './facade/vm-facade.ts';
 export {RenderAdapter, type RendererLike, type SkinResolver} from './render/render-adapter.ts';
