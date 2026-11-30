@@ -954,3 +954,24 @@ body {
     stroke-linecap: round;
     pointer-events: none;
 }
+
+/* WebGL 后端的舞台叠层（气泡） */
+.stage-panel__canvas {
+    position: relative;
+}
+
+.stage-panel__canvas canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+.stage-panel__canvas .stage-panel__overlay {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    aspect-ratio: auto;
+    background: transparent;
+    pointer-events: none;
+}

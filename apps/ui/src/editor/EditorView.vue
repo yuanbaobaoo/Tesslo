@@ -67,6 +67,7 @@ const state = ref<PlayerState>({
     targets: [],
     soundsPlayed: 0,
     audioError: '',
+    renderer: '',
     error: ''
 });
 // 载入错误
@@ -1919,6 +1920,10 @@ const switchCostume = (event: Event): void => {
                     <div>
                         <dt>声音</dt>
                         <dd>{{ state.soundsPlayed }}</dd>
+                    </div>
+                    <div>
+                        <dt>渲染</dt>
+                        <dd>{{ state.renderer === '' ? '—' : state.renderer }}</dd>
                     </div>
                 </dl>
                 <p

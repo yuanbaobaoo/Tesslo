@@ -857,8 +857,9 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
       帧率、画笔与特效对等
       （2026-11-30：**前半完成**——Rust 显示列表（舞台/角色/图层顺序/
       旋转/翻转/透明度/亮度）与命中测试、wasm ABI、Canvas2D 执行后端、
-      5 个单测；WebGL 后端、皮肤/纹理管理与 SVG 栅格化、画笔皮肤、
-      像素级命中仍待做）
+      5 个单测；**WebGL 后端已实现**并桌面验证（纹理缓存、变换/透明度/
+      亮度着色器、画笔层纹理、气泡 2D 叠层、Canvas2D 自动回退）；SVG
+      栅格化、像素级命中仍待做）
 - [ ] S2 积木引擎：模型/布局/吸附/序列化；Vue 只做绘制与输入；
       XML/回环兼容
       （2026-11-30：**可编辑工作区第一版**——`packages/blocks` 排脚本
@@ -943,7 +944,7 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
 | R3 原语移植 | **144/146** | 运动/数据/运算/外观/侦测/列表/画笔/克隆/过程/warp/边缘反弹/日期时间/声音/Scratch 2 遗留控制与计数器已通；仅缺像素级碰到颜色（2） |
 | R4 wasm 出口与门面 | 部分 | C ABI、帧 v10、`CoreSession`、Rust 显示列表/命中、`VmFacade` 第一批、编辑器属性面板（重载式）；patch ABI 与积木拖拽未做 |
 | R5 扩展宿主 | 核心完成 | 宿主回调 + JSON + 超时/异常；真实扩展 `getInfo()`/`util` 适配与第三方加载未做 |
-| S 剩余模块 Rust 重写 | 部分 | `packages/assets`、`project`、`render`、`blocks`（布局 + 调色板/拖动/吸附/中间插入/删除/撤销/变量/菜单/输入槽/报告器嵌套与编辑）已建立；paint / audio-engine 与 WebGL 后端未做 |
+| S 剩余模块 Rust 重写 | 部分 | `packages/assets`、`project`、`render`（Canvas2D + WebGL）、`blocks`（布局 + 调色板/拖动/吸附/中间插入/删除/撤销/变量/菜单/输入槽/报告器嵌套与编辑）已建立；paint / audio-engine 与 SVG 栅格化未做 |
 | R6 切换与注销 | 未开始 | 产品仍用 `scratch-vm`；`vendor/scratch` 尚未注销 |
 
 ```text
@@ -1109,6 +1110,16 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
   参数行步进在桌面浏览器验证（随机数 1 到 10 → +1 → 1 到 11）。
 
     ![报告器面板与取出](assets/p3-ohos-blocks-reporter-edit-2026-11-30.jpg)
+
+- **S1 后半：WebGL 后端（2026-11-30）**：`WebGLRenderer` 消费 Rust
+  显示列表：按 md5ext 缓存纹理、3×3 矩阵变换、透明度/亮度 uniform、
+  画笔层上传为纹理插在舞台与角色间、气泡画在 2D 覆盖层；WebGL 不可用
+  时自动回退 Canvas2D，状态栏显示当前后端。桌面 Chromium 验证渲染正确
+  （猫正立、方向 90）；**鸿蒙模拟器 ArkWeb 无法创建 WebGL/WebGL2 上下文，
+  回退 canvas2d**，应用功能正常。像素级碰到颜色仍需 WebGL 像素缓冲，
+  但 ArkWeb 当前不具备。
+
+    ![桌面 WebGL 后端](assets/p3-webgl-desktop-2026-11-30.png)
 
 - **S2 中间插入（2026-11-30）**：拖动脚本时，若指针落在另一段脚本
   的积木上，显示橙色插入线；松手把目标积木（及后续链）接到被拖脚本

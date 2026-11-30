@@ -27,6 +27,8 @@ const cssColor = (color: readonly [number, number, number, number]): string => {
 
 /** 舞台渲染器。 */
 export class CanvasRenderer {
+    /** 渲染器类型（UI 显示用）。 */
+    public readonly kind = 'canvas2d' as const;
     /** 主画布。 */
     private readonly canvas: HTMLCanvasElement;
     /** 主上下文。 */

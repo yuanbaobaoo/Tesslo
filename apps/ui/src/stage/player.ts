@@ -8,6 +8,7 @@ import {CoreSession, type BlockElement, type Frame} from '@tesslo/runtime';
 import {AudioPlayer} from './audio.ts';
 import type {AssetCache} from './assets.ts';
 import {CanvasRenderer, STAGE_HEIGHT, STAGE_WIDTH} from './canvas-renderer.ts';
+import {WebGLRenderer} from './webgl-renderer.ts';
 import {ProjectSkins, type ProjectJson} from './project-skins.ts';
 
 /** 舞台上的一个目标（给列表用）。 */
@@ -36,6 +37,8 @@ export interface PlayerState {
     readonly soundsPlayed: number;
     /** 最近一次音频错误。 */
     readonly audioError: string;
+    /** 当前渲染后端。 */
+    readonly renderer: 'webgl' | 'canvas2d' | '';
     /** 最近一次错误。 */
     readonly error: string;
 }
@@ -68,8 +71,10 @@ const keyName = (event: KeyboardEvent): string | null => {
 export class Player {
     /** 主画布。 */
     private readonly canvas: HTMLCanvasElement;
-    /** 渲染器。 */
-    private readonly renderer: CanvasRenderer;
+    /** 渲染器（WebGL 失败时退回 Canvas2D）。 */
+    private readonly renderer: CanvasRenderer | WebGLRenderer;
+    /** 气泡覆盖画布（仅 WebGL 使用）。 */
+    private readonly overlay: HTMLCanvasElement;
     /** 状态回调。 */
     private readonly onState: (state: PlayerState) => void;
     /** 核心会话。 */
@@ -97,7 +102,15 @@ export class Player {
      */
     public constructor(canvas: HTMLCanvasElement, onState: (state: PlayerState) => void) {
         this.canvas = canvas;
-        this.renderer = new CanvasRenderer(canvas);
+        const overlay = document.createElement('canvas');
+        overlay.className = 'stage-panel__overlay';
+        canvas.parentElement?.appendChild(overlay);
+        this.overlay = overlay;
+        try {
+            this.renderer = new WebGLRenderer(canvas, overlay);
+        } catch {
+            this.renderer = new CanvasRenderer(canvas);
+        }
         this.onState = onState;
         canvas.addEventListener('pointerdown', this.handlePointerDown);
         canvas.addEventListener('pointermove', this.handlePointerMove);
@@ -109,6 +122,7 @@ export class Player {
 
     /** 释放监听与循环。 */
     public dispose(): void {
+        this.overlay?.remove();
         this.clearTimer();
         this.canvas.removeEventListener('pointerdown', this.handlePointerDown);
         this.canvas.removeEventListener('pointermove', this.handlePointerMove);
@@ -394,6 +408,7 @@ export class Player {
             targets,
             soundsPlayed: audio?.played ?? 0,
             audioError: audio?.error ?? '',
+            renderer: this.renderer.kind,
             error
         });
     }
