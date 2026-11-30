@@ -820,6 +820,10 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
       setEditingTarget、事件 on/off/addListener/removeListener/emit/
       targetsUpdate；资源、外设、扩展仍未接）
 - [ ] 编辑链路：拖积木、改造型、加角色、开关监视器、绿旗、停止
+      （2026-11-30：**第一批**——角色属性面板（名字/造型/X/Y/方向/
+      大小/显示）修改工程 JSON 后重载核心；保存→重启→重开验证
+      “隐藏”持久化。重载式编辑在改动较大时会重置运行状态，正式版
+      改走 patch ABI；积木拖拽、加角色/造型仍未做）
 - [ ] 保存链路：核心导出 `project.json` 等价物，接 `TessloStorage`
 
 **R5 扩展宿主**
@@ -900,7 +904,7 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
 | R1 模型与积木数据桥 | ✅（变量/注释事件待补） | XML↔积木、影子块、mutation、事件增量；迁移期桥，S2 由 Rust 积木引擎取代 |
 | R2 调度与编译 | ✅ 主体 | 单执行体、帽子重启/忽略、克隆上限、广播并等待、边沿帽子、发光数据 |
 | R3 原语移植 | **138/146** | 运动/数据/运算/外观/侦测/列表/画笔/克隆/过程/warp/边缘反弹/日期时间/声音播放与音效已通；缺像素级碰到颜色与 Scratch 2 遗留控制积木 |
-| R4 wasm 出口与门面 | 部分 | C ABI、帧 v9、`CoreSession`、渲染适配（假渲染器）、`VmFacade` 第一批；Tauri 宿主接线未做 |
+| R4 wasm 出口与门面 | 部分 | C ABI、帧 v10、`CoreSession`、Rust 显示列表/命中、`VmFacade` 第一批、编辑器属性面板（重载式）；patch ABI 与积木拖拽未做 |
 | R5 扩展宿主 | 核心完成 | 宿主回调 + JSON + 超时/异常；真实扩展 `getInfo()`/`util` 适配与第三方加载未做 |
 | S 剩余模块 Rust 重写 | 部分 | `packages/assets`、`packages/project`、`packages/render`（S1 前半：显示列表 + 命中测试）已建立；block-engine / paint / audio-engine 与 WebGL 后端未做 |
 | R6 切换与注销 | 未开始 | 产品仍用 `scratch-vm`；`vendor/scratch` 尚未注销 |
@@ -1003,6 +1007,14 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
   气泡/声音全部正常（步数 1443 / 线程 2 / 声音 8）。
 
     ![鸿蒙模拟器：Rust 显示列表渲染](assets/p3-ohos-rust-render-2026-11-30.jpg)
+
+- **编辑链路第一批（2026-11-30 复核）**：编辑器侧栏选中角色后可改
+  名字/造型/X/Y/方向/大小/显示；改动写回工程 JSON 并重载核心立即
+  反映到舞台。模拟器上关闭“显示”→ 保存 → 强杀重启 → 重开作品，
+  角色仍隐藏、复选框仍为关。数值输入在模拟器上受 `uinput -t`
+  注入限制，浏览器里已验证（X 0 → 150）。
+
+    ![编辑器属性面板（隐藏状态已持久化）](assets/p3-ohos-editor-2026-11-30.jpg)
 
 - **D4 导出（2026-11-30 复核）**：打开作品 → 点“导出”，页面用
   `@tesslo/formats` 组 `.sb3`（project.json + 全部素材 + tesslo.json），

@@ -464,3 +464,68 @@ body {
 .sidebar__hint {
     word-break: break-all;
 }
+
+/* —— 角色属性面板 —— */
+.sprite-list__item {
+    width: 100%;
+    border: 0;
+    color: inherit;
+    font-family: inherit;
+    font-size: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.sprite-list__item--active {
+    outline: 2px solid var(--t-motion-primary);
+    outline-offset: -2px;
+}
+
+.inspector {
+    margin-bottom: var(--t-space-lg);
+    padding-top: var(--t-space);
+    border-top: 1px solid var(--t-ui-black-transparent);
+}
+
+.inspector h2 {
+    margin: 0 0 var(--t-space);
+    font-size: var(--t-font-size-md);
+}
+
+.inspector__row {
+    display: flex;
+    gap: var(--t-space);
+}
+
+.inspector__field {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+    margin-bottom: var(--t-space);
+    font-size: var(--t-font-size-sm);
+    color: var(--t-text-primary-transparent);
+}
+
+.inspector__field input,
+.inspector__field select {
+    width: 100%;
+    min-width: 0;
+    min-height: var(--t-touch-target);
+    padding: 0 var(--t-space);
+    border: 1px solid var(--t-ui-black-transparent);
+    border-radius: var(--t-radius);
+    color: var(--t-text-primary);
+    background: var(--t-ui-white);
+    font-family: inherit;
+    font-size: var(--t-font-size-md);
+}
+
+.inspector__check {
+    display: flex;
+    align-items: center;
+    gap: var(--t-space);
+    min-height: var(--t-touch-target);
+    font-size: var(--t-font-size-md);
+}

@@ -233,6 +233,19 @@ const exportSb3 = async (): Promise<void> => {
     }
 };
 
+/**
+ * 编辑器改了工程 JSON：同步到当前作品（保存时写这份）。
+ *
+ * @param projectJson - 新的工程 JSON。
+ */
+const updateProject = (projectJson: string): void => {
+    const project = current.value;
+    if (project === null) {
+        return;
+    }
+    current.value = {...project, projectJson};
+};
+
 /** 回到作品库。 */
 const toLibrary = (): void => {
     view.value = 'library';
@@ -306,6 +319,7 @@ onMounted(async () => {
         :host-error="hostError"
         @save="save"
         @export="exportSb3"
+        @update="updateProject"
         @back="toLibrary"
     />
     <main

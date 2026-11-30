@@ -152,6 +152,40 @@ export class Player {
         this.drawOnce();
     }
 
+    /**
+     * 重新加载工程（编辑后立即刷新舞台，不自动跑脚本）。
+     *
+     * @param projectJson - 新的 `project.json`。
+     */
+    public reload(projectJson: string): void {
+        if (this.session === null || this.skins === null) {
+            return;
+        }
+        this.clearTimer();
+        this.running = false;
+        try {
+            this.session.loadProject(projectJson);
+            // 加载入口会点一次绿旗；编辑器里先清掉线程，等用户按绿旗。
+            this.session.stopAll();
+            this.session.setTimezone(-new Date().getTimezoneOffset());
+            for (const skin of this.skins.all()) {
+                this.session.setCostumeSize(skin.md5ext, skin.width, skin.height);
+                this.session.registerSkin(skin.md5ext, {
+                    id: skin.id,
+                    width: skin.width,
+                    height: skin.height,
+                    rotationX: skin.rotationCenterX,
+                    rotationY: skin.rotationCenterY,
+                    resolution: skin.bitmapResolution
+                });
+            }
+            this.drawOnce();
+            this.emit('');
+        } catch (cause) {
+            this.emit(cause instanceof Error ? cause.message : String(cause));
+        }
+    }
+
     /** 点绿旗并开始播放。 */
     public start(): void {
         if (this.session === null) {
