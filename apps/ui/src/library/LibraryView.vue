@@ -32,11 +32,21 @@ const draft = ref('');
 const fileInput = ref<HTMLInputElement | null>(null);
 // 只显示收藏
 const onlyFavorites = ref(false);
+// 搜索词
+const query = ref('');
+// 排序：最近更新 / 名称
+const sortMode = ref<'recent' | 'name'>('recent');
 
-/** 按收藏过滤后的作品。 */
-const visibleItems = computed(() => onlyFavorites.value
-    ? props.items.filter(item => item.favorite)
-    : props.items);
+/** 过滤 + 排序后的作品。 */
+const visibleItems = computed(() => {
+    const keyword = query.value.trim().toLowerCase();
+    const items = props.items
+        .filter(item => !onlyFavorites.value || item.favorite)
+        .filter(item => keyword === '' || item.name.toLowerCase().includes(keyword));
+    return [...items].sort((left, right) => sortMode.value === 'name'
+        ? left.name.localeCompare(right.name, 'zh-CN')
+        : right.updatedAt.localeCompare(left.updatedAt));
+});
 
 /** 提交新建。 */
 const submitCreate = (): void => {
@@ -104,6 +114,21 @@ const confirmRemove = (id: string): void => {
             <div class="library__head">
                 <h2>我的作品</h2>
                 <div class="library__head-actions">
+                    <input
+                        v-model="query"
+                        class="library__search"
+                        type="search"
+                        placeholder="搜索作品"
+                        aria-label="搜索作品"
+                    >
+                    <select
+                        v-model="sortMode"
+                        class="library__sort"
+                        aria-label="排序"
+                    >
+                        <option value="recent">最近更新</option>
+                        <option value="name">名称</option>
+                    </select>
                     <button
                         type="button"
                         class="library__ghost"

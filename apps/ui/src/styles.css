@@ -1293,3 +1293,19 @@ button.sidebar__sound {
     color: var(--t-text-secondary);
     font-size: var(--t-font-size-sm);
 }
+
+.library__search {
+    width: 10rem;
+    padding: 0.45rem 0.6rem;
+    border: 1px solid var(--t-border);
+    border-radius: var(--t-radius-md);
+    font-family: inherit;
+}
+
+.library__sort {
+    padding: 0.45rem 0.5rem;
+    border: 1px solid var(--t-border);
+    border-radius: var(--t-radius-md);
+    background: var(--t-ui-white);
+    font-family: inherit;
+}
