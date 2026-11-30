@@ -13,7 +13,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
     'move-script': [scriptId: string, x: number, y: number];
-    'insert-script': [scriptId: string, blockId: string, role: 'next' | 'substack'];
+    'insert-script': [scriptId: string, blockId: string, role: 'next' | 'substack' | 'before'];
     'select-block': [blockId: string, scriptId: string, x: number, y: number];
     'select-slot': [slot: {
         blockId: string;
@@ -29,9 +29,10 @@ const emit = defineEmits<{
 /** 吸附目标：连接点所属积木与类型。 */
 interface ConnectorTarget {
     readonly blockId: string;
-    readonly role: 'next' | 'substack';
+    readonly role: 'next' | 'substack' | 'before';
     readonly x: number;
     readonly y: number;
+    readonly width: number;
 }
 
 // 当前拖拽状态；null 表示没在拖
@@ -123,7 +124,7 @@ const nearestConnector = (x: number, y: number, scriptId: string): ConnectorTarg
         const distance = Math.hypot(element.x - x, element.y - y);
         if (distance < bestDistance) {
             bestDistance = distance;
-            best = {blockId: element.text, role, x: element.x, y: element.y};
+            best = {blockId: element.text, role, x: element.x, y: element.y, width: 0};
         }
     }
     return best;
@@ -145,6 +146,26 @@ const selectedBounds = computed(() => {
     const maxY = Math.max(...blocks.map(element => element.y + element.h));
     return {x: minX - 3, y: minY - 3, width: maxX - minX + 6, height: maxY - minY + 6};
 });
+
+/**
+ * 指针下的积木（用于“插到它前面”）。
+ *
+ * @param x - 工作区 X。
+ * @param y - 工作区 Y。
+ * @param scriptId - 正在拖的脚本。
+ * @returns 目标；没有为 null。
+ */
+const blockBefore = (x: number, y: number, scriptId: string): ConnectorTarget | null => {
+    for (const element of [...props.elements].reverse()) {
+        if (element.kind !== 'block' || element.scriptId === scriptId || element.scriptId === '') {
+            continue;
+        }
+        if (x >= element.x && x <= element.x + element.w && y >= element.y && y <= element.y + element.h) {
+            return {blockId: element.blockId, role: 'before', x: element.x, y: element.y, width: element.w};
+        }
+    }
+    return null;
+};
 
 /** 屏幕坐标 → 工作区坐标。 */
 const pointOf = (event: PointerEvent): {x: number; y: number} => {
@@ -250,7 +271,8 @@ const onPointerMove = (event: PointerEvent): void => {
     const point = pointOf(event);
     state.dx = point.x - state.startX;
     state.dy = point.y - state.startY;
-    state.target = nearestConnector(point.x, point.y, state.scriptId);
+    state.target = nearestConnector(point.x, point.y, state.scriptId)
+        ?? blockBefore(point.x, point.y, state.scriptId);
 };
 
 /** 抬起：位移足够时提交。 */
@@ -344,11 +366,19 @@ const onPointerUp = (event: PointerEvent): void => {
                 class="block-canvas__selection"
             />
             <circle
-                v-if="drag !== null && drag.target !== null"
+                v-if="drag !== null && drag.target !== null && drag.target.role !== 'before'"
                 :cx="drag.target.x"
                 :cy="drag.target.y"
                 r="9"
                 class="block-canvas__drop"
+            />
+            <line
+                v-else-if="drag !== null && drag.target !== null"
+                :x1="drag.target.x"
+                :x2="drag.target.x + drag.target.width"
+                :y1="drag.target.y"
+                :y2="drag.target.y"
+                class="block-canvas__insert"
             />
         </svg>
     </div>

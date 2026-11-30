@@ -1237,7 +1237,11 @@ const moveScript = (scriptId: string, x: number, y: number): void => {
  * @param blockId - 目标连接点所属积木。
  * @param role - `next` 追加到堆叠；`substack` 放进 C 形嘴部。
  */
-const insertScript = (scriptId: string, blockId: string, role: 'next' | 'substack'): void => {
+const insertScript = (
+    scriptId: string,
+    blockId: string,
+    role: 'next' | 'substack' | 'before'
+): void => {
     const project = cloneProject();
     const target = project.targets[selectedIndex.value];
     const blocks = target?.blocks as Record<string, Record<string, unknown>> | undefined;
@@ -1251,6 +1255,70 @@ const insertScript = (scriptId: string, blockId: string, role: 'next' | 'substac
     }
     // 帽子块只能独立成脚本。
     if (/^(event_when|control_start_as_clone|procedures_definition)/.test(String(root['opcode']))) {
+        return;
+    }
+    if (role === 'before') {
+        // 插到目标积木前面：把目标接到被拖脚本的末尾。
+        if (/^(event_when|control_start_as_clone|procedures_definition)/.test(String(container['opcode']))) {
+            return;
+        }
+        let tailId = scriptId;
+        const visited = new Set<string>();
+        while (!visited.has(tailId)) {
+            visited.add(tailId);
+            const next = blocks[tailId]?.['next'];
+            if (typeof next !== 'string' || blocks[next] === undefined) {
+                break;
+            }
+            tailId = next;
+        }
+        const tail = blocks[tailId];
+        const parentId = typeof container['parent'] === 'string' ? container['parent'] : undefined;
+        const topLevel = container['topLevel'] === true;
+        if (tail === undefined) {
+            return;
+        }
+        if (topLevel) {
+            root['topLevel'] = true;
+            root['parent'] = null;
+            root['x'] = typeof container['x'] === 'number' ? container['x'] : 40;
+            root['y'] = typeof container['y'] === 'number' ? container['y'] : 0;
+        } else if (parentId !== undefined) {
+            const parent = blocks[parentId];
+            if (parent === undefined) {
+                return;
+            }
+            if (parent['next'] === blockId) {
+                parent['next'] = scriptId;
+            } else {
+                const inputs = parent['inputs'] as Record<string, unknown> | undefined;
+                let spliced = false;
+                for (const [name, value] of Object.entries(inputs ?? {})) {
+                    if (Array.isArray(value) && value[1] === blockId) {
+                        const replacement = [...value];
+                        replacement[1] = scriptId;
+                        inputs![name] = replacement;
+                        spliced = true;
+                    }
+                }
+                if (!spliced) {
+                    return;
+                }
+            }
+            root['topLevel'] = false;
+            root['parent'] = parentId;
+            delete root['x'];
+            delete root['y'];
+        } else {
+            return;
+        }
+        tail['next'] = blockId;
+        container['parent'] = tailId;
+        delete container['topLevel'];
+        delete container['x'];
+        delete container['y'];
+        commit(project);
+        selectedBlock.value = null;
         return;
     }
     if (role === 'next' && container['next'] != null) {

@@ -946,3 +946,11 @@ body {
     background: var(--t-ui-white);
     box-shadow: var(--t-shadow-card);
 }
+
+/* 拖动脚本到积木上方：插入线 */
+.block-canvas__insert {
+    stroke: var(--t-motion-primary);
+    stroke-width: 4;
+    stroke-linecap: round;
+    pointer-events: none;
+}
