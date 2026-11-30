@@ -330,6 +330,79 @@ pub extern "C" fn tesslo_tick(now_ms: f64) -> i32 {
     })
 }
 
+/// 登记造型尺寸（宿主解码图片后回填，供边缘反弹/包围盒使用）。
+///
+/// @param ptr - `md5ext` 文本起始。
+/// @param len - 字节数。
+/// @param width - 物理像素宽。
+/// @param height - 物理像素高。
+/// @returns 0 成功；3 表示尚未加载项目；5 表示编码非法。
+///
+/// # Safety
+/// `ptr` 必须指向至少 `len` 字节的可读内存。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tesslo_set_costume_size(
+    ptr: *const u8,
+    len: usize,
+    width: f64,
+    height: f64,
+) -> i32 {
+    let text = match read_text(ptr, len) {
+        Ok(text) => text,
+        Err(code) => return code,
+    };
+    STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        match state.runtime.as_mut() {
+            Some(runtime) => {
+                runtime.set_costume_size(&text, width, height);
+                0
+            }
+            None => 3,
+        }
+    })
+}
+
+/// 注入鼠标状态（舞台坐标）。
+///
+/// @param x - 舞台 X。
+/// @param y - 舞台 Y。
+/// @param down - 非 0 表示按下。
+/// @returns 0 成功；3 表示尚未加载项目。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_mouse(x: f64, y: f64, down: u32) -> i32 {
+    STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        match state.runtime.as_mut() {
+            Some(runtime) => {
+                runtime.flags.mouse_x = x;
+                runtime.flags.mouse_y = y;
+                runtime.flags.mouse_down = down != 0;
+                0
+            }
+            None => 3,
+        }
+    })
+}
+
+/// 注入本地时区偏移（分钟，东八区为 480）。
+///
+/// @param minutes - 相对 UTC 的分钟数。
+/// @returns 0 成功；3 表示尚未加载项目。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_set_timezone(minutes: i32) -> i32 {
+    STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        match state.runtime.as_mut() {
+            Some(runtime) => {
+                runtime.flags.timezone_offset_min = minutes;
+                0
+            }
+            None => 3,
+        }
+    })
+}
+
 /// 取当前帧的 JSON 指针。
 ///
 /// @returns 指针；无数据为空指针。

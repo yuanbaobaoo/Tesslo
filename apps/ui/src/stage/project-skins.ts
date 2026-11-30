@@ -139,6 +139,15 @@ export class ProjectSkins {
     }
 
     /**
+     * 全部皮肤（登记造型尺寸用）。
+     *
+     * @returns 皮肤列表。
+     */
+    all(): readonly Skin[] {
+        return [...this.skins.values()];
+    }
+
+    /**
      * 加载失败的素材键。
      *
      * @returns 素材键列表。

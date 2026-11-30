@@ -9,6 +9,7 @@ pub mod looks;
 pub mod motion;
 pub mod pen;
 pub mod sensing;
+pub mod sound;
 
 use crate::model::target::Target;
 use crate::value::Value;
@@ -187,6 +188,16 @@ pub struct Flags {
     pub question: Option<String>,
     /// 宿主是否已经给出回答（下一拍恢复线程）。
     pub answer_ready: bool,
+    /// 鼠标在舞台上的 X（默认原点，与官方无输入时一致）。
+    pub mouse_x: f64,
+    /// 鼠标在舞台上的 Y。
+    pub mouse_y: f64,
+    /// 鼠标是否按下。
+    pub mouse_down: bool,
+    /// 本地时区相对 UTC 的偏移（分钟，东八区为 480）。
+    pub timezone_offset_min: i32,
+    /// 随机源状态；由宿主可选用 `tesslo_seed_random` 覆盖。
+    pub random_state: u64,
 }
 
 impl Default for Flags {
@@ -202,7 +213,27 @@ impl Default for Flags {
             answer: String::new(),
             question: None,
             answer_ready: false,
+            mouse_x: 0.0,
+            mouse_y: 0.0,
+            mouse_down: false,
+            timezone_offset_min: 0,
+            random_state: 0x9E37_79B9_7F4A_7C15,
         }
+    }
+}
+
+impl Flags {
+    /// 取一个 [0, 1) 的随机数（xorshift64*）。
+    ///
+    /// @returns 伪随机数。
+    pub fn next_random(&mut self) -> f64 {
+        let mut state = self.random_state.max(1);
+        state ^= state >> 12;
+        state ^= state << 25;
+        state ^= state >> 27;
+        self.random_state = state;
+        let value = state.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 11;
+        value as f64 / (1u64 << 53) as f64
     }
 }
 
@@ -220,12 +251,18 @@ pub fn call(op: &str, args: &Args, target: &mut Target, flags: &mut Flags) -> Va
         "motion_turnright" => motion::turn_right(args, target, flags),
         "motion_turnleft" => motion::turn_left(args, target, flags),
         "motion_gotoxy" => motion::go_to_xy(args, target, flags),
+        "motion_ifonedgebounce" => motion::if_on_edge_bounce(args, target, flags),
         "motion_changexby" => motion::change_x_by(args, target, flags),
         "motion_setx" => motion::set_x(args, target, flags),
         "motion_changeyby" => motion::change_y_by(args, target, flags),
         "motion_sety" => motion::set_y(args, target, flags),
         "motion_pointindirection" => motion::point_in_direction(args, target, flags),
         "motion_setrotationstyle" => motion::set_rotation_style(args, target, flags),
+        "motion_align_scene"
+        | "motion_scroll_right"
+        | "motion_scroll_up"
+        | "motion_xscroll"
+        | "motion_yscroll" => Value::Num(0.0),
         "motion_xposition" => Value::Num(target.x),
         "motion_yposition" => Value::Num(target.y),
         "motion_direction" => Value::Num(target.direction),
@@ -243,6 +280,9 @@ pub fn call(op: &str, args: &Args, target: &mut Target, flags: &mut Flags) -> Va
         "looks_seteffectto" => looks::set_effect(args, target, flags),
         "looks_changeeffectby" => looks::change_effect(args, target, flags),
         "looks_cleargraphiceffects" => looks::clear_effects(args, target, flags),
+        "looks_size" => looks::get_size(args, target),
+        "looks_backdropnumbername" => looks::backdrop_number_name(args, target),
+        "looks_hideallsprites" | "looks_changestretchby" | "looks_setstretchto" => Value::Num(0.0),
         "pen_penDown" => pen::pen_down(args, target, flags),
         "pen_penUp" => pen::pen_up(args, target, flags),
         "pen_clear" => pen::pen_clear(args, target, flags),
@@ -268,8 +308,22 @@ pub fn call(op: &str, args: &Args, target: &mut Target, flags: &mut Flags) -> Va
         "data_lengthoflist" => data::list_length(args, target),
         "data_listcontents" => data::list_contents(args, target),
         "data_listcontainsitem" => data::list_contains(args, target),
+        "operator_random" => data::random(args, flags),
 
         // 侦测
+        "sensing_current" => sensing::current(args, target, flags),
+        "sensing_dayssince2000" => sensing::days_since_2000(args, target, flags),
+        "sensing_loudness" => sensing::loudness(args, target, flags),
+        "sensing_loud" => sensing::loud(args, target, flags),
+        "sensing_online" => Value::Bool(false),
+        "sensing_userid" => Value::Num(0.0),
+        "sensing_setdragmode" => sensing::set_drag_mode(args, target),
+        "sound_sounds_menu" => Value::Str(args.get("SOUND_MENU").to_string_value()),
+        "sound_beats_menu" => Value::Str(args.get("BEATS").to_string_value()),
+        "sound_effects_menu" => Value::Str(args.get("EFFECT").to_string_value()),
+        "sound_volume" => sound::volume(args, target),
+        "sound_setvolumeto" => sound::set_volume(args, target),
+        "sound_changevolumeby" => sound::change_volume(args, target),
         "sensing_timer" => sensing::timer(args, target, flags),
         "sensing_resettimer" => sensing::reset_timer(args, target, flags),
         "sensing_username" => sensing::username(args, target, flags),

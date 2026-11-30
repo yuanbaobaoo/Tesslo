@@ -1,7 +1,7 @@
 //! 数据与运算原语：对应 `scratch3_data.js` 与 `scratch3_operators.js`。
 
 use crate::model::target::Target;
-use crate::primitives::Args;
+use crate::primitives::{Args, Flags};
 use crate::value::cast::ListIndex;
 use crate::value::{Value, compare, to_list_index};
 
@@ -455,6 +455,43 @@ pub fn join(args: &Args) -> Value {
     Value::Str(format!("{left}{right}"))
 }
 
+/// 随机数（`operator_random`，对应 `scratch3_operators.js` 的 `random`）。
+///
+/// 与官方一致：两端点相同直接返回；两端都是整数时取整数，
+/// 否则在区间内取浮点。
+///
+/// @param args - `FROM` / `TO`。
+/// @param flags - 端上状态（随机源）。
+/// @returns 随机数。
+pub fn random(args: &Args, flags: &mut Flags) -> Value {
+    let from_value = args.get("FROM");
+    let to_value = args.get("TO");
+    let from = from_value.to_number();
+    let to = to_value.to_number();
+    let (low, high) = if from <= to { (from, to) } else { (to, from) };
+    if low == high {
+        return Value::Num(low);
+    }
+    let sample = flags.next_random();
+    if is_int_value(&from_value) && is_int_value(&to_value) {
+        Value::Num(low + (sample * ((high + 1.0) - low)).floor())
+    } else {
+        Value::Num(sample * (high - low) + low)
+    }
+}
+
+/// 官方 `Cast.isInt`：数字按整数值判断，布尔恒真，字符串看有没有小数点。
+///
+/// @param value - 实参原值。
+/// @returns 是否按整数处理。
+fn is_int_value(value: &Value) -> bool {
+    match value {
+        Value::Num(number) => number.is_nan() || number.trunc() == *number,
+        Value::Bool(_) => true,
+        Value::Str(text) => !text.contains('.'),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -603,6 +640,25 @@ mod tests {
             list_length(&args(vec![("LIST_ID", Value::str("l1"))]), &target),
             Value::Num(2.0)
         );
+    }
+
+    #[test]
+    fn random_stays_in_range_and_rounds_ints() {
+        let mut flags = Flags::default();
+        for _ in 0..100 {
+            let value = random(
+                &args(vec![("FROM", Value::Num(1.0)), ("TO", Value::Num(3.0))]),
+                &mut flags,
+            );
+            let number = value.to_number();
+            assert!(number.fract() == 0.0);
+            assert!((1.0..=3.0).contains(&number));
+        }
+        let value = random(
+            &args(vec![("FROM", Value::Num(0.5)), ("TO", Value::Num(1.5))]),
+            &mut flags,
+        );
+        assert!((0.5..1.5).contains(&value.to_number()));
     }
 
     #[test]

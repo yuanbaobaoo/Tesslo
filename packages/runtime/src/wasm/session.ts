@@ -31,6 +31,12 @@ export interface CoreExports {
     tesslo_click(pointer: number, length: number): number;
     /** 注入一次按键。 */
     tesslo_key(pointer: number, length: number): number;
+    /** 注入鼠标状态（舞台坐标）。 */
+    tesslo_mouse(x: number, y: number, down: number): number;
+    /** 登记造型尺寸（物理像素）。 */
+    tesslo_set_costume_size(pointer: number, length: number, width: number, height: number): number;
+    /** 注入本地时区偏移（分钟）。 */
+    tesslo_set_timezone(minutes: number): number;
     /** 推进一拍。 */
     tesslo_tick(nowMs: number): number;
     /** 生成当前帧。 */
@@ -287,6 +293,44 @@ export class CoreSession {
         if (code !== 0) {
             throw new CoreError(`按键失败（返回码 ${code}）`, code);
         }
+    }
+
+    /**
+     * 登记造型尺寸：宿主解码图片后回填，边缘反弹与包围盒依赖它。
+     *
+     * @param md5ext - 素材键。
+     * @param width - 物理像素宽。
+     * @param height - 物理像素高。
+     */
+    setCostumeSize(md5ext: string, width: number, height: number): void {
+        const bytes = new TextEncoder().encode(md5ext);
+        const pointer = this.exports.tesslo_alloc(bytes.length);
+        if (pointer === 0) {
+            throw new CoreError('核心分配内存失败', 1);
+        }
+        new Uint8Array(this.exports.memory.buffer, pointer, bytes.length).set(bytes);
+        this.exports.tesslo_set_costume_size(pointer, bytes.length, width, height);
+        this.exports.tesslo_free(pointer, bytes.length);
+    }
+
+    /**
+     * 注入鼠标状态。
+     *
+     * @param x - 舞台 X。
+     * @param y - 舞台 Y。
+     * @param down - 是否按下。
+     */
+    setMouse(x: number, y: number, down: boolean): void {
+        this.exports.tesslo_mouse(x, y, down ? 1 : 0);
+    }
+
+    /**
+     * 注入本地时区偏移（分钟，东八区为 480）。
+     *
+     * @param minutes - 相对 UTC 的分钟数。
+     */
+    setTimezone(minutes: number): void {
+        this.exports.tesslo_set_timezone(minutes);
     }
 
     /**

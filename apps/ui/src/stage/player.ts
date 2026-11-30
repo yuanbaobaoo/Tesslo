@@ -76,6 +76,8 @@ export class Player {
     private timer: number | null = null;
     /** 是否已点绿旗。 */
     private running = false;
+    /** 鼠标是否按下（注入 `sensing_mousedown`）。 */
+    private pointerDown = false;
 
     /**
      * @param canvas - 舞台画布。
@@ -85,7 +87,10 @@ export class Player {
         this.canvas = canvas;
         this.renderer = new CanvasRenderer(canvas);
         this.onState = onState;
-        canvas.addEventListener('pointerdown', this.handlePointer);
+        canvas.addEventListener('pointerdown', this.handlePointerDown);
+        canvas.addEventListener('pointermove', this.handlePointerMove);
+        canvas.addEventListener('pointerup', this.handlePointerUp);
+        canvas.addEventListener('pointerleave', this.handlePointerUp);
         window.addEventListener('keydown', this.handleKey);
         window.addEventListener('resize', this.handleResize);
     }
@@ -93,7 +98,10 @@ export class Player {
     /** 释放监听与循环。 */
     public dispose(): void {
         this.clearTimer();
-        this.canvas.removeEventListener('pointerdown', this.handlePointer);
+        this.canvas.removeEventListener('pointerdown', this.handlePointerDown);
+        this.canvas.removeEventListener('pointermove', this.handlePointerMove);
+        this.canvas.removeEventListener('pointerup', this.handlePointerUp);
+        this.canvas.removeEventListener('pointerleave', this.handlePointerUp);
         window.removeEventListener('keydown', this.handleKey);
         window.removeEventListener('resize', this.handleResize);
         this.session = null;
@@ -115,6 +123,12 @@ export class Player {
         }
         this.session = await CoreSession.create(await source.arrayBuffer(), {renderer: true});
         this.session.loadProject(projectJson);
+        // 造型尺寸由宿主解码后回填：边缘反弹与包围盒在核心里算。
+        for (const skin of this.skins.all()) {
+            this.session.setCostumeSize(skin.md5ext, skin.width, skin.height);
+        }
+        // 日期/时间积木按本地时区解释；核心不读系统时钟。
+        this.session.setTimezone(-new Date().getTimezoneOffset());
         this.running = false;
         this.emit('');
         this.drawOnce();
@@ -196,15 +210,24 @@ export class Player {
         }
     };
 
-    /** 点击舞台：命中测试后注入点击帽子。 */
-    private readonly handlePointer = (event: PointerEvent): void => {
+    /** 指针位置 → 舞台坐标。 */
+    private stagePoint(event: PointerEvent): { x: number; y: number } {
+        const rect = this.canvas.getBoundingClientRect();
+        return {
+            x: ((event.clientX - rect.left) / rect.width) * STAGE_WIDTH - STAGE_WIDTH / 2,
+            y: STAGE_HEIGHT / 2 - ((event.clientY - rect.top) / rect.height) * STAGE_HEIGHT
+        };
+    }
+
+    /** 指针按下：更新鼠标状态并注入点击帽子。 */
+    private readonly handlePointerDown = (event: PointerEvent): void => {
         if (this.session === null || this.frame === null || this.skins === null) {
             return;
         }
-        const rect = this.canvas.getBoundingClientRect();
-        const stageX = ((event.clientX - rect.left) / rect.width) * STAGE_WIDTH - STAGE_WIDTH / 2;
-        const stageY = STAGE_HEIGHT / 2 - ((event.clientY - rect.top) / rect.height) * STAGE_HEIGHT;
-        const targetId = this.renderer.hitTest(this.frame, this.skins, stageX, stageY);
+        const point = this.stagePoint(event);
+        this.pointerDown = true;
+        this.session.setMouse(point.x, point.y, true);
+        const targetId = this.renderer.hitTest(this.frame, this.skins, point.x, point.y);
         if (targetId === null) {
             return;
         }
@@ -213,6 +236,25 @@ export class Player {
         } catch (cause) {
             this.emit(cause instanceof Error ? cause.message : String(cause));
         }
+    };
+
+    /** 指针移动：更新鼠标坐标。 */
+    private readonly handlePointerMove = (event: PointerEvent): void => {
+        if (this.session === null) {
+            return;
+        }
+        const point = this.stagePoint(event);
+        this.session.setMouse(point.x, point.y, this.pointerDown);
+    };
+
+    /** 指针抬起：清除按下状态。 */
+    private readonly handlePointerUp = (event: PointerEvent): void => {
+        if (this.session === null) {
+            return;
+        }
+        const point = this.stagePoint(event);
+        this.pointerDown = false;
+        this.session.setMouse(point.x, point.y, false);
     };
 
     /** 键盘：归一化后注入按键帽子。 */

@@ -20,6 +20,11 @@ use crate::value::Value;
 /// 克隆体上限，与官方 `Runtime.MAX_CLONES` 一致。
 const MAX_CLONES: usize = 300;
 
+/// 舞台宽（与官方 `STAGE_WIDTH` 一致）。
+const STAGE_WIDTH: f64 = 480.0;
+/// 舞台高（与官方 `STAGE_HEIGHT` 一致）。
+const STAGE_HEIGHT: f64 = 360.0;
+
 /// warp 模式的单次运行上限（毫秒），与官方 `Sequencer.WARP_TIME` 一致。
 const WARP_TIME_MS: f64 = 500.0;
 
@@ -166,6 +171,8 @@ pub struct Thread {
     pub glide: Option<GlideState>,
     /// 是否卡在「询问并等待」上。
     pub waiting_answer: bool,
+    /// 计时气泡的原始文本（到点后只在内容未变时清除）。
+    pub wait_text: Option<String>,
 }
 
 /// 运行引擎。
@@ -462,6 +469,7 @@ impl Runtime {
             warp_start: None,
             glide: None,
             waiting_answer: false,
+            wait_text: None,
         });
         id
     }
@@ -986,8 +994,27 @@ impl Runtime {
                     }
                     progressed = true;
                 }
+                Instr::GoTo { to } => {
+                    let name = self.eval(&to, &target_id).to_string_value();
+                    if let Some((target_x, target_y)) = self.position_of(&name)
+                        && let Some(target) = self.targets.iter_mut().find(|t| t.id == target_id)
+                    {
+                        target.set_xy(target_x, target_y);
+                    }
+                    self.threads[index].pc += 1;
+                    progressed = true;
+                }
                 Instr::PointTowards { towards } => {
                     let name = self.eval(&towards, &target_id).to_string_value();
+                    if name == "_random_" {
+                        let direction = (self.flags.next_random() * 360.0).round() - 180.0;
+                        if let Some(target) = self.targets.iter_mut().find(|t| t.id == target_id) {
+                            target.set_direction(direction);
+                        }
+                        self.threads[index].pc += 1;
+                        progressed = true;
+                        continue;
+                    }
                     if let Some((target_x, target_y)) = self.position_of(&name)
                         && let Some(target) = self.targets.iter_mut().find(|t| t.id == target_id)
                     {
@@ -996,6 +1023,78 @@ impl Runtime {
                         let direction = 90.0 - dy.atan2(dx).to_degrees();
                         target.set_direction(direction);
                     }
+                    self.threads[index].pc += 1;
+                    progressed = true;
+                }
+                Instr::SayForSecs { text, secs, think } => {
+                    let now = self.flags.now_ms;
+                    let duration_ms = (self.eval(&secs, &target_id).to_number() * 1000.0).max(0.0);
+                    let message = self.eval(&text, &target_id).to_string_value();
+                    match self.threads[index].wait_start {
+                        None => {
+                            if let Some(target) =
+                                self.targets.iter_mut().find(|t| t.id == target_id)
+                            {
+                                target.say = message.clone();
+                                target.say_think = think;
+                            }
+                            self.threads[index].wait_start = Some(now);
+                            self.threads[index].wait_text = Some(message);
+                            self.flags.redraw_requested = true;
+                            self.threads[index].yielded = true;
+                            return true;
+                        }
+                        Some(started) => {
+                            if now - started < duration_ms {
+                                self.threads[index].yielded = true;
+                                return progressed;
+                            }
+                            let wait_text = self.threads[index].wait_text.take();
+                            if let Some(target) =
+                                self.targets.iter_mut().find(|t| t.id == target_id)
+                                && wait_text.as_deref() == Some(target.say.as_str())
+                            {
+                                target.say.clear();
+                                self.flags.redraw_requested = true;
+                            }
+                            self.threads[index].wait_start = None;
+                            self.threads[index].pc += 1;
+                            progressed = true;
+                        }
+                    }
+                }
+                Instr::SwitchBackdropAndWait { menu } => {
+                    if !self.threads[index].waiting_started {
+                        let value = self.eval(&menu, &target_id);
+                        let mut new_backdrop: Option<String> = None;
+                        if let Some(stage_index) =
+                            self.targets.iter().position(|target| target.is_stage)
+                            && let Some(stage) = self.targets.get_mut(stage_index)
+                        {
+                            primitives::looks::resolve_costume(&value, stage);
+                            new_backdrop =
+                                stage.current_costume().map(|costume| costume.name.clone());
+                        }
+                        let ids = match new_backdrop {
+                            Some(name) => {
+                                self.start_hats("event_whenbackdropswitchesto", Some(&name))
+                            }
+                            None => Vec::new(),
+                        };
+                        self.threads[index].waiting_started = true;
+                        self.threads[index].waiting_ids = ids;
+                    }
+                    let waiting = self.threads[index].waiting_ids.iter().any(|id| {
+                        self.threads
+                            .iter()
+                            .any(|thread| thread.id == *id && !thread.done)
+                    });
+                    if waiting {
+                        self.threads[index].yielded = true;
+                        return progressed;
+                    }
+                    self.threads[index].waiting_started = false;
+                    self.threads[index].waiting_ids.clear();
                     self.threads[index].pc += 1;
                     progressed = true;
                 }
@@ -1222,23 +1321,82 @@ impl Runtime {
         }
     }
 
-    /// 求值一组实参。
-    /// 按菜单名解析目标坐标：`_mouse_` 在无头运行下是原点，其余按角色名。
+    /// 是否碰到某个目标（按外接框近似；官方按像素形状）。
+    ///
+    /// @param target_id - 发起判定的目标。
+    /// @param name - `_edge_` / `_mouse_` / 角色名。
+    /// @returns 判定结果；目标没有造型尺寸时恒假。
+    fn is_touching(&self, target_id: &str, name: &str) -> bool {
+        let Some(bounds) = self.target(target_id).and_then(Target::visual_bounds) else {
+            return false;
+        };
+        match name {
+            "_edge_" => {
+                bounds.left < -240.0
+                    || bounds.right > 240.0
+                    || bounds.top > 180.0
+                    || bounds.bottom < -180.0
+            }
+            "_mouse_" => {
+                self.flags.mouse_x >= bounds.left
+                    && self.flags.mouse_x <= bounds.right
+                    && self.flags.mouse_y >= bounds.bottom
+                    && self.flags.mouse_y <= bounds.top
+            }
+            _ => {
+                let Some(other) = self
+                    .targets
+                    .iter()
+                    .find(|target| !target.is_stage && target.name == name)
+                    .and_then(Target::visual_bounds)
+                else {
+                    return false;
+                };
+                bounds.left <= other.right
+                    && bounds.right >= other.left
+                    && bounds.bottom <= other.top
+                    && bounds.top >= other.bottom
+            }
+        }
+    }
+
+    /// 按菜单名解析目标坐标：`_mouse_` 取注入的鼠标位置，其余按角色名。
     ///
     /// @param name - 目标名。
-    /// @returns 坐标；找不到（或 `_random_`）为 `None`。
-    fn position_of(&self, name: &str) -> Option<(f64, f64)> {
+    /// @returns 坐标；找不到为 `None`。
+    fn position_of(&mut self, name: &str) -> Option<(f64, f64)> {
         if name == "_mouse_" {
-            return Some((0.0, 0.0));
+            return Some((self.flags.mouse_x, self.flags.mouse_y));
+        }
+        if name == "_random_" {
+            // 官方：舞台尺寸内取整（`Math.round(stageWidth * (random - 0.5))`）。
+            let x = (STAGE_WIDTH * (self.flags.next_random() - 0.5)).round();
+            let y = (STAGE_HEIGHT * (self.flags.next_random() - 0.5)).round();
+            return Some((x, y));
         }
         if name.starts_with('_') {
-            // `_random_` 是非确定的，无头下不处理。
             return None;
         }
         self.targets
             .iter()
             .find(|target| target.name == name)
             .map(|target| (target.x, target.y))
+    }
+
+    /// 宿主登记造型尺寸（渲染器解码图片后回填）。
+    ///
+    /// @param md5ext - 素材键。
+    /// @param width - 物理像素宽。
+    /// @param height - 物理像素高。
+    pub fn set_costume_size(&mut self, md5ext: &str, width: f64, height: f64) {
+        for target in &mut self.targets {
+            for costume in &mut target.costumes {
+                if costume.md5ext == md5ext {
+                    costume.width = width;
+                    costume.height = height;
+                }
+            }
+        }
     }
 
     /// 推进一步滑行：首拍记状态并让出，中途插值，到时落点并前进。
@@ -1351,6 +1509,7 @@ impl Runtime {
             .unwrap_or(Value::Num(0.0))
     }
 
+    /// 求值一组实参。
     fn eval_args(&mut self, args: &[(String, Expr)], target_id: &str) -> Vec<(String, Value)> {
         let mut out = Vec::with_capacity(args.len());
         for (name, expr) in args {
@@ -1395,6 +1554,10 @@ impl Runtime {
                     }
                     None => Value::Num(0.0),
                 }
+            }
+            Expr::TouchingObject { object } => {
+                let name = self.eval(object, target_id).to_string_value();
+                Value::Bool(self.is_touching(target_id, &name))
             }
             Expr::Of { property, object } => {
                 let property = self.eval(property, target_id).to_string_value();
@@ -1800,6 +1963,105 @@ mod tests {
         );
         assert_eq!(order[2], "sprite1");
         assert_eq!(runtime.layer_of("sprite1"), Some(2));
+    }
+
+    #[test]
+    fn goto_moves_to_named_sprite() {
+        let json = r#"{
+          "targets": [
+            {"isStage": true, "name": "Stage", "id": "stage", "blocks": {},
+             "currentCostume": 0, "volume": 100, "layerOrder": 0},
+            {"isStage": false, "name": "Sprite1", "id": "sprite1",
+             "x": 0, "y": 0, "direction": 90, "size": 100, "visible": true,
+             "currentCostume": 0, "volume": 100, "layerOrder": 1,
+             "blocks": {
+               "hat": {"opcode": "event_whenflagclicked", "next": "goto",
+                        "parent": null, "inputs": {}, "fields": {}, "topLevel": true},
+               "goto": {"opcode": "motion_goto", "next": null, "parent": "hat",
+                         "inputs": {"TO": [1, "menu"]}, "fields": {}},
+               "menu": {"opcode": "motion_goto_menu", "next": null, "parent": "goto",
+                         "inputs": {}, "fields": {"TO": ["Sprite2", null]}, "shadow": true}
+             }},
+            {"isStage": false, "name": "Sprite2", "id": "sprite2",
+             "x": 42, "y": -17, "direction": 90, "size": 100, "visible": true,
+             "currentCostume": 0, "volume": 100, "layerOrder": 2, "blocks": {}}
+          ]
+        }"#;
+        let project = Project::from_json_str(json).expect("项目应当可解析");
+        let mut runtime = Runtime::new(project, false, Box::new(OnePassClock::default()));
+        runtime.green_flag();
+        runtime.tick();
+        let sprite = runtime.target("sprite1").expect("角色");
+        assert_eq!(sprite.x, 42.0);
+        assert_eq!(sprite.y, -17.0);
+    }
+
+    #[test]
+    fn touching_uses_costume_bounds() {
+        let json = r#"{
+          "targets": [
+            {"isStage": true, "name": "Stage", "id": "stage", "blocks": {},
+             "currentCostume": 0, "volume": 100, "layerOrder": 0},
+            {"isStage": false, "name": "Sprite1", "id": "sprite1",
+             "x": 0, "y": 0, "direction": 90, "size": 100, "visible": true,
+             "currentCostume": 0, "volume": 100, "layerOrder": 1,
+             "costumes": [{"name": "c", "md5ext": "a.svg", "rotationCenterX": 50,
+                            "rotationCenterY": 50, "bitmapResolution": 1, "dataFormat": "svg"}],
+             "blocks": {}},
+            {"isStage": false, "name": "Sprite2", "id": "sprite2",
+             "x": 0, "y": 0, "direction": 90, "size": 100, "visible": true,
+             "currentCostume": 0, "volume": 100, "layerOrder": 2,
+             "costumes": [{"name": "c", "md5ext": "a.svg", "rotationCenterX": 50,
+                            "rotationCenterY": 50, "bitmapResolution": 1, "dataFormat": "svg"}],
+             "blocks": {}}
+          ]
+        }"#;
+        let project = Project::from_json_str(json).expect("项目应当可解析");
+        let mut runtime = Runtime::new(project, true, Box::new(OnePassClock::default()));
+        runtime.set_costume_size("a.svg", 100.0, 100.0);
+        runtime.flags.mouse_x = 0.0;
+        runtime.flags.mouse_y = 0.0;
+        assert!(runtime.is_touching("sprite1", "_mouse_"));
+        assert!(runtime.is_touching("sprite1", "Sprite2"));
+        runtime.flags.mouse_x = 200.0;
+        assert!(!runtime.is_touching("sprite1", "_mouse_"));
+        assert!(!runtime.is_touching("sprite1", "_edge_"));
+        if let Some(sprite) = runtime.targets.iter_mut().find(|t| t.id == "sprite1") {
+            sprite.set_xy(200.0, 0.0);
+        }
+        assert!(runtime.is_touching("sprite1", "_edge_"));
+    }
+
+    #[test]
+    fn say_for_secs_sets_and_clears_bubble() {
+        let json = r#"{
+          "targets": [
+            {"isStage": true, "name": "Stage", "id": "stage", "blocks": {},
+             "currentCostume": 0, "volume": 100, "layerOrder": 0},
+            {"isStage": false, "name": "Sprite1", "id": "sprite1",
+             "x": 0, "y": 0, "direction": 90, "size": 100, "visible": true,
+             "currentCostume": 0, "volume": 100, "layerOrder": 1,
+             "blocks": {
+               "hat": {"opcode": "event_whenflagclicked", "next": "say",
+                        "parent": null, "inputs": {}, "fields": {}, "topLevel": true},
+               "say": {"opcode": "looks_sayforsecs", "next": null, "parent": "hat",
+                        "inputs": {"MESSAGE": [1, [10, "hi"]], "SECS": [1, [4, "0.1"]]},
+                        "fields": {}}
+             }}
+          ]
+        }"#;
+        let project = Project::from_json_str(json).expect("项目应当可解析");
+        let mut runtime = Runtime::new(project, true, Box::new(OnePassClock::default()));
+        runtime.green_flag();
+        runtime.set_now(0.0);
+        runtime.tick();
+        assert_eq!(runtime.target("sprite1").expect("角色").say, "hi");
+        runtime.set_now(50.0);
+        runtime.tick();
+        assert_eq!(runtime.target("sprite1").expect("角色").say, "hi");
+        runtime.set_now(200.0);
+        runtime.tick();
+        assert_eq!(runtime.target("sprite1").expect("角色").say, "");
     }
 
     #[test]

@@ -65,145 +65,7 @@
           "inputs": {
             "SUBSTACK": [
               2,
-              "ifGt"
-            ]
-          },
-          "fields": {},
-          "shadow": false,
-          "topLevel": false
-        },
-        "ifGt": {
-          "opcode": "control_if",
-          "next": "ifLt",
-          "parent": "forever",
-          "inputs": {
-            "CONDITION": [
-              2,
-              "gt1"
-            ],
-            "SUBSTACK": [
-              2,
-              "pointLeft"
-            ]
-          },
-          "fields": {},
-          "shadow": false,
-          "topLevel": false
-        },
-        "gt1": {
-          "opcode": "operator_gt",
-          "next": null,
-          "parent": "ifGt",
-          "inputs": {
-            "OPERAND1": [
-              3,
-              "xpos1",
-              [
-                10,
-                ""
-              ]
-            ],
-            "OPERAND2": [
-              1,
-              [
-                4,
-                "180"
-              ]
-            ]
-          },
-          "fields": {},
-          "shadow": false,
-          "topLevel": false
-        },
-        "xpos1": {
-          "opcode": "motion_xposition",
-          "next": null,
-          "parent": "gt1",
-          "inputs": {},
-          "fields": {},
-          "shadow": false,
-          "topLevel": false
-        },
-        "pointLeft": {
-          "opcode": "motion_pointindirection",
-          "next": null,
-          "parent": "ifGt",
-          "inputs": {
-            "DIRECTION": [
-              1,
-              [
-                8,
-                "-90"
-              ]
-            ]
-          },
-          "fields": {},
-          "shadow": false,
-          "topLevel": false
-        },
-        "ifLt": {
-          "opcode": "control_if",
-          "next": "move",
-          "parent": "ifGt",
-          "inputs": {
-            "CONDITION": [
-              2,
-              "lt1"
-            ],
-            "SUBSTACK": [
-              2,
-              "pointRight"
-            ]
-          },
-          "fields": {},
-          "shadow": false,
-          "topLevel": false
-        },
-        "lt1": {
-          "opcode": "operator_lt",
-          "next": null,
-          "parent": "ifLt",
-          "inputs": {
-            "OPERAND1": [
-              3,
-              "xpos2",
-              [
-                10,
-                ""
-              ]
-            ],
-            "OPERAND2": [
-              1,
-              [
-                4,
-                "-180"
-              ]
-            ]
-          },
-          "fields": {},
-          "shadow": false,
-          "topLevel": false
-        },
-        "xpos2": {
-          "opcode": "motion_xposition",
-          "next": null,
-          "parent": "lt1",
-          "inputs": {},
-          "fields": {},
-          "shadow": false,
-          "topLevel": false
-        },
-        "pointRight": {
-          "opcode": "motion_pointindirection",
-          "next": null,
-          "parent": "ifLt",
-          "inputs": {
-            "DIRECTION": [
-              1,
-              [
-                4,
-                "90"
-              ]
+              "move"
             ]
           },
           "fields": {},
@@ -212,14 +74,40 @@
         },
         "move": {
           "opcode": "motion_movesteps",
-          "next": null,
-          "parent": "ifLt",
+          "next": "bounce",
+          "parent": "forever",
           "inputs": {
             "STEPS": [
               1,
               [
                 4,
                 "10"
+              ]
+            ]
+          },
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "bounce": {
+          "opcode": "motion_ifonedgebounce",
+          "next": "turn",
+          "parent": "move",
+          "inputs": {},
+          "fields": {},
+          "shadow": false,
+          "topLevel": false
+        },
+        "turn": {
+          "opcode": "motion_turnright",
+          "next": null,
+          "parent": "bounce",
+          "inputs": {
+            "DEGREES": [
+              1,
+              [
+                4,
+                "15"
               ]
             ]
           },

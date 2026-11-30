@@ -122,6 +122,25 @@ pub struct Costume {
     pub rotation_center_x: f64,
     /// 旋转中心 Y。
     pub rotation_center_y: f64,
+    /// 位图分辨率（SVG 与默认位图为 1）。
+    pub bitmap_resolution: f64,
+    /// 造型宽（物理像素；0 表示宿主尚未提供）。
+    pub width: f64,
+    /// 造型高（物理像素）。
+    pub height: f64,
+}
+
+/// 舞台坐标里的外接框。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Bounds {
+    /// 左边界。
+    pub left: f64,
+    /// 右边界。
+    pub right: f64,
+    /// 上边界。
+    pub top: f64,
+    /// 下边界。
+    pub bottom: f64,
 }
 
 /// 列表。
@@ -160,6 +179,8 @@ pub struct Target {
     pub layer_order: usize,
     /// 是否克隆体。
     pub is_clone: bool,
+    /// 是否可拖拽（`sensing_setdragmode`）。
+    pub draggable: bool,
     /// 克隆体的来源目标 ID（原角色）；非克隆体为自身 ID。
     pub source_id: String,
     /// 共享的全局变量表。
@@ -176,6 +197,8 @@ pub struct Target {
     pub pen: Option<PenState>,
     /// 当前说话气泡内容（空串表示没有气泡）。
     pub say: String,
+    /// 气泡是否"思考"样式（`looks_think`）。
+    pub say_think: bool,
     /// 变量：ID → 变量。
     pub variables: HashMap<String, Variable>,
     /// 列表：ID → 列表。
@@ -205,6 +228,7 @@ impl Target {
             volume: 100.0,
             layer_order: 0,
             is_clone: false,
+            draggable: false,
             source_id: String::new(),
             globals: Rc::new(RefCell::new(Globals::default())),
             edge_values: HashMap::new(),
@@ -216,6 +240,7 @@ impl Target {
             rotation_style: ROTATION_ALL_AROUND.to_string(),
             pen: None,
             say: String::new(),
+            say_think: false,
             variables: HashMap::new(),
             lists: HashMap::new(),
             blocks: BlockContainer::default(),
@@ -258,6 +283,71 @@ impl Target {
         } else {
             wrap_clamp(index, 0.0, count - 1.0) as usize
         };
+    }
+
+    /// 当前造型在舞台坐标里的外接框。
+    ///
+    /// 与官方 `renderer.getBounds` 的差异：官方按像素贴图算紧致包围盒，
+    /// 这里按造型矩形 + 旋转计算（近似）。宿主没提供造型尺寸时返回
+    /// `None`，与官方"没有渲染器就没有 bounds"一致。
+    ///
+    /// @returns 外接框；不可用时为 `None`。
+    pub fn visual_bounds(&self) -> Option<Bounds> {
+        let costume = self.current_costume()?;
+        if costume.width <= 0.0 || costume.height <= 0.0 {
+            return None;
+        }
+        let resolution = if costume.bitmap_resolution > 0.0 {
+            costume.bitmap_resolution
+        } else {
+            1.0
+        };
+        let width = costume.width / resolution;
+        let height = costume.height / resolution;
+        let scale = self.size / 100.0;
+        let angle = match self.rotation_style.as_str() {
+            ROTATION_LEFT_RIGHT | ROTATION_NONE => 0.0,
+            _ => (90.0 - self.direction).to_radians(),
+        };
+        let flip = if self.rotation_style == ROTATION_LEFT_RIGHT && self.direction < 0.0 {
+            -1.0
+        } else {
+            1.0
+        };
+        let corners = [
+            (-costume.rotation_center_x, -costume.rotation_center_y),
+            (
+                width - costume.rotation_center_x,
+                -costume.rotation_center_y,
+            ),
+            (
+                width - costume.rotation_center_x,
+                height - costume.rotation_center_y,
+            ),
+            (
+                -costume.rotation_center_x,
+                height - costume.rotation_center_y,
+            ),
+        ];
+        let cos = angle.cos();
+        let sin = angle.sin();
+        let mut bounds = Bounds {
+            left: f64::INFINITY,
+            right: f64::NEG_INFINITY,
+            top: f64::NEG_INFINITY,
+            bottom: f64::INFINITY,
+        };
+        for (x, y) in corners {
+            let local_x = x * flip * scale;
+            let local_y = y * scale;
+            let world_x = self.x + local_x * cos - local_y * sin;
+            let world_y = self.y + local_x * sin + local_y * cos;
+            bounds.left = bounds.left.min(world_x);
+            bounds.right = bounds.right.max(world_x);
+            bounds.top = bounds.top.max(world_y);
+            bounds.bottom = bounds.bottom.min(world_y);
+        }
+        Some(bounds)
     }
 
     /// 按名字找造型下标。

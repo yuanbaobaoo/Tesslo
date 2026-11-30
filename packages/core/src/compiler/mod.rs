@@ -29,6 +29,11 @@ pub enum Expr {
         /// 目标名表达式。
         to: Box<Expr>,
     },
+    /// `sensing_touchingobject`：是否碰到目标（需要运行时按名字找目标）。
+    TouchingObject {
+        /// 目标名表达式（`_mouse_` / `_edge_` / 角色名）。
+        object: Box<Expr>,
+    },
     /// `sensing_of`：读取某目标的属性（需要运行时按名字找目标）。
     Of {
         /// 属性名表达式。
@@ -109,6 +114,20 @@ pub enum Instr {
         /// 背景名或下标。
         menu: Expr,
     },
+    /// 切换背景并等待背景切换帽子结束。
+    SwitchBackdropAndWait {
+        /// 背景名或下标。
+        menu: Expr,
+    },
+    /// 说 / 思考若干秒（气泡到点后自动清除）。
+    SayForSecs {
+        /// 文本。
+        text: Expr,
+        /// 秒数。
+        secs: Expr,
+        /// 是否"思考"样式。
+        think: bool,
+    },
     /// 下一个背景（作用于舞台）。
     NextBackdrop,
     /// 滑行到坐标（跨拍：每拍按时间比例插值）。
@@ -125,6 +144,11 @@ pub enum Instr {
         /// 时长（秒）。
         secs: Expr,
         /// 目标名（`_mouse_` / 角色名）。
+        to: Expr,
+    },
+    /// 移到某目标（按名字查坐标；`_mouse_` / `_random_` 特殊处理）。
+    GoTo {
+        /// 目标名（`_mouse_` / `_random_` / 角色名）。
         to: Expr,
     },
     /// 面向某目标（按名字查坐标）。
@@ -491,6 +515,11 @@ impl Compiler<'_> {
                     y: self.expr_of_input(block, "Y"),
                 });
             }
+            "motion_goto" => {
+                self.code.push(Instr::GoTo {
+                    to: self.expr_of_input(block, "TO"),
+                });
+            }
             "motion_pointtowards" => {
                 self.code.push(Instr::PointTowards {
                     towards: self.expr_of_input(block, "TOWARDS"),
@@ -501,6 +530,17 @@ impl Compiler<'_> {
                     secs: self.expr_of_input(block, "SECS"),
                     to: self.expr_of_input(block, "TO"),
                 });
+            }
+            "looks_sayforsecs" | "looks_thinkforsecs" => {
+                self.code.push(Instr::SayForSecs {
+                    text: self.expr_of_input(block, "MESSAGE"),
+                    secs: self.expr_of_input(block, "SECS"),
+                    think: block.opcode == "looks_thinkforsecs",
+                });
+            }
+            "looks_switchbackdroptoandwait" => {
+                let menu = self.expr_of_input(block, "BACKDROP");
+                self.code.push(Instr::SwitchBackdropAndWait { menu });
             }
             "looks_switchbackdropto" => {
                 let menu = self.expr_of_input(block, "BACKDROP");
@@ -612,6 +652,11 @@ impl Compiler<'_> {
                 .map(|field| field.value.clone())
                 .unwrap_or_default();
             return Expr::Param(name);
+        }
+        if block.opcode == "sensing_touchingobject" {
+            return Expr::TouchingObject {
+                object: Box::new(self.expr_of_input(block, "TOUCHINGOBJECTMENU")),
+            };
         }
         if block.opcode == "sensing_distanceto" {
             return Expr::DistanceTo {

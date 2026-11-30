@@ -216,6 +216,30 @@ fn apply_costume(requested: &Value, target: &mut Target, flags: &mut Flags) {
     request_redraw_if_visible(target, flags);
 }
 
+/// 大小（`looks_size`）：官方对 `target.size` 四舍五入。
+///
+/// @param _args - 无。
+/// @param target - 当前目标。
+/// @returns 整数大小。
+pub fn get_size(_args: &Args, target: &Target) -> Value {
+    Value::Num(target.size.round())
+}
+
+/// 背景编号 / 名称（`looks_backdropnumbername`）：读舞台的当前造型。
+///
+/// @param args - `NUMBER_NAME`（`number` / `name`）。
+/// @param target - 当前目标；只有舞台有意义。
+/// @returns 编号（1 基）或名称。
+pub fn backdrop_number_name(args: &Args, target: &Target) -> Value {
+    if args.get("NUMBER_NAME").to_string_value() == "number" {
+        return Value::Num((target.current_costume + 1) as f64);
+    }
+    target
+        .current_costume()
+        .map(|costume| Value::Str(costume.name.clone()))
+        .unwrap_or_else(|| Value::str(""))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -229,12 +253,18 @@ mod tests {
                 md5ext: "a.svg".to_string(),
                 rotation_center_x: 0.0,
                 rotation_center_y: 0.0,
+                bitmap_resolution: 1.0,
+                width: 0.0,
+                height: 0.0,
             },
             Costume {
                 name: "b".to_string(),
                 md5ext: "b.svg".to_string(),
                 rotation_center_x: 0.0,
                 rotation_center_y: 0.0,
+                bitmap_resolution: 1.0,
+                width: 0.0,
+                height: 0.0,
             },
         ];
         target

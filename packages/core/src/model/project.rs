@@ -179,6 +179,12 @@ struct CostumeDto {
     rotation_center_x: f64,
     #[serde(default)]
     rotation_center_y: f64,
+    #[serde(default = "default_resolution")]
+    bitmap_resolution: f64,
+    #[serde(default)]
+    width: f64,
+    #[serde(default)]
+    height: f64,
 }
 
 /// 单个积木。
@@ -367,6 +373,11 @@ fn parse_string_array(raw: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// 位图分辨率默认值（Scratch 的 SVG 与 1x 位图都是 1）。
+fn default_resolution() -> f64 {
+    1.0
+}
+
 /// 造型 DTO → 运行时造型。
 fn build_costume(dto: &CostumeDto) -> Costume {
     let md5ext = if dto.md5ext.is_empty() {
@@ -379,6 +390,9 @@ fn build_costume(dto: &CostumeDto) -> Costume {
         md5ext,
         rotation_center_x: dto.rotation_center_x,
         rotation_center_y: dto.rotation_center_y,
+        bitmap_resolution: dto.bitmap_resolution,
+        width: dto.width,
+        height: dto.height,
     }
 }
 

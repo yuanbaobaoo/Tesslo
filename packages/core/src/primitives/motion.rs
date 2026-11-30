@@ -1,6 +1,6 @@
 //! 运动类原语：对应 `scratch-vm/src/blocks/scratch3_motion.js`。
 
-use crate::model::target::Target;
+use crate::model::target::{Bounds, Target};
 use crate::primitives::{Args, Flags, request_redraw_if_visible};
 use crate::value::Value;
 
@@ -149,6 +149,95 @@ pub fn set_rotation_style(args: &Args, target: &mut Target, flags: &mut Flags) -
         flags.redraw_requested = true;
     }
     Value::Num(0.0)
+}
+
+/// 碰到边缘就反弹（`motion_ifonedgebounce`）。
+///
+/// 依赖造型尺寸算外接框；没有渲染器或宿主还没给尺寸时是空操作，
+/// 与官方 `getBounds()` 返回 null 的行为一致。
+///
+/// @param _args - 无。
+/// @param target - 当前目标。
+/// @param flags - 端上状态。
+/// @returns 0。
+pub fn if_on_edge_bounce(_args: &Args, target: &mut Target, flags: &mut Flags) -> Value {
+    if !flags.has_renderer {
+        return Value::Num(0.0);
+    }
+    let Some(bounds) = target.visual_bounds() else {
+        return Value::Num(0.0);
+    };
+    let stage_width = 480.0;
+    let stage_height = 360.0;
+    let dist_left = (stage_width / 2.0 + bounds.left).max(0.0);
+    let dist_top = (stage_height / 2.0 - bounds.top).max(0.0);
+    let dist_right = (stage_width / 2.0 - bounds.right).max(0.0);
+    let dist_bottom = (stage_height / 2.0 + bounds.bottom).max(0.0);
+    let mut nearest = "";
+    let mut min_dist = f64::INFINITY;
+    for (edge, distance) in [
+        ("left", dist_left),
+        ("top", dist_top),
+        ("right", dist_right),
+        ("bottom", dist_bottom),
+    ] {
+        if distance < min_dist {
+            min_dist = distance;
+            nearest = edge;
+        }
+    }
+    if min_dist > 0.0 {
+        return Value::Num(0.0);
+    }
+    let radians = (90.0 - target.direction).to_radians();
+    let mut dx = radians.cos();
+    let mut dy = -radians.sin();
+    match nearest {
+        "left" => dx = dx.abs().max(0.2),
+        "top" => dy = dy.abs().max(0.2),
+        "right" => dx = -dx.abs().max(0.2),
+        _ => dy = -dy.abs().max(0.2),
+    }
+    target.set_direction(dy.atan2(dx).to_degrees() + 90.0);
+    // 官方在 `setDirection` 之后才 `keepInFence`，bounds 按新方向重算。
+    let Some(bounds) = target.visual_bounds() else {
+        return Value::Num(0.0);
+    };
+    let (new_x, new_y) = keep_in_fence(target, bounds, target.x, target.y);
+    target.set_xy(new_x, new_y);
+    request_redraw_if_visible(target, flags);
+    Value::Num(0.0)
+}
+
+/// 把位置钳制到舞台内（官方 `keepInFence`）。
+///
+/// @param target - 当前目标（当前位置）。
+/// @param bounds - 当前外接框。
+/// @param new_x - 候选 X。
+/// @param new_y - 候选 Y。
+/// @returns 钳制后的坐标。
+fn keep_in_fence(target: &Target, bounds: Bounds, new_x: f64, new_y: f64) -> (f64, f64) {
+    let dx_total = new_x - target.x;
+    let dy_total = new_y - target.y;
+    let left = bounds.left + dx_total;
+    let right = bounds.right + dx_total;
+    let top = bounds.top + dy_total;
+    let bottom = bounds.bottom + dy_total;
+    let mut dx = 0.0;
+    let mut dy = 0.0;
+    if left < -240.0 {
+        dx += -240.0 - left;
+    }
+    if right > 240.0 {
+        dx += 240.0 - right;
+    }
+    if top > 180.0 {
+        dy += 180.0 - top;
+    }
+    if bottom < -180.0 {
+        dy += -180.0 - bottom;
+    }
+    (new_x + dx, new_y + dy)
 }
 
 #[cfg(test)]
