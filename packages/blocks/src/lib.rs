@@ -355,6 +355,33 @@ fn text_width(text: &str) -> f64 {
 }
 
 /// 槽位里显示的文本：字面量、菜单字段或报告器文案。
+fn reporter_text(id: &str, blocks: &HashMap<String, ParsedBlock>, depth: usize) -> String {
+    if depth > 2 {
+        return String::new();
+    }
+    let Some(block) = blocks.get(id) else {
+        return String::new();
+    };
+    let spec = spec_of(&block.opcode);
+    if spec.shape != Shape::Reporter {
+        return spec.template.to_string();
+    }
+    let mut text = String::new();
+    for (index, part) in spec.template.split("{}").enumerate() {
+        text.push_str(part);
+        let Some(name) = spec.slots.get(index) else {
+            continue;
+        };
+        let value = match block.inputs.get(*name) {
+            Some(InputValue::Literal(value, _)) => value.clone(),
+            Some(InputValue::Block(child)) => reporter_text(child, blocks, depth + 1),
+            _ => block.fields.get(*name).cloned().unwrap_or_default(),
+        };
+        text.push_str(&value);
+    }
+    text
+}
+
 fn slot_text(id: &str, blocks: &HashMap<String, ParsedBlock>) -> String {
     let Some(block) = blocks.get(id) else {
         return String::new();
@@ -464,11 +491,11 @@ fn layout_block(
                 let menu = blocks
                     .get(child)
                     .is_some_and(|menu| menu.shadow || menu.opcode.ends_with("_menu"));
-                (
-                    slot_text(child, blocks),
-                    if menu { "menu" } else { "reporter" },
-                    0,
-                )
+                if menu {
+                    (slot_text(child, blocks), "menu", 0)
+                } else {
+                    (reporter_text(child, blocks, 0), "reporter", 0)
+                }
             }
             _ => (
                 block.fields.get(*name).cloned().unwrap_or_default(),
@@ -780,6 +807,23 @@ mod tests {
             .expect("尾部连接点");
         assert_eq!(connector.text, "b");
         assert_eq!(connector.y, 80.0);
+    }
+
+    #[test]
+    fn nested_reporter_renders_its_own_slots() {
+        let blocks = json!({
+            "move": {"opcode": "motion_movesteps", "next": null, "topLevel": true,
+                     "x": 0, "y": 0, "inputs": {"STEPS": [3, "add", [4, "0"]]}, "fields": {}},
+            "add": {"opcode": "operator_add", "next": null,
+                    "inputs": {"NUM1": [1, [4, "2"]], "NUM2": [1, [4, "3"]]}, "fields": {}}
+        });
+        let elements = layout(&blocks).expect("布局");
+        let slot = elements
+            .iter()
+            .find(|element| element.kind == ElementKind::Slot)
+            .expect("槽位");
+        assert_eq!(slot.text, "2 + 3");
+        assert_eq!(slot.input_kind, "reporter");
     }
 
     #[test]

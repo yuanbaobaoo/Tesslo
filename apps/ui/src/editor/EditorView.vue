@@ -91,6 +91,8 @@ const blockElements = ref<readonly BlockElement[]>([]);
 const selectedBlock = ref<{blockId: string; scriptId: string; x: number; y: number} | null>(null);
 // 撤销历史（工程 JSON 快照）
 const history = ref<readonly string[]>([]);
+// 已选中、等待插入槽位的报告器
+const pendingReporter = ref<PaletteEntry | null>(null);
 // 当前编辑的输入槽（点击槽位设置）
 const slotEditor = ref<{
     blockId: string;
@@ -143,6 +145,7 @@ interface PaletteEntry {
     readonly inputs: Readonly<Record<string, LiteralInput>>;
     readonly fields?: Readonly<Record<string, readonly [string, string]>>;
     readonly menu?: PaletteMenu;
+    readonly reporter?: boolean;
 }
 
 /** 调色板分组。 */
@@ -191,6 +194,28 @@ const staticPalette: readonly PaletteGroup[] = [
             {opcode: 'control_forever', label: '重复执行', color: '#ffab19', inputs: {}},
             {opcode: 'control_if', label: '如果…那么', color: '#ffab19', inputs: {}},
             {opcode: 'control_wait_until', label: '等待直到', color: '#ffab19', inputs: {}}
+        ]
+    },
+    {
+        name: '侦测',
+        entries: [
+            {opcode: 'motion_xposition', label: 'x 坐标', color: '#5cb1d6', inputs: {}, reporter: true},
+            {opcode: 'motion_yposition', label: 'y 坐标', color: '#5cb1d6', inputs: {}, reporter: true},
+            {opcode: 'sensing_timer', label: '计时器', color: '#5cb1d6', inputs: {}, reporter: true},
+            {opcode: 'sensing_mousex', label: '鼠标 x 坐标', color: '#5cb1d6', inputs: {}, reporter: true}
+        ]
+    },
+    {
+        name: '运算',
+        entries: [
+            {opcode: 'operator_add', label: '加法', color: '#59c059', inputs: {NUM1: [1, [4, '0']], NUM2: [1, [4, '0']]}, reporter: true},
+            {opcode: 'operator_subtract', label: '减法', color: '#59c059', inputs: {NUM1: [1, [4, '0']], NUM2: [1, [4, '0']]}, reporter: true},
+            {opcode: 'operator_multiply', label: '乘法', color: '#59c059', inputs: {NUM1: [1, [4, '1']], NUM2: [1, [4, '1']]}, reporter: true},
+            {opcode: 'operator_divide', label: '除法', color: '#59c059', inputs: {NUM1: [1, [4, '1']], NUM2: [1, [4, '1']]}, reporter: true},
+            {opcode: 'operator_random', label: '随机数', color: '#59c059', inputs: {FROM: [1, [4, '1']], TO: [1, [4, '10']]}, reporter: true},
+            {opcode: 'operator_gt', label: '大于', color: '#59c059', inputs: {OPERAND1: [1, [10, '']], OPERAND2: [1, [10, '']]}, reporter: true},
+            {opcode: 'operator_lt', label: '小于', color: '#59c059', inputs: {OPERAND1: [1, [10, '']], OPERAND2: [1, [10, '']]}, reporter: true},
+            {opcode: 'operator_equals', label: '等于', color: '#59c059', inputs: {OPERAND1: [1, [10, '']], OPERAND2: [1, [10, '']]}, reporter: true}
         ]
     }
 ];
@@ -251,6 +276,14 @@ const variableEntries = computed<PaletteEntry[]>(() => variables.value.flatMap((
         color: '#ff8c1a',
         inputs: {},
         fields: {VARIABLE: [variable.name, variable.id]}
+    },
+    {
+        opcode: 'data_variable',
+        label: `${variable.name} 的值`,
+        color: '#ff8c1a',
+        inputs: {},
+        fields: {VARIABLE: [variable.name, variable.id]},
+        reporter: true
     }
 ]));
 
@@ -336,6 +369,7 @@ const refreshBlocks = (): void => {
 
 watch(view, () => {
     slotEditor.value = null;
+    pendingReporter.value = null;
 });
 
 watch([view, selectedBlocksJson], refreshBlocks);
@@ -344,6 +378,7 @@ watch([view, selectedBlocksJson], refreshBlocks);
 watch(selectedIndex, () => {
     selectedBlock.value = null;
     slotEditor.value = null;
+    pendingReporter.value = null;
 });
 
 /** 选择器条目（统一成缩略图 + 名称）。 */
@@ -747,6 +782,10 @@ const addCostume = async (costume: LibraryCostume): Promise<void> => {
  * @param entry - 调色板条目。
  */
 const addBlock = (entry: PaletteEntry): void => {
+    if (entry.reporter === true) {
+        pendingReporter.value = entry;
+        return;
+    }
     const project = cloneProject();
     const target = project.targets[selectedIndex.value];
     if (target === undefined) {
@@ -826,8 +865,63 @@ const selectSlot = (slot: {
     text: string;
     inputType: number;
 }): void => {
+    const reporter = pendingReporter.value;
+    if (reporter !== null) {
+        if (slot.kind === 'literal') {
+            insertReporter(reporter, slot.blockId, slot.input, slot.inputType);
+            pendingReporter.value = null;
+        }
+        return;
+    }
     selectedBlock.value = null;
     slotEditor.value = slot;
+};
+
+/**
+ * 把报告器插进一个输入槽。
+ *
+ * @param entry - 报告器积木。
+ * @param blockId - 目标积木。
+ * @param input - 输入名。
+ * @param inputType - 原字面量类型。
+ */
+const insertReporter = (
+    entry: PaletteEntry,
+    blockId: string,
+    input: string,
+    inputType: number
+): void => {
+    const project = cloneProject();
+    const target = project.targets[selectedIndex.value];
+    const blocks = target?.blocks as Record<string, Record<string, unknown>> | undefined;
+    const owner = blocks?.[blockId];
+    if (blocks === undefined || owner === undefined) {
+        return;
+    }
+    const id = `block-${Date.now().toString(36)}-${nextBlock}`;
+    nextBlock += 1;
+    blocks[id] = {
+        opcode: entry.opcode,
+        next: null,
+        parent: blockId,
+        inputs: JSON.parse(JSON.stringify(entry.inputs)) as Record<string, unknown>,
+        fields: JSON.parse(JSON.stringify(entry.fields ?? {})) as Record<string, unknown>,
+        shadow: false
+    };
+    const inputs = (owner['inputs'] ?? {}) as Record<string, unknown>;
+    const existing = inputs[input];
+    if (Array.isArray(existing) && typeof existing[1] === 'string') {
+        const child = blocks[existing[1]];
+        if (child?.['shadow'] === true) {
+            delete blocks[existing[1]];
+        }
+    }
+    const type = inputType === 4 ? 4 : 10;
+    inputs[input] = [3, id, [type, type === 4 ? '0' : '']];
+    owner['inputs'] = inputs;
+    selectedBlock.value = null;
+    slotEditor.value = null;
+    commit(project);
 };
 
 /** 把槽位写成字面量。 */
@@ -1193,6 +1287,19 @@ const switchCostume = (event: Event): void => {
                     >
                         {{ props.savedLabel }}
                     </span>
+                </div>
+                <div
+                    v-if="pendingReporter !== null"
+                    class="reporter-hint"
+                >
+                    <span>点击一个输入槽插入“{{ pendingReporter.label }}”</span>
+                    <button
+                        type="button"
+                        class="slot-editor__button"
+                        @click="pendingReporter = null"
+                    >
+                        取消
+                    </button>
                 </div>
                 <div
                     v-if="slotEditor !== null"
