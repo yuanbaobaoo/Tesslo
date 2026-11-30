@@ -7,6 +7,7 @@ import {
     isTauriHost,
     type DesktopProjectMeta,
     type DesktopProjectSnapshot,
+    type LinkDevice,
     type DesktopProjectSummary
 } from '@tesslo/platform-adapter';
 
@@ -41,6 +42,10 @@ const host = isTauriHost() ? desktopProjects : null;
 const playing = ref(false);
 // 自动保存定时器
 let autosaveTimer: number | null = null;
+// 设备面板
+const devicesOpen = ref(false);
+const devices = shallowRef<readonly LinkDevice[]>([]);
+const deviceStatus = ref('');
 // 历史版本
 const historyOpen = ref(false);
 const historyItems = shallowRef<readonly DesktopProjectSnapshot[]>([]);
@@ -233,6 +238,28 @@ const importSb3 = async (file: File): Promise<void> => {
     } catch (cause) {
         failure.value = cause instanceof Error ? cause.message : String(cause);
     }
+};
+
+/** 打开设备面板并通过宿主命令发现外设。 */
+const openDevices = async (): Promise<void> => {
+    devicesOpen.value = true;
+    devices.value = [];
+    deviceStatus.value = '发现中…';
+    if (host === null) {
+        deviceStatus.value = '当前环境没有宿主';
+        return;
+    }
+    try {
+        devices.value = await host.discoverLinkDevices();
+        deviceStatus.value = `发现 ${devices.value.length} 个设备`;
+    } catch (cause) {
+        deviceStatus.value = cause instanceof Error ? cause.message : String(cause);
+    }
+};
+
+/** 关闭设备面板。 */
+const closeDevices = (): void => {
+    devicesOpen.value = false;
 };
 
 /** 格式化快照时间。 */
@@ -594,6 +621,7 @@ onMounted(async () => {
         @play="playing = true"
         @export-html="exportHtml"
         @history="openHistory"
+        @devices="openDevices"
         @export="exportSb3"
         @update="updateProject"
         @back="toLibrary"
@@ -606,6 +634,41 @@ onMounted(async () => {
             {{ failure }}
         </p>
     </main>
+    <div
+        v-if="devicesOpen"
+        class="history-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="设备"
+    >
+        <div class="history-modal__panel">
+            <header class="history-modal__head">
+                <h2>设备</h2>
+                <button
+                    type="button"
+                    class="history-modal__close"
+                    aria-label="关闭"
+                    @click="closeDevices"
+                >
+                    ✕
+                </button>
+            </header>
+            <p class="history-modal__hint">
+                {{ deviceStatus }}
+            </p>
+            <ul class="history-modal__list">
+                <li
+                    v-for="device in devices"
+                    :key="device.peripheralId"
+                >
+                    <span class="history-modal__item">
+                        <span>{{ device.name }}</span>
+                        <span>{{ device.rssi ?? '—' }} dBm</span>
+                    </span>
+                </li>
+            </ul>
+        </div>
+    </div>
     <div
         v-if="historyOpen"
         class="history-modal"

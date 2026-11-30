@@ -59,6 +59,7 @@ const emit = defineEmits<{
     play: [];
     exportHtml: [];
     history: [];
+    devices: [];
     export: [];
     update: [projectJson: string];
 }>();
@@ -2015,6 +2016,13 @@ const switchCostume = (event: Event): void => {
                     @click="emit('history')"
                 >
                     历史
+                </button>
+                <button
+                    type="button"
+                    class="shell__button"
+                    @click="emit('devices')"
+                >
+                    设备
                 </button>
                 <span class="shell__project">{{ props.name }}</span>
                 <button

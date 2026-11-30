@@ -14,6 +14,7 @@ export {
     desktopProjects,
     hostInfo,
     isTauriHost,
+    type LinkDevice,
     type DesktopProjectBundle,
     type DesktopProjectHost,
     type DesktopProjectMeta,

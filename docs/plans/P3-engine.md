@@ -1223,8 +1223,11 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
   - 单测：发现/连接/断开、未知方法、坏 JSON、namePrefix 过滤
   - WebSocket 服务 `Server::start`：回环监听、逐连接会话、JSON-RPC
     往返；已在测试中真实握手并收到 `Fake micro:bit`
-  尚未实现：原生 OHOS BLE 适配器、UI 设备面板、把服务挂到 Tauri 启动；
-  因此 D3 仍未完成，但不依赖旧 host 的 JS/C# 桥。
+  - Tauri 命令 `link_discover` + UI“设备”面板（经 platform-adapter，
+    组件不直接调 Tauri）；当前注入 `FakeAdapter`，模拟器验证显示
+    “发现 1 个设备 / Fake micro:bit / -42 dBm”
+  尚未实现：原生 OHOS BLE 适配器；因此 D3 仍未完成，但不依赖旧 host
+  的 JS/C# 桥，也不再从 WebView 直连 WebSocket（ArkWeb 下会白屏）。
 
 - **`.tess` 导入（2026-12-01）**：作品库导入支持 `.sb3/.tess`；`.tess`
   用 `readTess` 还原工程与素材，再走同一套指纹去重/建项目流程。模拟器
@@ -1234,6 +1237,8 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
   的 CSS 构建。
 
     ![模拟器：导入 .tess](assets/p3-ohos-tess-import-2026-12-01.jpg)
+
+    ![模拟器：设备面板发现 Fake micro:bit](assets/p3-ohos-link-devices-2026-12-01.jpg)
 
 - **R6 删除 vendor/scratch（2026-12-01）**：在 D5 删除 `apps/host` 后，
   又删除 `vendor/scratch`（868 MB）、`packages/app`/`state`/`ui` 旧

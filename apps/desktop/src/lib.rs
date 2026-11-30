@@ -4,7 +4,10 @@
 //! 宿主命令的边界见 `docs/plans/P3-engine.md`（ADR-012）：页面内 tick 走
 //! wasm，命令只承载低频的文件、素材与生命周期操作。
 
+use std::sync::Mutex;
+
 use serde::Serialize;
+use tauri::{Manager, State};
 
 mod projects;
 
@@ -34,12 +37,50 @@ fn host_info() -> HostInfo {
     }
 }
 
+/// Scratch Link 会话（当前为 FakeAdapter；原生 BLE 适配器后续注入）。
+struct LinkState(Mutex<tesslo_link_engine::Session<tesslo_link_engine::FakeAdapter>>);
+
+/// 发现 BLE 外设。
+///
+/// @param state - Link 会话。
+/// @param prefix - 名称前缀过滤。
+/// @returns JSON-RPC result。
+#[tauri::command]
+fn link_discover(
+    state: State<'_, LinkState>,
+    prefix: Option<String>,
+) -> Result<serde_json::Value, String> {
+    let mut session = state.0.lock().map_err(|_| "link 会话锁失败".to_string())?;
+    let params = match prefix {
+        Some(prefix) if !prefix.is_empty() => serde_json::json!({"namePrefix": prefix}),
+        _ => serde_json::json!({}),
+    };
+    let response = session.handle(tesslo_link_engine::Request {
+        jsonrpc: "2.0".to_string(),
+        id: serde_json::json!(1),
+        method: "discover".to_string(),
+        params,
+    });
+    match (response.result, response.error) {
+        (Some(result), _) => Ok(result),
+        (_, Some(error)) => Err(error.message),
+        _ => Err("link 无响应".to_string()),
+    }
+}
+
 /// 启动壳。
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .setup(|app| {
+            app.manage(LinkState(Mutex::new(tesslo_link_engine::Session::new(
+                tesslo_link_engine::FakeAdapter::default(),
+            ))));
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             host_info,
+            link_discover,
             projects::storage_root,
             projects::project_list,
             projects::project_create,

@@ -58,6 +58,16 @@ export interface DesktopProjectBundle {
 }
 
 /** 快照条目。 */
+/** 发现到的 BLE 外设。 */
+export interface LinkDevice {
+    /** 平台外设 ID。 */
+    readonly peripheralId: string;
+    /** 广播名。 */
+    readonly name: string;
+    /** 信号强度。 */
+    readonly rssi?: number;
+}
+
 export interface DesktopProjectSnapshot {
     readonly id: string;
     readonly updatedAt: string;
@@ -81,6 +91,7 @@ export interface DesktopProjectHost {
     readSnapshot(id: string, snapshot: string): Promise<Record<string, unknown>>;
     exportSb3(id: string, bytes: ArrayBuffer): Promise<string>;
     exportHtml(id: string, html: string): Promise<string>;
+    discoverLinkDevices(prefix?: string): Promise<LinkDevice[]>;
 }
 
 /**
@@ -181,5 +192,12 @@ export const desktopProjects: DesktopProjectHost = {
     exportHtml: async (id, html) => {
         if (!isTauriHost()) return unsupported();
         return await invoke<string>('project_export_html', {id, html});
+    },
+    discoverLinkDevices: async prefix => {
+        if (!isTauriHost()) return unsupported();
+        const result = await invoke<{peripherals: LinkDevice[]}>('link_discover', {
+            prefix: prefix ?? null
+        });
+        return result.peripherals;
     }
 };

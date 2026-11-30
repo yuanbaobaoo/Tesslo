@@ -19,6 +19,7 @@ custom-protocol = ["tauri/custom-protocol"]
 tauri-build = { git = "https://github.com/Darkatse/tauri", rev = "ed12183b91ad7816193ad4f7d1f52d8d817cc675", features = [] }
 
 [dependencies]
+tesslo-link-engine = { path = "../../packages/link-engine" }
 tauri = { git = "https://github.com/Darkatse/tauri", rev = "ed12183b91ad7816193ad4f7d1f52d8d817cc675", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
