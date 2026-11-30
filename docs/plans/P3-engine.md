@@ -868,6 +868,10 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
 - [ ] D3 BLE 与 Link：`packages/link-engine` 替换 20113 桥与 20111 的
       C# Link；外设扩展走新宿主
 - [ ] D4 权限/外链/下载/播放器/导出：Tauri capabilities + commands
+      （2026-11-30：**.sb3 导出完成**——`formats.buildSb3` 在页面内组包，
+      `project_export_sb3` 原子写到项目目录 `exports/`，文件名清洗 +
+      时间戳；模拟器验证成功。文件选择器/HTML 播放器导出/系统下载目录
+      待做）
 - [ ] D5 删除 `apps/host/ohos`（含 web/、entry/、AppScope、hvigor 脚本）
 - [ ] D6 清理所有 `apps/host` 引用：package.json 脚本、eslint、pnpm
       workspace、CI、文档；`apps/` 只剩 `ui` 与 `desktop`
@@ -999,6 +1003,13 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
   气泡/声音全部正常（步数 1443 / 线程 2 / 声音 8）。
 
     ![鸿蒙模拟器：Rust 显示列表渲染](assets/p3-ohos-rust-render-2026-11-30.jpg)
+
+- **D4 导出（2026-11-30 复核）**：打开作品 → 点“导出”，页面用
+  `@tesslo/formats` 组 `.sb3`（project.json + 全部素材 + tesslo.json），
+  Rust 命令写到 `projects/<id>/exports/<名字>-<时间戳>.sb3`；侧栏显示
+  完整路径。系统选择器与“下载”目录还没接，先落到沙箱。
+
+    ![导出 .sb3 到项目目录](assets/p3-ohos-export-2026-11-30.jpg)
 
 - **D2 项目库（2026-11-30 复核）**：模拟器上首次启动自动放入示例作品；
   作品库路径 `/data/storage/el2/base/haps/entry/files/projects`（Tauri

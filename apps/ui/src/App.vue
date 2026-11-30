@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import {onMounted, ref, shallowRef} from 'vue';
 
+import {buildSb3} from '@tesslo/formats';
 import {
     desktopProjects,
     isTauriHost,
+    type DesktopProjectMeta,
     type DesktopProjectSummary
 } from '@tesslo/platform-adapter';
 
@@ -16,6 +18,7 @@ interface OpenProject {
     readonly id: string;
     readonly name: string;
     readonly projectJson: string;
+    readonly meta: DesktopProjectMeta;
     readonly assets: AssetCache;
     readonly canSave: boolean;
 }
@@ -34,6 +37,8 @@ const failure = ref('');
 const hostError = ref('');
 // 保存提示
 const savedLabel = ref('');
+// 最近一次导出路径
+const exportPath = ref('');
 // 作品库根（诊断展示）
 const storagePath = ref('');
 // 当前作品；null 表示还没打开
@@ -119,10 +124,12 @@ const open = async (id: string): Promise<void> => {
             id,
             name: bundle.meta.name,
             projectJson: JSON.stringify(bundle.project),
+            meta: bundle.meta,
             assets: new AssetCache(md5ext => host.asset(id, md5ext)),
             canSave: true
         };
         savedLabel.value = '';
+        exportPath.value = '';
         view.value = 'editor';
         editorKey.value += 1;
     } catch (cause) {
@@ -203,6 +210,29 @@ const save = async (): Promise<void> => {
     }
 };
 
+/** 导出 .sb3 到沙箱（文件对话框接入前先把产物落到项目目录）。 */
+const exportSb3 = async (): Promise<void> => {
+    const project = current.value;
+    if (host === null || project === null) {
+        return;
+    }
+    hostError.value = '';
+    try {
+        const assets = new Map<string, Uint8Array>();
+        for (const [name, bytes] of project.assets.entries()) {
+            assets.set(name, new Uint8Array(bytes));
+        }
+        const bytes = await buildSb3({
+            meta: project.meta,
+            project: JSON.parse(project.projectJson),
+            assets
+        });
+        exportPath.value = await host.exportSb3(project.id, bytes);
+    } catch (cause) {
+        hostError.value = cause instanceof Error ? cause.message : String(cause);
+    }
+};
+
 /** 回到作品库。 */
 const toLibrary = (): void => {
     view.value = 'library';
@@ -224,6 +254,13 @@ onMounted(async () => {
                 id: '',
                 name: '示例作品',
                 projectJson: JSON.stringify(project),
+                meta: {
+                    formatVersion: 1,
+                    projectId: 'demo',
+                    name: '示例作品',
+                    createdAt: '',
+                    updatedAt: ''
+                },
                 assets: new AssetCache(demoAsset),
                 canSave: false
             };
@@ -265,8 +302,10 @@ onMounted(async () => {
         :assets="current.assets"
         :can-save="current.canSave"
         :saved-label="savedLabel"
+        :export-path="exportPath"
         :host-error="hostError"
         @save="save"
+        @export="exportSb3"
         @back="toLibrary"
     />
     <main

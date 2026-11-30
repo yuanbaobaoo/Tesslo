@@ -13,7 +13,8 @@
   "dependencies": {
     "vue": "^3.5.46",
     "@tesslo/platform-adapter": "workspace:*",
-    "@tesslo/runtime": "workspace:*"
+    "@tesslo/runtime": "workspace:*",
+    "@tesslo/formats": "workspace:*"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^6.0.11",

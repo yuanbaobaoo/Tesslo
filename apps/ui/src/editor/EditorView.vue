@@ -11,12 +11,14 @@ const props = defineProps<{
     assets: AssetCache;
     canSave: boolean;
     savedLabel: string;
+    exportPath: string;
     hostError: string;
 }>();
 
 const emit = defineEmits<{
     back: [];
     save: [];
+    export: [];
 }>();
 
 // 舞台画布
@@ -90,6 +92,14 @@ const save = (): void => {
                     @click="save"
                 >
                     保存
+                </button>
+                <button
+                    v-if="props.canSave"
+                    type="button"
+                    class="shell__button"
+                    @click="emit('export')"
+                >
+                    导出
                 </button>
                 <button
                     v-if="props.canSave"
@@ -173,6 +183,12 @@ const save = (): void => {
                         <dd>{{ state.soundsPlayed }}</dd>
                     </div>
                 </dl>
+                <p
+                    v-if="props.exportPath"
+                    class="sidebar__hint"
+                >
+                    已导出：{{ props.exportPath }}
+                </p>
                 <p
                     v-if="props.hostError"
                     class="sidebar__error"

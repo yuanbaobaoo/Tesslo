@@ -460,3 +460,7 @@ body {
     color: var(--t-text-primary-transparent);
     word-break: break-all;
 }
+
+.sidebar__hint {
+    word-break: break-all;
+}

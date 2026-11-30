@@ -174,6 +174,68 @@ pub fn project_assets(app: AppHandle, id: String) -> Result<Vec<String>, String>
         .map_err(|error| error.to_string())
 }
 
+/// 导出 `.sb3` 到项目目录的 `exports/`。
+///
+/// @param app - 应用句柄。
+/// @param id - 项目 ID。
+/// @param bytes_base64 - `.sb3` 字节的 base64。
+/// @returns 导出文件的绝对路径。
+#[tauri::command]
+pub fn project_export_sb3(
+    app: AppHandle,
+    id: String,
+    bytes_base64: String,
+) -> Result<String, String> {
+    let bytes = STANDARD
+        .decode(bytes_base64.as_bytes())
+        .map_err(|error| format!("导出内容 base64 解码失败：{error}"))?;
+    let store = store(&app)?;
+    let bundle = store.read(&id).map_err(|error| error.to_string())?;
+    let file_name = format!(
+        "{}-{}.sb3",
+        sanitize_file_stem(&bundle.meta.name),
+        now_millis()
+    );
+    let exports = project_root(&app)?.join(&id).join("exports");
+    std::fs::create_dir_all(&exports).map_err(|error| format!("创建导出目录失败：{error}"))?;
+    let path = exports.join(file_name);
+    std::fs::write(&path, bytes).map_err(|error| format!("写导出文件失败：{error}"))?;
+    Ok(path.display().to_string())
+}
+
+/// 把项目名清洗成安全文件名主干（保留中英文、数字与常见连接符）。
+///
+/// @param name - 项目名。
+/// @returns 文件名主干。
+fn sanitize_file_stem(name: &str) -> String {
+    let stem: String = name
+        .chars()
+        .map(|ch| {
+            if ch.is_alphanumeric() || matches!(ch, '-' | '_' | ' ') {
+                ch
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let trimmed = stem.trim();
+    if trimmed.is_empty() {
+        "project".to_string()
+    } else {
+        trimmed.chars().take(60).collect()
+    }
+}
+
+/// 当前 Unix 毫秒（导出文件名用）。
+///
+/// @returns 毫秒。
+fn now_millis() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_millis())
+        .unwrap_or(0)
+}
+
 /// 重命名项目。
 ///
 /// @param app - 应用句柄。

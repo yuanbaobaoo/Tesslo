@@ -105,6 +105,9 @@ importers:
 
   apps/ui:
     dependencies:
+      '@tesslo/formats':
+        specifier: workspace:*
+        version: link:../../packages/formats
       '@tesslo/platform-adapter':
         specifier: workspace:*
         version: link:../../packages/platform-adapter
