@@ -19,10 +19,11 @@ fn parse_color(value: &Value) -> Option<u32> {
             .ok()
             .map(|value| value & 0xFFFFFF);
     }
-    if let Ok(value) = trimmed.parse::<f64>() {
-        if value.is_finite() && value >= 0.0 {
-            return Some((value as u32) & 0xFFFFFF);
-        }
+    if let Ok(value) = trimmed.parse::<f64>()
+        && value.is_finite()
+        && value >= 0.0
+    {
+        return Some((value as u32) & 0xFFFFFF);
     }
     None
 }
