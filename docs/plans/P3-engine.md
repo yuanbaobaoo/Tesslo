@@ -939,15 +939,15 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
 | --- | --- | --- |
 | UI / 壳骨架 | ✅（2026-11-30） | `apps/ui`：Vue 3.5 + TS + Vite，typecheck/build 通过；`apps/desktop`（无 `src-tauri`）`cargo check` 与 debug 构建通过；正式壳 + Vue UI + wasm 运行时在鸿蒙模拟器跑通（IPC + 舞台渲染） |
 | Vue 舞台（示例作品） | ✅（2026-11-30） | 示例 `.sb3` 资产随 UI 提供；`CoreSession`（`renderer: true`）驱动拍，Canvas2D 按帧画舞台/角色/气泡/画笔；绿旗/停止/角色列表/步数与线程 |
-| D 宿主迁移与删壳 | 进行中 | D2 项目库 + D1 精选素材库 + R4 属性编辑已在模拟器验证（新增角色保存后重启仍在）；剩 D3 BLE/Link、D4 文件选择器/HTML 导出、完整素材库协议 |
+| D 宿主迁移与删壳 | 进行中 | D2 项目库、D4 `.sb3` 导入（选择器/去重/带脚本运行）、D1 全量素材库（341 角色/85 背景/896 造型/354 声音）、封面缩略图已在模拟器验证；剩 D3 BLE/Link、HTML 播放器导出、D5–D6 删壳 |
 | R0 技术验证 | ✅ | 模型 + 代表 opcode + 调度器 + 逐拍差分；原生 0.137µs/步，wasm 5 万步 13.7ms |
 | R1 模型与积木数据桥 | ✅（变量/注释事件待补） | XML↔积木、影子块、mutation、事件增量；迁移期桥，S2 由 Rust 积木引擎取代 |
 | R2 调度与编译 | ✅ 主体 | 单执行体、帽子重启/忽略、克隆上限、广播并等待、边沿帽子、发光数据 |
-| R3 原语移植 | **144/146** | 运动/数据/运算/外观/侦测/列表/画笔/克隆/过程/warp/边缘反弹/日期时间/声音/Scratch 2 遗留控制与计数器已通；仅缺像素级碰到颜色（2） |
-| R4 wasm 出口与门面 | 部分 | C ABI、帧 v10、`CoreSession`、Rust 显示列表/命中、`VmFacade` 第一批、编辑器属性面板（重载式）；patch ABI 与积木拖拽未做 |
+| R3 原语移植 | **146/146** | 全部 opcode 已通；像素级 `touchingcolor`/`coloristouchingcolor` 经 Canvas2D 离屏场景 + 遮罩侦测，模拟器脚本验证 |
+| R4 wasm 出口与门面 | 主体 | C ABI、帧 v10、`CoreSession`、Rust 显示列表/命中、`VmFacade`、属性面板原位补丁（位置/大小/方向/显示/造型，不重载）；积木拖拽/脚本编辑仍重载 |
 | R5 扩展宿主 | 核心完成 | 宿主回调 + JSON + 超时/异常；真实扩展 `getInfo()`/`util` 适配与第三方加载未做 |
-| S 剩余模块 Rust 重写 | 部分 | `paint` 已建立（RGBA 画布/线条/矩形/椭圆/油漆桶）；`audio-engine` 已建立（WAV 8/16/24/32 位与 float32 解码、线性重采样、双声道混音、4 个单测）； `packages/assets`、`project`、`render`（Canvas2D + WebGL）、`blocks`（布局 + 调色板/拖动/吸附/中间插入/删除/撤销/变量/菜单/输入槽/报告器嵌套与编辑）已建立；paint / audio-engine 与 SVG 栅格化未做 |
-| R6 切换与注销 | 未开始 | 产品仍用 `scratch-vm`；`vendor/scratch` 尚未注销 |
+| S 剩余模块 Rust 重写 | 部分 | `paint`（RGBA/线条/矩形/椭圆/填充/橡皮/撤销）、`audio-engine`（WAV 解码/重采样/混音，worklet 内 Rust wasm 混音）、`svg`（resvg 固有尺寸 + 栅格化，画板/皮肤共用）、`assets`/`project`/`render`/`blocks` 已建立；剩 S5 storage/parser/l10n 与 S6 独立播放器 |
+| R6 切换与注销 | 未开始 | 新 UI/引擎已不依赖 `scratch-vm`；旧 `apps/host` 与兼容测试仍引用 `vendor/scratch`，删除放在 D5/D6 后 |
 
 ```text
 pnpm test    exit 0
