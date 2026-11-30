@@ -1221,7 +1221,9 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
   - `discover` / `connect` / `disconnect` 会话状态机
   - `BleAdapter` trait + `FakeAdapter`（无硬件可测）
   - 单测：发现/连接/断开、未知方法、坏 JSON、namePrefix 过滤
-  尚未实现：WebSocket 20111 服务、原生 OHOS BLE 适配器、UI 设备面板；
+  - WebSocket 服务 `Server::start`：回环监听、逐连接会话、JSON-RPC
+    往返；已在测试中真实握手并收到 `Fake micro:bit`
+  尚未实现：原生 OHOS BLE 适配器、UI 设备面板、把服务挂到 Tauri 启动；
   因此 D3 仍未完成，但不依赖旧 host 的 JS/C# 桥。
 
 - **`.tess` 导入（2026-12-01）**：作品库导入支持 `.sb3/.tess`；`.tess`
