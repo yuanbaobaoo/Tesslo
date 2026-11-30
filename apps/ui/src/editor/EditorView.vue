@@ -486,12 +486,14 @@ const stagePointerMove = (event: PointerEvent): void => {
     drag.x = point.x;
     drag.y = point.y;
     drag.moved = true;
+    player?.setDragOverride(drag.id, drag.x, drag.y);
 };
 
 /** 松开：落点写回工程并重载。 */
 const stagePointerUp = (): void => {
     const drag = stageDrag.value;
     stageDrag.value = null;
+    player?.setDragOverride(null);
     if (drag === null || !drag.moved) {
         return;
     }

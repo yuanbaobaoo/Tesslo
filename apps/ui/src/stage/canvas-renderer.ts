@@ -81,8 +81,14 @@ export class CanvasRenderer {
      * @param frame - 核心帧（画笔命令与气泡文字）。
      * @param skins - 皮肤表。
      * @param ops - 渲染器产出的显示列表（已按图层排序）。
+     * @param overrides - 拖拽预览：目标 ID → 临时坐标。
      */
-    public draw(frame: Frame, skins: ProjectSkins, ops: readonly RenderOp[]): void {
+    public draw(
+        frame: Frame,
+        skins: ProjectSkins,
+        ops: readonly RenderOp[],
+        overrides?: ReadonlyMap<string, {x: number; y: number}>
+    ): void {
         const context = this.context;
         context.save();
         context.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
@@ -98,9 +104,11 @@ export class CanvasRenderer {
         context.drawImage(this.pen.canvas, 0, 0, STAGE_WIDTH, STAGE_HEIGHT);
         for (; index < ops.length; index += 1) {
             const op = ops[index];
-            if (op !== undefined) {
-                this.drawOp(op, skins);
+            if (op === undefined) {
+                continue;
             }
+            const override = overrides?.get(op.targetId);
+            this.drawOp(override === undefined ? op : {...op, x: override.x, y: override.y}, skins);
         }
         for (const target of frame.targets) {
             if (!target.isStage && target.visible && target.say !== '') {

@@ -95,6 +95,8 @@ export class Player {
     private running = false;
     /** 鼠标是否按下（注入 `sensing_mousedown`）。 */
     private pointerDown = false;
+    /** 拖拽预览的临时位置。 */
+    private dragOverride: {id: string; x: number; y: number} | null = null;
 
     /**
      * @param canvas - 舞台画布。
@@ -229,6 +231,27 @@ export class Player {
     }
 
     /**
+     * 拖拽预览：只改绘制坐标，不动核心状态。
+     *
+     * @param id - 目标 ID；null 清除。
+     * @param x - 舞台 X。
+     * @param y - 舞台 Y。
+     */
+    public setDragOverride(id: string | null, x = 0, y = 0): void {
+        this.dragOverride = id === null ? null : {id, x, y};
+        this.drawOnce();
+    }
+
+    /** 拖拽预览坐标表。 */
+    private overrides(): ReadonlyMap<string, {x: number; y: number}> | undefined {
+        const drag = this.dragOverride;
+        if (drag === null) {
+            return undefined;
+        }
+        return new Map([[drag.id, {x: drag.x, y: drag.y}]]);
+    }
+
+    /**
      * 排布一个目标的积木。
      *
      * @param blocksJson - 目标 JSON 里的 `blocks` 对象。
@@ -284,7 +307,7 @@ export class Player {
         }
         const frame = this.session.frame();
         this.frame = frame;
-        this.renderer.draw(frame, this.skins, this.session.renderOps());
+        this.renderer.draw(frame, this.skins, this.session.renderOps(), this.overrides());
     }
 
     /** 安排下一拍。 */
@@ -316,7 +339,7 @@ export class Player {
             for (const command of frame.sounds) {
                 this.audio?.handle(command);
             }
-            this.renderer.draw(frame, this.skins, this.session.renderOps());
+            this.renderer.draw(frame, this.skins, this.session.renderOps(), this.overrides());
             this.emit('');
             this.schedule();
         } catch (cause) {

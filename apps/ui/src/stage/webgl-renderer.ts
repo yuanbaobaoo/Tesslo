@@ -209,8 +209,14 @@ export class WebGLRenderer {
      * @param frame - 核心帧。
      * @param skins - 皮肤表。
      * @param ops - 显示列表。
+     * @param overrides - 拖拽预览：目标 ID → 临时坐标。
      */
-    public draw(frame: Frame, skins: ProjectSkins, ops: readonly RenderOp[]): void {
+    public draw(
+        frame: Frame,
+        skins: ProjectSkins,
+        ops: readonly RenderOp[],
+        overrides?: ReadonlyMap<string, {x: number; y: number}>
+    ): void {
         const gl = this.gl;
         gl.clearColor(0, 0, 0, 0);
         gl.clear(gl.COLOR_BUFFER_BIT);
@@ -251,7 +257,10 @@ export class WebGLRenderer {
                 this.drawTextureRaw(this.penTexture, multiply(BASE, scaling(STAGE_WIDTH, STAGE_HEIGHT)), matrix, alpha, brightness);
             }
             const inv = 1 / skin.bitmapResolution;
-            let transform = multiply(BASE, translation(STAGE_WIDTH / 2 + op.x, STAGE_HEIGHT / 2 - op.y));
+            const override = overrides?.get(op.targetId);
+            const x = override === undefined ? op.x : override.x;
+            const y = override === undefined ? op.y : override.y;
+            let transform = multiply(BASE, translation(STAGE_WIDTH / 2 + x, STAGE_HEIGHT / 2 - y));
             transform = multiply(transform, rotation(op.angle));
             transform = multiply(transform, scaling(op.scaleX, op.scaleY));
             transform = multiply(transform, translation(-skin.rotationCenterX * inv, -skin.rotationCenterY * inv));
