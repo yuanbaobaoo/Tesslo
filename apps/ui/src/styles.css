@@ -1106,9 +1106,20 @@ body {
 
 .sidebar__sounds {
     display: flex;
-    flex-wrap: wrap;
+    flex-direction: column;
     gap: 0.25rem;
-    align-items: center;
+    align-items: stretch;
+}
+
+.sidebar__add {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.25rem;
+}
+
+.sidebar__sound {
+    width: 100%;
+    text-align: left;
 }
 
 .sidebar__sounds-title {
@@ -1131,4 +1142,9 @@ button.sidebar__sound {
     border: 0;
     cursor: pointer;
     font-family: inherit;
+}
+
+.sidebar__preview {
+    color: var(--t-text-secondary);
+    font-size: var(--t-font-size-sm);
 }

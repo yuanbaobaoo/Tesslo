@@ -312,9 +312,13 @@ const soundItems = computed(() => (selected.value?.sounds ?? []).map((sound, ind
 /** 当前角色的声音名。 */
 const sounds = computed(() => soundItems.value.map(sound => sound.name));
 
+// 最近试听的声音名（界面反馈）
+const previewedSound = ref('');
+
 /** 试听声音。 */
 const previewSound = (md5ext: string, name: string): void => {
     player?.previewSound(md5ext, name);
+    previewedSound.value = name;
 };
 
 /** 变量积木（每个变量一组）。 */
@@ -2466,6 +2470,10 @@ const switchCostume = (event: Event): void => {
                         >
                             {{ sound.name }} ▸
                         </button>
+                        <span
+                            v-if="previewedSound"
+                            class="sidebar__preview"
+                        >已试听 {{ previewedSound }}</span>
                     </div>
                     <template v-if="!isStage">
                         <div class="inspector__row">

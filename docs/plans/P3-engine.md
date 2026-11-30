@@ -1152,9 +1152,10 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
     ![拖动前：X/Y=0，步数 6798](assets/p3-ohos-patch-drag-before-2026-12-01.jpg)
     ![拖动后：X/Y=121/38，步数仍 6798](assets/p3-ohos-patch-drag-after-2026-12-01.jpg)
 
-- **声音试听（2026-12-01）**：属性栏声音列表改为可点按钮，调用
-  `AudioPlayer` 播放并延迟刷新统计。桌面复验：停止后点 `Meow ▸`，
-  统计“声音”3→4；模拟器按钮在窄栏内坐标不稳，功能以桌面为准。
+- **声音试听（2026-12-01）**：属性栏声音列表改为可点整行按钮，调用
+  `AudioPlayer` 播放并延迟刷新统计。侧栏按钮改为 2×2 网格，声音列表
+  独占整行。桌面复验：停止后点 `Meow ▸`，统计“声音”3→4；模拟器复验：
+  点按后显示“已试听 Meow”。
 
     ![模拟器：声音列表可点](assets/p3-ohos-sound-preview-2026-12-01.jpg)
 
