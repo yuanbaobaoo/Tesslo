@@ -39,6 +39,8 @@ export interface PlayerState {
     readonly rustDecoded: number;
     /** 是否使用 AudioWorklet 混音。 */
     readonly audioWorklet: boolean;
+    /** worklet 内是否使用 Rust 混音。 */
+    readonly audioRustMixer: boolean;
     /** 最近一次音频错误。 */
     readonly audioError: string;
     /** 当前渲染后端。 */
@@ -541,6 +543,7 @@ export class Player {
             soundsPlayed: audio?.played ?? 0,
             rustDecoded: audio?.rustDecoded ?? 0,
             audioWorklet: audio?.worklet ?? false,
+            audioRustMixer: audio?.rustMixer ?? false,
             audioError: audio?.error ?? '',
             renderer: this.renderer.kind,
             penStrokes: this.penStrokes,

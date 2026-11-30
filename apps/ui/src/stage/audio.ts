@@ -24,6 +24,8 @@ export interface AudioStats {
     readonly rustDecoded: number;
     /** 是否使用 AudioWorklet 混音。 */
     readonly worklet: boolean;
+    /** worklet 内是否使用 Rust 混音。 */
+    readonly rustMixer: boolean;
     /** 最近一次音频错误；空串表示正常。 */
     readonly error: string;
 }
@@ -52,6 +54,8 @@ export class AudioPlayer {
     private readonly workletLoaded = new Set<string>();
     /** worklet 声部序号。 */
     private voiceId = 0;
+    /** worklet 是否已切到 Rust 混音。 */
+    private rustMixer = false;
     /** 最近一次错误。 */
     private error = '';
 
@@ -100,8 +104,22 @@ export class AudioPlayer {
                 numberOfOutputs: 1,
                 outputChannelCount: [2]
             });
+            node.port.onmessage = event => {
+                if (event.data?.type === 'mode') {
+                    this.rustMixer = event.data.rust === true;
+                }
+            };
             node.connect(context.destination);
             this.worklet = node;
+            try {
+                const response = await fetch(new URL('wasm/tesslo_audio.wasm', document.baseURI));
+                if (response.ok) {
+                    const bytes = await response.arrayBuffer();
+                    node.port.postMessage({type: 'init', bytes}, [bytes]);
+                }
+            } catch {
+                // 音频 wasm 拉取失败：worklet 会回退 JS 混音。
+            }
         } catch {
             this.worklet = null;
         }
@@ -126,6 +144,7 @@ export class AudioPlayer {
             played: this.played,
             rustDecoded: this.rustDecoded,
             worklet: this.worklet !== null,
+            rustMixer: this.rustMixer,
             error: this.error
         };
     }

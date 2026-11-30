@@ -551,6 +551,13 @@ name = "tesslo-audio-engine"
 version = "0.1.0"
 
 [[package]]
+name = "tesslo-audio-wasm"
+version = "0.1.0"
+dependencies = [
+ "tesslo-audio-engine",
+]
+
+[[package]]
 name = "tesslo-blocks"
 version = "0.1.0"
 dependencies = [

@@ -78,6 +78,8 @@ struct Voice {
     position: f64,
     volume: f32,
     looped: bool,
+    rate: f32,
+    pan: f32,
 }
 
 /// 软件混音器：固定输出采样率与双声道。
@@ -106,6 +108,24 @@ impl Mixer {
     /// @param volume - 0..=1 音量（超出会夹紧）。
     /// @param looped - 是否循环。
     pub fn play(&mut self, buffer: AudioBuffer, volume: f32, looped: bool) -> u64 {
+        self.play_with(buffer, volume, looped, 1.0, 0.0)
+    }
+
+    /// 播放一段缓冲，带播放速率与声像。
+    ///
+    /// @param buffer - PCM 缓冲。
+    /// @param volume - 0..=1 音量。
+    /// @param looped - 是否循环。
+    /// @param rate - 播放速率（1 为原速）。
+    /// @param pan - 声像 -1..=1。
+    pub fn play_with(
+        &mut self,
+        buffer: AudioBuffer,
+        volume: f32,
+        looped: bool,
+        rate: f32,
+        pan: f32,
+    ) -> u64 {
         let id = self.next_id;
         self.next_id += 1;
         self.voices.insert(
@@ -117,6 +137,8 @@ impl Mixer {
                 position: 0.0,
                 volume: volume.clamp(0.0, 1.0),
                 looped,
+                rate: rate.clamp(0.01, 16.0),
+                pan: pan.clamp(-1.0, 1.0),
             },
         );
         id
@@ -145,7 +167,18 @@ impl Mixer {
         let mut output = vec![0.0f32; frames * 2];
         let mut finished = Vec::new();
         for (id, voice) in &mut self.voices {
-            let step = voice.sample_rate as f64 / self.sample_rate as f64;
+            let step = voice.sample_rate as f64 / self.sample_rate as f64 * voice.rate as f64;
+            // 线性声像：中置两个声道都不衰减，极左/极右关掉另一侧。
+            let gain_left = if voice.pan > 0.0 {
+                1.0 - voice.pan
+            } else {
+                1.0
+            };
+            let gain_right = if voice.pan < 0.0 {
+                1.0 + voice.pan
+            } else {
+                1.0
+            };
             let source_frames = voice.samples.len() / voice.channels as usize;
             let source_channels = voice.channels as usize;
             for frame in 0..frames {
@@ -173,7 +206,8 @@ impl Mixer {
                     let source_channel = channel.min(source_channels - 1);
                     let a = voice.samples[index * source_channels + source_channel];
                     let b = voice.samples[next * source_channels + source_channel];
-                    output[frame * 2 + channel] += (a + (b - a) * frac) * voice.volume;
+                    let gain = if channel == 0 { gain_left } else { gain_right };
+                    output[frame * 2 + channel] += (a + (b - a) * frac) * voice.volume * gain;
                 }
                 voice.position += step;
             }
@@ -338,6 +372,23 @@ mod tests {
         let output = mixer.mix(4);
         assert!((output[0] - 0.75).abs() < 1e-4);
         assert_eq!(mixer.active(), 2);
+    }
+
+    #[test]
+    fn rate_and_pan_change_output() {
+        let mut mixer = Mixer::new(8_000);
+        let source = AudioBuffer {
+            sample_rate: 8_000,
+            channels: 1,
+            samples: vec![1.0; 4],
+        };
+        mixer.play_with(source, 1.0, false, 2.0, -1.0);
+        let output = mixer.mix(2);
+        assert!(output[0] > 0.5, "左声道应有声");
+        assert!(output[1].abs() < 1e-4, "右声道应静音");
+        assert_eq!(mixer.active(), 1);
+        let _ = mixer.mix(2);
+        assert_eq!(mixer.active(), 0, "2 倍速下 4 帧应在一拍内播完");
     }
 
     #[test]

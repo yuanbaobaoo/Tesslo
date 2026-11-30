@@ -1220,11 +1220,17 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
   worklet.js`（音频线程混音：重采样、音高、音量、声像、循环），
   `AudioPlayer` 在用户手势后尝试 `audioWorklet.addModule`；成功则 PCM
   经 worklet 输出，失败回退原有 BufferSource。工具栏显示
-  `Rust 解码 N · 音频 worklet|web`。桌面与鸿蒙模拟器均为
-  `音频 worklet`（ArkWeb 支持），声音统计正常。混音仍在 worklet JS，
-  尚未调用 Rust mixer。
+  `Rust 解码 N · 音频 worklet|web`。进一步新增 `packages/audio-wasm`
+  （43 KB）：worklet 内 `WebAssembly.instantiate` 加载 Rust mixer，
+  `tesslo_audio_play/mix/stop_all` 完成重采样、音高、音量、声像与循环；
+  wasm 加载失败时 worklet 回退 JS 混音。工具栏区分
+  `音频 worklet+rs` / `worklet` / `web`。桌面与鸿蒙模拟器实测均为
+  **`worklet+rs`**（ArkWeb 支持 AudioWorklet 内 WebAssembly），声音
+  统计正常。
 
     ![模拟器：音频 worklet](assets/p3-ohos-audio-worklet-2026-12-01.jpg)
+
+    ![模拟器：worklet 内 Rust 混音](assets/p3-ohos-rust-mixer-2026-12-01.jpg)
 
 - **S3 画板首个闭环（2026-12-01）**：Rust 画布接 wasm（新建/清空/线条/
   矩形/椭圆/油漆桶/像素），Vue 侧新增“画板”弹窗：颜色、粗细、清空、
