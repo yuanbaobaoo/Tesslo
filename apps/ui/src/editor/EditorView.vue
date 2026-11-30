@@ -203,6 +203,8 @@ const staticPalette: readonly PaletteGroup[] = [
             {opcode: 'control_forever', label: '重复执行', color: '#ffab19', inputs: {}},
             {opcode: 'control_if', label: '如果…那么', color: '#ffab19', inputs: {}},
             {opcode: 'control_wait_until', label: '等待直到', color: '#ffab19', inputs: {}},
+            {opcode: 'control_while', label: '重复执行直到不成立', color: '#ffab19', inputs: {}},
+            {opcode: 'control_all_at_once', label: '运行一次', color: '#ffab19', inputs: {}},
             {opcode: 'control_incr_counter', label: '计数器加一', color: '#ffab19', inputs: {}},
             {opcode: 'control_clear_counter', label: '清零计数器', color: '#ffab19', inputs: {}},
             {opcode: 'control_get_counter', label: '计数器', color: '#ffab19', inputs: {}, reporter: true}
