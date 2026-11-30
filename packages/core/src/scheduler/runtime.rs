@@ -242,13 +242,12 @@ impl Runtime {
     /// @param value - 新值。
     /// @returns 找到并更新时为 true。
     pub fn set_target_property(&mut self, id: &str, field: &str, value: f64) -> bool {
-        let Some(target) = self
-            .targets
-            .iter_mut()
-            .find(|target| target.id == id && !target.is_stage)
-        else {
+        let Some(target) = self.targets.iter_mut().find(|target| target.id == id) else {
             return false;
         };
+        if target.is_stage && field != "costume" {
+            return false;
+        }
         match field {
             "x" => target.x = value,
             "y" => target.y = value,

@@ -432,3 +432,27 @@ test('wasm 通路：原地切换造型且不重置步数', async () => {
     assert.ok(sprite);
     assert.equal(sprite.costumeMd5, 'def.svg');
 });
+
+test('wasm 通路：舞台背景切换走原位补丁', async () => {
+    const project = JSON.stringify({
+        targets: [
+            {
+                isStage: true, name: 'Stage', id: 'stage',
+                variables: {}, lists: {}, blocks: {},
+                currentCostume: 0, volume: 100, layerOrder: 0,
+                costumes: [
+                    {name: 'b1', md5ext: 'b1.svg', rotationCenterX: 240, rotationCenterY: 180},
+                    {name: 'b2', md5ext: 'b2.svg', rotationCenterX: 240, rotationCenterY: 180}
+                ]
+            }
+        ]
+    });
+    const session = await CoreSession.create(readFileSync(wasmPath));
+    session.loadProject(project);
+    session.registerSkin('b1.svg', {id: 1, width: 480, height: 360, rotationX: 240, rotationY: 180, resolution: 1});
+    session.registerSkin('b2.svg', {id: 2, width: 480, height: 360, rotationX: 240, rotationY: 180, resolution: 1});
+    assert.equal(session.patchTarget('stage', 'costume', 1), true);
+    const stage = session.frame().targets.find(target => target.id === 'stage');
+    assert.ok(stage);
+    assert.equal(stage.costumeMd5, 'b2.svg');
+});

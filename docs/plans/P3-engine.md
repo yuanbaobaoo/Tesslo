@@ -1152,6 +1152,11 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
     ![拖动前：X/Y=0，步数 6798](assets/p3-ohos-patch-drag-before-2026-12-01.jpg)
     ![拖动后：X/Y=121/38，步数仍 6798](assets/p3-ohos-patch-drag-after-2026-12-01.jpg)
 
+- **舞台背景原位切换（2026-12-01）**：`set_target_property` 允许对舞台
+  使用 `costume` 字段（其余字段仍拒绝），背景下拉不再走重载。wasm 单测
+  覆盖两套背景补丁后 `costumeMd5` 切换；模拟器上侧栏选中 Stage 的
+  触摸坐标未稳定，UI 复验留待下轮。
+
 - **快照时间修正（2026-12-01）**：快照写入时把 `updated_at` 设为备份
   时刻（原先复制旧 meta，历史列表显示上一版时间），UI 用
   `toLocaleString('zh-CN')` 显示本地时间。模拟器验证：保存 02:43:46 后
