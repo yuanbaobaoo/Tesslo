@@ -65,6 +65,8 @@ pub struct Element {
     pub font_size: f64,
     /// 文本。
     pub text: String,
+    /// 所属脚本的顶层块 ID（拖拽整段脚本用；文本/槽位可能为空）。
+    pub script_id: String,
 }
 
 /// 积木形状。
@@ -390,7 +392,7 @@ pub fn layout(root: &Value) -> Result<Vec<Element>, BlockError> {
         }
         let x = value.get("x").and_then(Value::as_f64).unwrap_or(0.0);
         let y = value.get("y").and_then(Value::as_f64).unwrap_or(0.0);
-        layout_stack(id, &blocks, x, y, &mut elements);
+        layout_stack(id, &blocks, x, y, &mut elements, id);
     }
     Ok(elements)
 }
@@ -404,6 +406,7 @@ fn layout_stack(
     x: f64,
     y: f64,
     out: &mut Vec<Element>,
+    script_id: &str,
 ) -> f64 {
     let mut current = Some(start.to_string());
     let mut cursor_y = y;
@@ -412,7 +415,7 @@ fn layout_stack(
         let Some(block) = blocks.get(&id) else {
             break;
         };
-        let height = layout_block(&id, block, blocks, x, cursor_y, out);
+        let height = layout_block(&id, block, blocks, x, cursor_y, out, script_id);
         cursor_y += height;
         total += height;
         current = block.next.clone();
@@ -430,6 +433,7 @@ fn layout_block(
     x: f64,
     y: f64,
     out: &mut Vec<Element>,
+    script_id: &str,
 ) -> f64 {
     let spec = spec_of(&block.opcode);
     // 解析槽位文本与宽度。
@@ -458,7 +462,7 @@ fn layout_block(
     let body_height = if is_c {
         let body = match block.inputs.get("SUBSTACK") {
             Some(InputValue::Block(child)) => {
-                layout_stack(child, blocks, x + 16.0, y + ROW_HEIGHT, out)
+                layout_stack(child, blocks, x + 16.0, y + ROW_HEIGHT, out, script_id)
             }
             _ => 0.0,
         };
@@ -479,6 +483,7 @@ fn layout_block(
         text_color: 0,
         font_size: FONT_SIZE,
         text: String::new(),
+        script_id: script_id.to_string(),
     });
     // 文本与槽位。
     let cursor_x = x + PADDING;
@@ -496,6 +501,7 @@ fn layout_block(
                 text_color: 0xFFFFFFFF,
                 font_size: FONT_SIZE,
                 text: part.to_string(),
+                script_id: script_id.to_string(),
             });
             text_cursor += text_width(part);
         }
@@ -512,6 +518,7 @@ fn layout_block(
                 text_color: 0xFFFFFFFF,
                 font_size: FONT_SIZE - 1.0,
                 text: slot.text.clone(),
+                script_id: script_id.to_string(),
             });
             text_cursor += slot.width + SLOT_GAP;
         }
@@ -528,6 +535,7 @@ fn layout_block(
             text_color: 0,
             font_size: FONT_SIZE,
             text: String::new(),
+            script_id: script_id.to_string(),
         });
     }
     total_height
@@ -583,6 +591,12 @@ mod tests {
             .map(|element| element.h)
             .collect();
         assert_eq!(heights, vec![40.0, 40.0, 40.0]);
+        // 整段脚本共享顶层块 ID，供拖拽。
+        let scripts: Vec<&str> = elements
+            .iter()
+            .map(|element| element.script_id.as_str())
+            .collect();
+        assert!(scripts.iter().all(|id| *id == "hat"));
     }
 
     #[test]

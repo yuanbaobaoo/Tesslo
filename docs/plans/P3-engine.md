@@ -853,10 +853,11 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
       像素级命中仍待做）
 - [ ] S2 积木引擎：模型/布局/吸附/序列化；Vue 只做绘制与输入；
       XML/回环兼容
-      （2026-11-30：**只读工作区**——`packages/blocks` 解析目标积木 JSON，
-      排脚本堆叠、C 形嵌套、槽位字面量/菜单/报告器文本，wasm 输出显示
-      列表，Vue 用 SVG 绘制；约 40 种 opcode 有中文文案，未知积木回退
-      “未知积木”。拖拽/吸附/调色板/影子块拆装/XML 双向待做）
+      （2026-11-30：**可编辑工作区第一版**——`packages/blocks` 排脚本
+      堆叠/C 形嵌套/槽位，wasm 输出显示列表，Vue SVG 绘制；调色板
+      （运动/外观/事件/控制，21 个积木）点击添加；拖动整段脚本改
+      `(x, y)`；空白处拖动平移。保存→重启→重开验证新增积木仍在。
+      吸附/插入到堆叠/影子块拆装/删除/XML 双向/完整 opcode 文案待做）
 - [ ] S3 画板：`packages/paint-engine` 替换 `scratch-paint`
 - [ ] S4 音频：`packages/audio-engine` 替换 `scratch-audio`
 - [ ] S5 素材与格式：storage / svg-renderer / parser / l10n 的 Rust 实现
@@ -918,7 +919,7 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
 | R3 原语移植 | **138/146** | 运动/数据/运算/外观/侦测/列表/画笔/克隆/过程/warp/边缘反弹/日期时间/声音播放与音效已通；缺像素级碰到颜色与 Scratch 2 遗留控制积木 |
 | R4 wasm 出口与门面 | 部分 | C ABI、帧 v10、`CoreSession`、Rust 显示列表/命中、`VmFacade` 第一批、编辑器属性面板（重载式）；patch ABI 与积木拖拽未做 |
 | R5 扩展宿主 | 核心完成 | 宿主回调 + JSON + 超时/异常；真实扩展 `getInfo()`/`util` 适配与第三方加载未做 |
-| S 剩余模块 Rust 重写 | 部分 | `packages/assets`、`project`、`render`、`blocks`（S2 只读布局）已建立；paint / audio-engine、拖拽/吸附与 WebGL 后端未做 |
+| S 剩余模块 Rust 重写 | 部分 | `packages/assets`、`project`、`render`、`blocks`（S2 布局 + 调色板/脚本拖动）已建立；paint / audio-engine、吸附/插入与 WebGL 后端未做 |
 | R6 切换与注销 | 未开始 | 产品仍用 `scratch-vm`；`vendor/scratch` 尚未注销 |
 
 ```text
@@ -1026,6 +1027,14 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
   显示，C 形块嵌套与槽位值可见。
 
     ![鸿蒙模拟器：只读积木工作区](assets/p3-ohos-blocks-2026-11-30.jpg)
+
+- **S2 交互第一版（2026-11-30 复核）**：调色板点击添加积木（自动放到
+  画布最低点下方）、拖动整段脚本改坐标、空白处拖动平移。模拟器上用
+  鼠标拖拽验证：新增“移动 10 步”→ 拖到右侧 → 保存 → 强杀重启 →
+  重开积木视图，积木仍在右侧。触摸长按会被系统当成选字（已加
+  `user-select: none`，需下一次构建复验）。
+
+    ![积木调色板、脚本拖动与持久化](assets/p3-ohos-blocks-drag-2026-11-30.jpg)
 
 - **D1 精选素材库（2026-11-30 复核）**：离线素材镜像从
   `apps/host/ohos/assets/fetched` 移到 `packages/assets/library`，构建时

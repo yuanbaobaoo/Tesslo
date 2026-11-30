@@ -27,6 +27,8 @@ export interface BlockElement {
     readonly fontSize: number;
     /** 文本。 */
     readonly text: string;
+    /** 所属脚本的顶层块 ID（拖拽整段脚本用）。 */
+    readonly scriptId: string;
 }
 
 /** 显示列表格式错误。 */
@@ -83,7 +85,8 @@ export const decodeBlockLayout = (bytes: Uint8Array): BlockElement[] => {
             fill: readU32(),
             textColor: readU32(),
             fontSize: readF64(),
-            text: readString()
+            text: readString(),
+            scriptId: readString()
         });
     }
     return elements;

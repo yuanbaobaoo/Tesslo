@@ -707,3 +707,80 @@ body {
     background: var(--t-motion-primary);
     color: var(--t-ui-white);
 }
+
+/* —— 积木视图：调色板 + 工作区 —— */
+.blocks-view {
+    display: grid;
+    grid-template-columns: 11rem minmax(0, 1fr);
+    gap: var(--t-space);
+    align-items: stretch;
+}
+
+.palette {
+    overflow: auto;
+    max-height: min(60vh, 40rem);
+    padding: var(--t-space);
+    border-radius: var(--t-radius-lg);
+    background: var(--t-ui-white);
+    box-shadow: var(--t-shadow-card);
+}
+
+.palette__group + .palette__group {
+    margin-top: var(--t-space);
+}
+
+.palette__group h3 {
+    margin: 0 0 0.25rem;
+    font-size: var(--t-font-size-sm);
+    color: var(--t-text-primary-transparent);
+}
+
+.palette__block {
+    display: block;
+    width: 100%;
+    min-height: 2rem;
+    margin-bottom: 0.25rem;
+    padding: 0.25rem 0.5rem;
+    border: 0;
+    border-radius: var(--t-radius);
+    color: var(--t-ui-white);
+    font-family: var(--t-font-family);
+    font-size: var(--t-font-size-sm);
+    text-align: left;
+    cursor: pointer;
+}
+
+.palette__block:active {
+    transform: translateY(1px);
+}
+
+.blocks-view .block-canvas {
+    height: min(60vh, 40rem);
+    touch-action: none;
+}
+
+.block-canvas svg {
+    cursor: grab;
+}
+
+.block-canvas svg:active {
+    cursor: grabbing;
+}
+
+@media (max-width: 640px) {
+    .blocks-view {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .palette {
+        max-height: 12rem;
+    }
+}
+
+/* 积木/画布内禁止长按选字与系统菜单，避免触摸拖拽被当成文本选择。 */
+.block-canvas,
+.palette {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+}

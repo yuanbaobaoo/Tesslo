@@ -79,6 +79,8 @@ const library = ref<MediaLibrary | null>(null);
 const picker = ref<'sprite' | 'backdrop' | 'costume' | null>(null);
 // 新角色/造型 ID 的自增序号
 let nextTarget = 0;
+// 新积木 ID 的自增序号
+let nextBlock = 0;
 // 左侧视图：舞台 / 积木
 const view = ref<'stage' | 'blocks'>('stage');
 // 当前目标的积木显示列表
@@ -105,6 +107,65 @@ const costumes = computed(() => (selected.value?.costumes ?? []).map(
 
 /** 当前目标是否舞台。 */
 const isStage = computed(() => selected.value?.isStage === true);
+
+/** 调色板字面量输入：`[1, [4|10, 值]]`。 */
+type LiteralInput = readonly [1, readonly [number, string]];
+
+/** 一个可拖出的积木。 */
+interface PaletteEntry {
+    readonly opcode: string;
+    readonly label: string;
+    readonly color: string;
+    readonly inputs: Readonly<Record<string, LiteralInput>>;
+}
+
+/** 调色板分组。 */
+interface PaletteGroup {
+    readonly name: string;
+    readonly entries: readonly PaletteEntry[];
+}
+
+/** 调色板（只列能独立成脚本的积木；报告器与菜单块后续补）。 */
+const palette: readonly PaletteGroup[] = [
+    {
+        name: '运动',
+        entries: [
+            {opcode: 'motion_movesteps', label: '移动 10 步', color: '#4c97ff', inputs: {STEPS: [1, [4, '10']]}},
+            {opcode: 'motion_turnright', label: '右转 15 度', color: '#4c97ff', inputs: {DEGREES: [1, [4, '15']]}},
+            {opcode: 'motion_turnleft', label: '左转 15 度', color: '#4c97ff', inputs: {DEGREES: [1, [4, '15']]}},
+            {opcode: 'motion_gotoxy', label: '移到 x:0 y:0', color: '#4c97ff', inputs: {X: [1, [4, '0']], Y: [1, [4, '0']]}},
+            {opcode: 'motion_pointindirection', label: '面向 90 方向', color: '#4c97ff', inputs: {DIRECTION: [1, [4, '90']]}},
+            {opcode: 'motion_ifonedgebounce', label: '碰到边缘就反弹', color: '#4c97ff', inputs: {}}
+        ]
+    },
+    {
+        name: '外观',
+        entries: [
+            {opcode: 'looks_say', label: '说 你好！', color: '#9966ff', inputs: {MESSAGE: [1, [10, '你好！']]}},
+            {opcode: 'looks_sayforsecs', label: '说 你好！ 2 秒', color: '#9966ff', inputs: {MESSAGE: [1, [10, '你好！']], SECS: [1, [4, '2']]}},
+            {opcode: 'looks_nextcostume', label: '下一个造型', color: '#9966ff', inputs: {}},
+            {opcode: 'looks_show', label: '显示', color: '#9966ff', inputs: {}},
+            {opcode: 'looks_hide', label: '隐藏', color: '#9966ff', inputs: {}}
+        ]
+    },
+    {
+        name: '事件',
+        entries: [
+            {opcode: 'event_whenflagclicked', label: '当 ⚑ 被点击', color: '#ffbf00', inputs: {}},
+            {opcode: 'event_whenthisspriteclicked', label: '当角色被点击', color: '#ffbf00', inputs: {}}
+        ]
+    },
+    {
+        name: '控制',
+        entries: [
+            {opcode: 'control_wait', label: '等待 1 秒', color: '#ffab19', inputs: {DURATION: [1, [4, '1']]}},
+            {opcode: 'control_repeat', label: '重复执行 10 次', color: '#ffab19', inputs: {TIMES: [1, [4, '10']]}},
+            {opcode: 'control_forever', label: '重复执行', color: '#ffab19', inputs: {}},
+            {opcode: 'control_if', label: '如果…那么', color: '#ffab19', inputs: {}},
+            {opcode: 'control_wait_until', label: '等待直到', color: '#ffab19', inputs: {}}
+        ]
+    }
+];
 
 /** 当前目标的积木 JSON（布局输入）。 */
 const selectedBlocksJson = computed(() => JSON.stringify(selected.value?.blocks ?? {}));
@@ -344,6 +405,67 @@ const addCostume = async (costume: LibraryCostume): Promise<void> => {
     }
 };
 
+/**
+ * 从调色板添加一个积木（放到已有脚本下方）。
+ *
+ * @param entry - 调色板条目。
+ */
+const addBlock = (entry: PaletteEntry): void => {
+    const project = cloneProject();
+    const target = project.targets[selectedIndex.value];
+    if (target === undefined) {
+        return;
+    }
+    const blocks = (target.blocks ?? {}) as Record<string, Record<string, unknown>>;
+    let nextY = 40;
+    for (const block of Object.values(blocks)) {
+        if (block['topLevel'] === true && typeof block['y'] === 'number') {
+            nextY = Math.max(nextY, (block['y'] as number) + 80);
+        }
+    }
+    // 当前画布最低点再往下放，避免新积木压在已有脚本上。
+    const bottom = blockElements.value.reduce(
+        (max, element) => element.kind === 'block' ? Math.max(max, element.y + element.h) : max,
+        0
+    );
+    nextY = Math.max(nextY, bottom + 40);
+    const id = `block-${Date.now().toString(36)}-${nextBlock}`;
+    nextBlock += 1;
+    blocks[id] = {
+        opcode: entry.opcode,
+        next: null,
+        parent: null,
+        inputs: JSON.parse(JSON.stringify(entry.inputs)) as Record<string, unknown>,
+        fields: {},
+        shadow: false,
+        topLevel: true,
+        x: 40,
+        y: nextY
+    };
+    target.blocks = blocks;
+    commit(project);
+};
+
+/**
+ * 拖动整段脚本后写回顶层块的坐标。
+ *
+ * @param scriptId - 顶层块 ID。
+ * @param x - 新 X。
+ * @param y - 新 Y。
+ */
+const moveScript = (scriptId: string, x: number, y: number): void => {
+    const project = cloneProject();
+    const target = project.targets[selectedIndex.value];
+    const blocks = target?.blocks as Record<string, Record<string, unknown>> | undefined;
+    const block = blocks?.[scriptId];
+    if (block === undefined) {
+        return;
+    }
+    block['x'] = Math.max(0, x);
+    block['y'] = Math.max(0, y);
+    commit(project);
+};
+
 /** 选择器点击：按模式分发。 */
 const choose = (item: PickerItem): void => {
     const mode = picker.value;
@@ -516,10 +638,34 @@ const switchCostume = (event: Event): void => {
                 >
                     <canvas ref="canvas" />
                 </div>
-                <BlockCanvas
+                <div
                     v-if="view === 'blocks'"
-                    :elements="blockElements"
-                />
+                    class="blocks-view"
+                >
+                    <aside class="palette">
+                        <section
+                            v-for="group in palette"
+                            :key="group.name"
+                            class="palette__group"
+                        >
+                            <h3>{{ group.name }}</h3>
+                            <button
+                                v-for="entry in group.entries"
+                                :key="entry.opcode"
+                                type="button"
+                                class="palette__block"
+                                :style="{backgroundColor: entry.color}"
+                                @click="addBlock(entry)"
+                            >
+                                {{ entry.label }}
+                            </button>
+                        </section>
+                    </aside>
+                    <BlockCanvas
+                        :elements="blockElements"
+                        @move-script="moveScript"
+                    />
+                </div>
                 <p
                     v-if="failure"
                     class="stage-panel__error"

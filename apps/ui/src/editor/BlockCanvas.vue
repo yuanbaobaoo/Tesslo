@@ -1,15 +1,35 @@
 <script setup lang="ts">
-// 积木工作区：只读渲染 Rust 布局结果。
+// 积木工作区：渲染 Rust 布局结果，并支持拖动整段脚本。
 //
-// 几何全部来自 `packages/blocks` 的显示列表；本组件只把矩形/文本画成 SVG。
-// 拖拽、吸附与调色板在后续迭代加。
-import {computed} from 'vue';
+// 拖拽只改脚本顶层块的 `(x, y)`；吸附/插入到其它堆叠在后续迭代加。
+import {computed, ref} from 'vue';
 
 import type {BlockElement} from '@tesslo/runtime';
 
 const props = defineProps<{
     elements: readonly BlockElement[];
 }>();
+
+const emit = defineEmits<{
+    'move-script': [scriptId: string, x: number, y: number];
+}>();
+
+// 当前拖拽状态；null 表示没在拖
+const drag = ref<{
+    scriptId: string;
+    originX: number;
+    originY: number;
+    startX: number;
+    startY: number;
+    dx: number;
+    dy: number;
+} | null>(null);
+// SVG 根节点（坐标换算用）
+const svg = ref<SVGSVGElement | null>(null);
+// 滚动容器（空白处拖动平移用）
+const container = ref<HTMLDivElement | null>(null);
+// 平移状态；null 表示没在平移
+const pan = ref<{startX: number; startY: number; left: number; top: number} | null>(null);
 
 /** 0xRRGGBBAA → CSS 颜色。 */
 const cssColor = (value: number): string => {
@@ -41,18 +61,143 @@ const bounds = computed(() => {
 
 /** viewBox 字符串。 */
 const viewBox = computed(() => `${bounds.value.x} ${bounds.value.y} ${bounds.value.width} ${bounds.value.height}`);
+
+/** 拖拽时给匹配脚本的所有元素加位移。 */
+const rendered = computed<readonly BlockElement[]>(() => {
+    const state = drag.value;
+    if (state === null) {
+        return props.elements;
+    }
+    return props.elements.map(element => element.scriptId === state.scriptId
+        ? {...element, x: element.x + state.dx, y: element.y + state.dy}
+        : element);
+});
+
+/** 屏幕坐标 → 工作区坐标。 */
+const pointOf = (event: PointerEvent): {x: number; y: number} => {
+    const element = svg.value;
+    const matrix = element?.getScreenCTM();
+    if (element === null || matrix == null) {
+        return {x: 0, y: 0};
+    }
+    const point = element.createSVGPoint();
+    point.x = event.clientX;
+    point.y = event.clientY;
+    const local = point.matrixTransform(matrix.inverse());
+    return {x: local.x, y: local.y};
+};
+
+/** 命中一个积木元素。 */
+const hitTest = (x: number, y: number): BlockElement | undefined =>
+    [...props.elements].reverse().find(element =>
+        element.kind === 'block'
+        && element.scriptId !== ''
+        && x >= element.x
+        && x <= element.x + element.w
+        && y >= element.y
+        && y <= element.y + element.h
+    );
+
+/** 按下：开始拖动整段脚本。 */
+const onPointerDown = (event: PointerEvent): void => {
+    const point = pointOf(event);
+    const hit = hitTest(point.x, point.y);
+    if (hit === undefined) {
+        // 空白处拖动 = 平移画布（触摸设备没有滚轮）。
+        const element = container.value;
+        if (element !== null) {
+            pan.value = {
+                startX: event.clientX,
+                startY: event.clientY,
+                left: element.scrollLeft,
+                top: element.scrollTop
+            };
+            svg.value?.setPointerCapture(event.pointerId);
+            event.preventDefault();
+        }
+        return;
+    }
+    const scriptElements = props.elements.filter(element =>
+        element.kind === 'block' && element.scriptId === hit.scriptId
+    );
+    const originX = Math.min(...scriptElements.map(element => element.x));
+    const originY = Math.min(...scriptElements.map(element => element.y));
+    drag.value = {
+        scriptId: hit.scriptId,
+        originX,
+        originY,
+        startX: point.x,
+        startY: point.y,
+        dx: 0,
+        dy: 0
+    };
+    svg.value?.setPointerCapture(event.pointerId);
+    event.preventDefault();
+};
+
+/** 移动：更新预览位移。 */
+const onPointerMove = (event: PointerEvent): void => {
+    const panning = pan.value;
+    if (panning !== null) {
+        const element = container.value;
+        if (element !== null) {
+            element.scrollLeft = panning.left - (event.clientX - panning.startX);
+            element.scrollTop = panning.top - (event.clientY - panning.startY);
+        }
+        return;
+    }
+    const state = drag.value;
+    if (state === null) {
+        return;
+    }
+    const point = pointOf(event);
+    state.dx = point.x - state.startX;
+    state.dy = point.y - state.startY;
+};
+
+/** 抬起：位移足够时提交。 */
+const onPointerUp = (event: PointerEvent): void => {
+    if (pan.value !== null) {
+        pan.value = null;
+        svg.value?.releasePointerCapture(event.pointerId);
+        return;
+    }
+    const state = drag.value;
+    if (state === null) {
+        return;
+    }
+    drag.value = null;
+    svg.value?.releasePointerCapture(event.pointerId);
+    if (Math.abs(state.dx) < 3 && Math.abs(state.dy) < 3) {
+        return;
+    }
+    emit(
+        'move-script',
+        state.scriptId,
+        Math.round(state.originX + state.dx),
+        Math.round(state.originY + state.dy)
+    );
+};
 </script>
 
 <template>
-    <div class="block-canvas">
+    <div
+        ref="container"
+        class="block-canvas"
+    >
         <svg
+            ref="svg"
             :viewBox="viewBox"
             :width="bounds.width"
             :height="bounds.height"
             xmlns="http://www.w3.org/2000/svg"
+            @pointerdown="onPointerDown"
+            @pointermove="onPointerMove"
+            @pointerup="onPointerUp"
+            @pointercancel="onPointerUp"
         >
             <g
-                v-for="(element, index) in props.elements"
+                v-for="(element, index) in rendered"
                 :key="index"
             >
                 <text
