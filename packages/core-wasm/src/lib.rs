@@ -1081,10 +1081,10 @@ pub extern "C" fn tesslo_paint_undo() -> i32 {
     };
     PAINT_CANVAS.with(|slot| {
         let mut borrowed = slot.borrow_mut();
-        if let Some(canvas) = borrowed.as_mut() {
-            if canvas.replace_pixels(previous) {
-                return 0;
-            }
+        if let Some(canvas) = borrowed.as_mut()
+            && canvas.replace_pixels(previous)
+        {
+            return 0;
         }
         -1
     })
@@ -1130,7 +1130,7 @@ mod paint_tests {
         let pointer = tesslo_paint_pixels();
         // SAFETY: 同上。
         let pixels = unsafe { std::slice::from_raw_parts(pointer, 8 * 8 * 4) };
-        assert_eq!(&pixels[(0 * 8 + 4) * 4..(0 * 8 + 4) * 4 + 4], &[0, 0, 0, 0]);
+        assert_eq!(&pixels[16..20], &[0, 0, 0, 0]);
     }
 
     #[test]
