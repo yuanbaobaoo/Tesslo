@@ -1113,6 +1113,11 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
 
     ![报告器面板与取出](assets/p3-ohos-blocks-reporter-edit-2026-11-30.jpg)
 
+- **渲染后端状态（2026-12-01 复核）**：舞台工具栏直接显示当前渲染后端；
+  模拟器上显示“运行中 · canvas2d”，桌面 WebGL 时显示 webgl。
+
+    ![工具栏显示 canvas2d 回退](assets/p3-ohos-renderer-badge-2026-12-01.jpg)
+
 - **遗留积木进调色板（2026-12-01 复核）**：控制分类新增“重复执行直到
   不成立”“运行一次”，与计数器三件套一起在模拟器复验可见；应用仍以
   canvas2d 回退运行。
