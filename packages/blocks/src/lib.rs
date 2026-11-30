@@ -245,7 +245,6 @@ fn spec_of(opcode: &str) -> Spec {
         "pen_clear" => ("全部擦除", &[][..], Shape::Stack, 0x0FBD8CFF),
         "pen_penDown" => ("落笔", &[][..], Shape::Stack, 0x0FBD8CFF),
         "pen_penUp" => ("抬笔", &[][..], Shape::Stack, 0x0FBD8CFF),
-        "pen_stamp" => ("图章", &[][..], Shape::Stack, 0x0FBD8CFF),
         "pen_setPenColorToColor" => (
             "将笔的颜色设为 {}",
             &["COLOR"][..],

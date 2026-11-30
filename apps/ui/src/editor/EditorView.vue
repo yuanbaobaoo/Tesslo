@@ -256,7 +256,6 @@ const staticPalette: readonly PaletteGroup[] = [
             {opcode: 'pen_clear', label: '全部擦除', color: '#0fbd8c', inputs: {}},
             {opcode: 'pen_penDown', label: '落笔', color: '#0fbd8c', inputs: {}},
             {opcode: 'pen_penUp', label: '抬笔', color: '#0fbd8c', inputs: {}},
-            {opcode: 'pen_stamp', label: '图章', color: '#0fbd8c', inputs: {}},
             {opcode: 'pen_setPenColorToColor', label: '将笔的颜色设为 红色', color: '#0fbd8c', inputs: {COLOR: [1, [9, '#ff0000']]}},
             {opcode: 'pen_setPenSizeTo', label: '将笔的粗细设为 4', color: '#0fbd8c', inputs: {SIZE: [1, [4, '4']]}},
             {opcode: 'pen_changePenSizeBy', label: '将笔的粗细增加 1', color: '#0fbd8c', inputs: {SIZE: [1, [4, '1']]}}
