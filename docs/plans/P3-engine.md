@@ -850,6 +850,9 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
       `../ui/dist`，`cargo check` 与 debug 构建通过
 - [ ] D1 素材：Rust 资产库 + Tauri protocol，替换 20114 服务
 - [ ] D2 项目与文件：项目读写、快照、文件对话框迁到 Rust/Tauri
+      （2026-11-30：`packages/project` 已落地——目录即工程、注册表、
+      快照保留 10 份、素材读写与 ID 防逃逸，6 个单测；`apps/desktop`
+      已接 13 个项目命令。Vue 项目列表与 desktop adapter 待接）
 - [ ] D3 BLE 与 Link：`packages/link-engine` 替换 20113 桥与 20111 的
       C# Link；外设扩展走新宿主
 - [ ] D4 权限/外链/下载/播放器/导出：Tauri capabilities + commands

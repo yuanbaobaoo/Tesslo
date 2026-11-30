@@ -6,6 +6,8 @@
 
 use serde::Serialize;
 
+mod projects;
+
 /// 壳与页面之间的协议版本；页面侧握手时校验。
 const SHELL_PROTOCOL: u32 = 1;
 
@@ -36,7 +38,21 @@ fn host_info() -> HostInfo {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![host_info])
+        .invoke_handler(tauri::generate_handler![
+            host_info,
+            projects::project_list,
+            projects::project_create,
+            projects::project_read,
+            projects::project_save,
+            projects::project_asset,
+            projects::project_rename,
+            projects::project_duplicate,
+            projects::project_delete,
+            projects::project_set_favorite,
+            projects::project_snapshots,
+            projects::project_snapshot_read,
+            projects::project_meta
+        ])
         .run(tauri::generate_context!())
         .expect("Tesslo 壳启动失败");
 }
