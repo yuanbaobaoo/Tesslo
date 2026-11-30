@@ -1909,9 +1909,9 @@ const switchCostume = (event: Event): void => {
     if (!Number.isInteger(index)) {
         return;
     }
-    apply(target => {
+    applyLive(target => {
         target.currentCostume = index;
-    });
+    }, 'costume', index);
 };
 </script>
 

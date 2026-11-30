@@ -255,6 +255,10 @@ impl Runtime {
             "size" => target.size = value.clamp(1.0, 1000.0),
             "direction" => target.direction = value.rem_euclid(360.0),
             "visible" => target.visible = value != 0.0,
+            "costume" => {
+                let index = value.max(0.0) as usize;
+                target.current_costume = index.min(target.costumes.len().saturating_sub(1));
+            }
             _ => return false,
         }
         true

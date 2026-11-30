@@ -1154,11 +1154,14 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
 
 - **R4 属性补丁（2026-12-01）**：扩展为
   `Runtime::set_target_property` / `tesslo_patch_target`，支持
-  `x/y/size/direction/visible`；属性面板的坐标、方向、大小、显示改为
-  写工程 + 原地补丁，并立即 `drawOnce` 刷新画面。模拟器复验：停止后
-  取消“显示”，猫立即消失，步数仍 1116、线程 2（未重载）。
+  `x/y/size/direction/visible/costume`；属性面板的坐标、方向、大小、
+  显示、造型切换改为写工程 + 原地补丁，并立即 `drawOnce` 刷新画面。
+  模拟器复验：停止后取消“显示”，猫立即消失，步数仍 1116、线程 2
+  （未重载）；切到 costume2 后舞台造型立即变化（wasm 单测断言
+  `costumeMd5`）。
 
     ![模拟器：取消显示原位生效](assets/p3-ohos-patch-visible-2026-12-01.jpg)
+    ![模拟器：切换造型原位生效](assets/p3-ohos-patch-costume-2026-12-01.jpg)
 
 - **作品封面缩略图（2026-12-01）**：保存时从舞台画布生成 160×120 PNG
   dataURI，经 `project_save` 写入 `tesslo.json`；`ProjectStore::list`

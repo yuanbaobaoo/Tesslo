@@ -411,3 +411,24 @@ test('wasm 通路：原地补丁大小/显示且不重置步数', async () => {
     assert.equal(sprite.size, 50);
     assert.equal(sprite.visible, false);
 });
+
+test('wasm 通路：原地切换造型且不重置步数', async () => {
+    const project = JSON.parse(PROJECT) as {
+        targets: Array<{costumes?: Array<Record<string, unknown>>}>;
+    };
+    project.targets[1]?.costumes?.push({name: 'costume2', md5ext: 'def.svg', rotationCenterX: 0, rotationCenterY: 0});
+    const session = await CoreSession.create(readFileSync(wasmPath));
+    session.loadProject(JSON.stringify(project));
+    session.registerSkin('abc.svg', {
+        id: 7, width: 100, height: 100, rotationX: 50, rotationY: 50, resolution: 1
+    });
+    session.registerSkin('def.svg', {
+        id: 8, width: 100, height: 100, rotationX: 50, rotationY: 50, resolution: 1
+    });
+    session.greenFlag();
+    session.tick(0);
+    assert.equal(session.patchTarget('sprite1', 'costume', 1), true);
+    const sprite = session.frame().targets.find(target => target.id === 'sprite1');
+    assert.ok(sprite);
+    assert.equal(sprite.costumeMd5, 'def.svg');
+});
