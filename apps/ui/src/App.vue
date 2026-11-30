@@ -10,7 +10,7 @@ import {
 } from '@tesslo/platform-adapter';
 
 import EditorView from './editor/EditorView.vue';
-import {sb3ToTess} from '@tesslo/formats';
+import {fingerprintProject, sb3ToTess} from '@tesslo/formats';
 
 import LibraryView from './library/LibraryView.vue';
 import {AssetCache} from './stage/assets.ts';
@@ -183,6 +183,19 @@ const importSb3 = async (file: File): Promise<void> => {
             fallback,
             crypto.randomUUID()
         );
+        // 内容指纹去重：已导过同一工程就直接打开，不再新建。
+        const fingerprint = fingerprintProject(container.project);
+        for (const project of projects.value) {
+            try {
+                const bundle = await host.read(project.id);
+                if (fingerprintProject(bundle.project) === fingerprint) {
+                    await open(project.id);
+                    return;
+                }
+            } catch {
+                // 单个工程读取失败不影响继续比对。
+            }
+        }
         const base = (container.meta.name || fallback).trim() || '导入作品';
         const used = new Set(projects.value.map(project => project.name));
         let name = base;

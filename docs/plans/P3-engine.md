@@ -1178,10 +1178,13 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
 
     ![模拟器：导入作品的 costume2](assets/p3-ohos-sb3-costume-2026-12-01.jpg)
 
-    重复导入：同一 sb3 再导入一次，自动命名为 `demo-import (2)`，不会
-    覆盖已有作品；工程照常运行（步数/声音/Rust 解码正常）。
+    重复导入：首次导入同名会自动加后缀 `demo-import (2)`；随后按
+    `fingerprintProject` **内容指纹去重**，同一内容再导入直接打开已有工程
+    （标题仍为 `demo-import`，不会再建 `(3)`），步数/声音/Rust 解码正常。
 
     ![模拟器：重复导入自动加后缀](assets/p3-ohos-sb3-dedup-2026-12-01.jpg)
+
+    ![模拟器：指纹命中直接打开已有工程](assets/p3-ohos-sb3-fingerprint-2026-12-01.jpg)
 
     带脚本/声音的复验：用内置 demo 的 project.json + 素材重新打包为
     `demo-import.sb3` 导入 → 自动运行（步数 1548、线程 2、声音 8、
