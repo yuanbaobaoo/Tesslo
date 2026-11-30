@@ -1,0 +1,225 @@
+//! 画笔/造型绘制核心：RGBA 画布、圆头线条、矩形/椭圆、油漆桶。
+//!
+//! 目标是把 Scratch 画板（paint）从 JS/Canvas 搬到 Rust：这里先提供
+//! 可测试的软件光栅核心，wasm 与 Vue 画板后续接入。
+
+#![deny(missing_docs)]
+
+/// RGBA 颜色（0..=255）。
+pub type Rgba = [u8; 4];
+
+/// RGBA 画布（直通 alpha，非预乘）。
+#[derive(Debug, Clone)]
+pub struct PaintCanvas {
+    width: u32,
+    height: u32,
+    pixels: Vec<u8>,
+}
+
+impl PaintCanvas {
+    /// 创建透明画布。
+    ///
+    /// @param width - 宽（像素）。
+    /// @param height - 高（像素）。
+    pub fn new(width: u32, height: u32) -> Self {
+        let width = width.max(1);
+        let height = height.max(1);
+        Self {
+            width,
+            height,
+            pixels: vec![0; width as usize * height as usize * 4],
+        }
+    }
+
+    /// 宽。
+    pub fn width(&self) -> u32 {
+        self.width
+    }
+
+    /// 高。
+    pub fn height(&self) -> u32 {
+        self.height
+    }
+
+    /// 只读 RGBA 字节。
+    pub fn pixels(&self) -> &[u8] {
+        &self.pixels
+    }
+
+    /// 清空为透明。
+    pub fn clear(&mut self) {
+        self.pixels.fill(0);
+    }
+
+    /// 取像素。
+    pub fn pixel(&self, x: u32, y: u32) -> Rgba {
+        if x >= self.width || y >= self.height {
+            return [0, 0, 0, 0];
+        }
+        let index = ((y * self.width + x) * 4) as usize;
+        [
+            self.pixels[index],
+            self.pixels[index + 1],
+            self.pixels[index + 2],
+            self.pixels[index + 3],
+        ]
+    }
+
+    /// source-over 混合一个像素。
+    pub fn blend(&mut self, x: i32, y: i32, color: Rgba) {
+        if x < 0 || y < 0 || x >= self.width as i32 || y >= self.height as i32 {
+            return;
+        }
+        let index = ((y as u32 * self.width + x as u32) * 4) as usize;
+        let alpha = color[3] as f32 / 255.0;
+        if alpha <= 0.0 {
+            return;
+        }
+        let inverse = 1.0 - alpha;
+        for (channel, source_byte) in color.iter().take(3).enumerate() {
+            let destination = self.pixels[index + channel] as f32 / 255.0;
+            let source = *source_byte as f32 / 255.0;
+            self.pixels[index + channel] = ((source * alpha + destination * inverse) * 255.0)
+                .round()
+                .clamp(0.0, 255.0) as u8;
+        }
+        let destination_alpha = self.pixels[index + 3] as f32 / 255.0;
+        self.pixels[index + 3] = ((alpha + destination_alpha * inverse) * 255.0)
+            .round()
+            .clamp(0.0, 255.0) as u8;
+    }
+
+    /// 画一个实心圆点。
+    pub fn dot(&mut self, x: f32, y: f32, radius: f32, color: Rgba) {
+        let radius = radius.max(0.5);
+        let min_x = (x - radius).floor() as i32;
+        let max_x = (x + radius).ceil() as i32;
+        let min_y = (y - radius).floor() as i32;
+        let max_y = (y + radius).ceil() as i32;
+        for py in min_y..=max_y {
+            for px in min_x..=max_x {
+                let dx = px as f32 + 0.5 - x;
+                let dy = py as f32 + 0.5 - y;
+                if dx * dx + dy * dy <= radius * radius {
+                    self.blend(px, py, color);
+                }
+            }
+        }
+    }
+
+    /// 画圆头线条（按半径步进盖圆点）。
+    pub fn line(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, radius: f32, color: Rgba) {
+        let dx = x2 - x1;
+        let dy = y2 - y1;
+        let distance = (dx * dx + dy * dy).sqrt();
+        let spacing = (radius * 0.5).max(0.5);
+        let steps = (distance / spacing).ceil().max(1.0) as u32;
+        for step in 0..=steps {
+            let t = step as f32 / steps as f32;
+            self.dot(x1 + dx * t, y1 + dy * t, radius, color);
+        }
+    }
+
+    /// 填充矩形（坐标可越界，自动裁剪）。
+    pub fn rect(&mut self, x: f32, y: f32, width: f32, height: f32, color: Rgba) {
+        let min_x = x.min(x + width).floor() as i32;
+        let max_x = x.max(x + width).ceil() as i32;
+        let min_y = y.min(y + height).floor() as i32;
+        let max_y = y.max(y + height).ceil() as i32;
+        for py in min_y..max_y {
+            for px in min_x..max_x {
+                self.blend(px, py, color);
+            }
+        }
+    }
+
+    /// 填充椭圆。
+    pub fn ellipse(&mut self, cx: f32, cy: f32, rx: f32, ry: f32, color: Rgba) {
+        if rx <= 0.0 || ry <= 0.0 {
+            return;
+        }
+        let min_x = (cx - rx).floor() as i32;
+        let max_x = (cx + rx).ceil() as i32;
+        let min_y = (cy - ry).floor() as i32;
+        let max_y = (cy + ry).ceil() as i32;
+        for py in min_y..=max_y {
+            for px in min_x..=max_x {
+                let dx = (px as f32 + 0.5 - cx) / rx;
+                let dy = (py as f32 + 0.5 - cy) / ry;
+                if dx * dx + dy * dy <= 1.0 {
+                    self.blend(px, py, color);
+                }
+            }
+        }
+    }
+
+    /// 油漆桶：把与起点同色的连通区域填成目标色。
+    pub fn flood_fill(&mut self, x: u32, y: u32, color: Rgba) {
+        if x >= self.width || y >= self.height {
+            return;
+        }
+        let target = self.pixel(x, y);
+        if target == color {
+            return;
+        }
+        let mut stack = vec![(x, y)];
+        while let Some((px, py)) = stack.pop() {
+            if px >= self.width || py >= self.height || self.pixel(px, py) != target {
+                continue;
+            }
+            self.blend(px as i32, py as i32, color);
+            stack.push((px.wrapping_sub(1), py));
+            stack.push((px + 1, py));
+            stack.push((px, py.wrapping_sub(1)));
+            stack.push((px, py + 1));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn line_and_dot_paint_pixels() {
+        let mut canvas = PaintCanvas::new(32, 32);
+        canvas.dot(5.0, 5.0, 2.0, [255, 0, 0, 255]);
+        assert_eq!(canvas.pixel(5, 5), [255, 0, 0, 255]);
+        canvas.line(0.0, 16.0, 31.0, 16.0, 1.0, [0, 255, 0, 255]);
+        assert_eq!(canvas.pixel(16, 16), [0, 255, 0, 255]);
+        assert_eq!(canvas.pixel(0, 0), [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn rect_and_ellipse_clip() {
+        let mut canvas = PaintCanvas::new(16, 16);
+        canvas.rect(-4.0, -4.0, 8.0, 8.0, [0, 0, 255, 255]);
+        assert_eq!(canvas.pixel(0, 0), [0, 0, 255, 255]);
+        canvas.ellipse(8.0, 8.0, 4.0, 4.0, [255, 0, 255, 255]);
+        assert_eq!(canvas.pixel(8, 8), [255, 0, 255, 255]);
+        assert_eq!(canvas.pixel(15, 0), [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn flood_fill_respects_border() {
+        let mut canvas = PaintCanvas::new(8, 8);
+        canvas.rect(0.0, 0.0, 8.0, 1.0, [0, 0, 0, 255]);
+        canvas.rect(0.0, 4.0, 8.0, 1.0, [0, 0, 0, 255]);
+        canvas.rect(0.0, 0.0, 1.0, 8.0, [0, 0, 0, 255]);
+        canvas.rect(5.0, 0.0, 1.0, 8.0, [0, 0, 0, 255]);
+        canvas.flood_fill(2, 2, [255, 0, 0, 255]);
+        assert_eq!(canvas.pixel(2, 2), [255, 0, 0, 255]);
+        assert_eq!(canvas.pixel(2, 0), [0, 0, 0, 255]);
+    }
+
+    #[test]
+    fn blend_alpha_and_clear() {
+        let mut canvas = PaintCanvas::new(2, 2);
+        canvas.rect(0.0, 0.0, 2.0, 2.0, [0, 0, 0, 255]);
+        canvas.rect(0.0, 0.0, 2.0, 2.0, [255, 255, 255, 128]);
+        let pixel = canvas.pixel(0, 0);
+        assert!(pixel[0] > 120 && pixel[0] < 135, "半透明混合");
+        canvas.clear();
+        assert_eq!(canvas.pixel(0, 0), [0, 0, 0, 0]);
+    }
+}

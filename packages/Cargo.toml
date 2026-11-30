@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["core", "core-wasm", "assets", "project", "render", "blocks", "audio-engine"]
+members = ["core", "core-wasm", "assets", "project", "render", "blocks", "audio-engine", "paint"]
 
 [workspace.package]
 version = "0.1.0"

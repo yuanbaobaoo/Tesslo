@@ -216,6 +216,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "tesslo-paint"
+version = "0.1.0"
+
+[[package]]
 name = "tesslo-project"
 version = "0.1.0"
 dependencies = [
