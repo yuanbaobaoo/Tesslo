@@ -12,8 +12,8 @@ import {fileURLToPath} from 'node:url';
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // 素材源
 const sourceDir = path.join(repoRoot, 'packages/assets/library');
-// 官方素材库元数据
-const libraries = path.join(repoRoot, 'vendor/scratch/scratch-gui/src/lib/libraries');
+// 官方素材库元数据（已固化到仓库，R6 后不再依赖 vendor）
+const libraries = path.join(repoRoot, 'packages/assets/library-meta');
 // 输出目录
 const outputDir = path.join(repoRoot, 'apps/ui/public/library');
 const assetsDir = path.join(outputDir, 'assets');

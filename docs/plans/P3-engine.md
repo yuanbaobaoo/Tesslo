@@ -1152,6 +1152,12 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
     ![拖动前：X/Y=0，步数 6798](assets/p3-ohos-patch-drag-before-2026-12-01.jpg)
     ![拖动后：X/Y=121/38，步数仍 6798](assets/p3-ohos-patch-drag-after-2026-12-01.jpg)
 
+- **R6 素材元数据固化（2026-12-01）**：`sprites/backdrops/costumes/sounds`
+  四份清单复制到 `packages/assets/library-meta/`，`sync-media-library`
+  改读这里。把 `vendor/scratch/.../libraries` 临时移走后重新同步仍得到
+  341/85/896/354，选择器本地显示 896 项，媒体库构建已不依赖 vendor。
+  vendor 其余引用只在兼容测试与旧 host，删除留待 D5/D6。
+
 - **作品库一键播放（2026-12-01）**：作品卡片新增 ▶，点按后打开作品
   并直接进入整屏播放器。模拟器验证：作品库点示例作品 ▶ → 播放器
   打开并运行。
