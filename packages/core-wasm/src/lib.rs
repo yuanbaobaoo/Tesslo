@@ -853,8 +853,12 @@ thread_local! {
 /// @param pointer - 字节地址。
 /// @param length - 字节长度。
 /// @returns 0 成功，-1 失败。
+///
+/// # Safety
+///
+/// `pointer` 必须指向至少 `length` 字节的有效 wasm 线性内存。
 #[unsafe(no_mangle)]
-pub extern "C" fn tesslo_wav_decode(pointer: *const u8, length: usize) -> i32 {
+pub unsafe extern "C" fn tesslo_wav_decode(pointer: *const u8, length: usize) -> i32 {
     if pointer.is_null() {
         return -1;
     }
@@ -937,7 +941,8 @@ mod audio_tests {
     #[test]
     fn wasm_abi_decodes_wav() {
         let bytes = wav16(&[0, 16384], 44_100);
-        let code = tesslo_wav_decode(bytes.as_ptr(), bytes.len());
+        // SAFETY: 字节切片在本次调用期间有效。
+        let code = unsafe { tesslo_wav_decode(bytes.as_ptr(), bytes.len()) };
         assert_eq!(code, 0);
         assert_eq!(tesslo_wav_sample_rate(), 44_100);
         assert_eq!(tesslo_wav_channels(), 1);
