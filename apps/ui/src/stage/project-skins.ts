@@ -30,8 +30,8 @@ export interface Skin {
     readonly id: number;
     /** 素材键。 */
     readonly md5ext: string;
-    /** 解码后的图片。 */
-    readonly image: HTMLImageElement;
+    /** 解码后的图片（PNG/JPG 为 Image，SVG 为 Rust 栅格化后的 canvas）。 */
+    readonly image: HTMLImageElement | HTMLCanvasElement;
     /** 物理像素宽（图片自身尺寸）。 */
     readonly width: number;
     /** 物理像素高。 */
@@ -90,9 +90,14 @@ export class ProjectSkins {
      *
      * @param project - 项目 JSON 的最小投影。
      * @param assets - 素材表。
+     * @param rasterizeSvg - Rust SVG 栅格化器；缺省回退浏览器解码。
      * @returns 皮肤表。
      */
-    static async load(project: ProjectJson, assets: AssetCache): Promise<ProjectSkins> {
+    static async load(
+        project: ProjectJson,
+        assets: AssetCache,
+        rasterizeSvg?: (bytes: Uint8Array, width: number, height: number) => {width: number; height: number; data: Uint8ClampedArray} | null
+    ): Promise<ProjectSkins> {
         const skins = new Map<string, Skin>();
         const failures: string[] = [];
         const jobs: Promise<void>[] = [];
@@ -105,7 +110,7 @@ export class ProjectSkins {
                 const id = nextId;
                 nextId += 1;
                 jobs.push(
-                    ProjectSkins.loadOne(costume, assets, id).then(
+                    ProjectSkins.loadOne(costume, assets, id, rasterizeSvg).then(
                         skin => {
                             skins.set(costume.md5ext, skin);
                         },
@@ -128,18 +133,53 @@ export class ProjectSkins {
      * @param id - 皮肤 ID。
      * @returns 皮肤。
      */
-    private static async loadOne(costume: CostumeJson, assets: AssetCache, id: number): Promise<Skin> {
+    private static async loadOne(
+        costume: CostumeJson,
+        assets: AssetCache,
+        id: number,
+        rasterizeSvg?: (bytes: Uint8Array, width: number, height: number) => {width: number; height: number; data: Uint8ClampedArray} | null
+    ): Promise<Skin> {
         const bytes = await assets.get(costume.md5ext);
-        const image = await loadImage(bytes, costume.md5ext);
         const resolution = costume.bitmapResolution ?? 1;
-        // SVG 的 width/height 可能缺失；缺失时按旋转中心的两倍兜底，
-        // 避免出现 300×150 的浏览器默认尺寸。
-        const width = image.naturalWidth > 0
-            ? image.naturalWidth
-            : (costume.rotationCenterX ?? 240) * 2;
-        const height = image.naturalHeight > 0
-            ? image.naturalHeight
-            : (costume.rotationCenterY ?? 180) * 2;
+        const svg = costume.md5ext.toLowerCase().endsWith('.svg');
+        let image: HTMLImageElement | HTMLCanvasElement;
+        let width: number;
+        let height: number;
+        if (svg && rasterizeSvg !== undefined) {
+            // SVG 物理尺寸按旋转中心的两倍估算，再用 Rust 栅格化。
+            width = Math.max(1, Math.round((costume.rotationCenterX ?? 240) * 2));
+            height = Math.max(1, Math.round((costume.rotationCenterY ?? 180) * 2));
+            const raster = rasterizeSvg(new Uint8Array(bytes), width, height);
+            if (raster === null) {
+                const fallback = await loadImage(bytes, costume.md5ext);
+                image = fallback;
+                width = fallback.naturalWidth;
+                height = fallback.naturalHeight;
+            } else {
+                const canvas = document.createElement('canvas');
+                canvas.width = raster.width;
+                canvas.height = raster.height;
+                const context = canvas.getContext('2d');
+                if (context === null) {
+                    throw new Error('无法创建 SVG 皮肤画布');
+                }
+                const data = new Uint8ClampedArray(raster.data.length);
+                data.set(raster.data);
+                context.putImageData(new ImageData(data, raster.width, raster.height), 0, 0);
+                image = canvas;
+            }
+        } else {
+            const fallback = await loadImage(bytes, costume.md5ext);
+            image = fallback;
+            width = fallback.naturalWidth;
+            height = fallback.naturalHeight;
+        }
+        if (width <= 0) {
+            width = (costume.rotationCenterX ?? 240) * 2;
+        }
+        if (height <= 0) {
+            height = (costume.rotationCenterY ?? 180) * 2;
+        }
         return {
             id,
             md5ext: costume.md5ext,

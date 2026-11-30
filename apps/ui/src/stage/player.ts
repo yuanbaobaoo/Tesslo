@@ -157,13 +157,17 @@ export class Player {
     public async load(projectJson: string, assets: AssetCache): Promise<void> {
         const project = JSON.parse(projectJson) as ProjectJson;
         this.assets = assets;
-        this.skins = await ProjectSkins.load(project, assets);
         const source = await fetch(new URL('wasm/tesslo_core.wasm', document.baseURI));
         if (!source.ok) {
             throw new Error(`读取 wasm 失败：${source.status}`);
         }
         this.audio = new AudioPlayer(assets, bytes => this.session?.decodeWav(bytes) ?? null);
         this.session = await CoreSession.create(await source.arrayBuffer(), {renderer: true});
+        this.skins = await ProjectSkins.load(
+            project,
+            assets,
+            (bytes, width, height) => this.session?.rasterizeSvg(bytes, width, height) ?? null
+        );
         this.session.loadProject(projectJson);
         // 造型尺寸与皮肤几何回填核心：渲染决策与边缘反弹都在 Rust 侧。
         for (const skin of this.skins.all()) {
@@ -200,7 +204,8 @@ export class Player {
             // 造型可能新增：重新装配皮肤并清掉旧注册。
             const skins = await ProjectSkins.load(
                 JSON.parse(projectJson) as ProjectJson,
-                this.assets
+                this.assets,
+                (bytes, width, height) => this.session?.rasterizeSvg(bytes, width, height) ?? null
             );
             if (token !== this.reloadToken) {
                 return;
