@@ -395,3 +395,19 @@ test('wasm 通路：原地补丁角色位置且不重置步数', async () => {
     assert.equal(sprite.y, -7);
     assert.equal(sprite.steps, before.targets.find(target => target.id === 'sprite1')?.steps);
 });
+
+test('wasm 通路：原地补丁大小/显示且不重置步数', async () => {
+    const session = await CoreSession.create(readFileSync(wasmPath));
+    session.loadProject(PROJECT);
+    session.registerSkin('abc.svg', {
+        id: 7, width: 100, height: 100, rotationX: 50, rotationY: 50, resolution: 1
+    });
+    session.greenFlag();
+    session.tick(0);
+    assert.equal(session.patchTarget('sprite1', 'size', 50), true);
+    assert.equal(session.patchTarget('sprite1', 'visible', 0), true);
+    const sprite = session.frame().targets.find(target => target.id === 'sprite1');
+    assert.ok(sprite);
+    assert.equal(sprite.size, 50);
+    assert.equal(sprite.visible, false);
+});

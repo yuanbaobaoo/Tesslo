@@ -612,6 +612,43 @@ pub unsafe extern "C" fn tesslo_patch_position(
     })
 }
 
+/// 原地更新角色属性（不重启线程）。
+///
+/// # Safety
+///
+/// 两段指针都必须指向有效 wasm 线性内存。
+/// @returns 0 成功；3 未加载；4 未找到/字段不支持。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tesslo_patch_target(
+    pointer: *const u8,
+    length: usize,
+    field_pointer: *const u8,
+    field_length: usize,
+    value: f64,
+) -> i32 {
+    if pointer.is_null() || field_pointer.is_null() {
+        return 4;
+    }
+    // SAFETY: 调用方保证两段区间均在 wasm 线性内存内。
+    let id = std::str::from_utf8(unsafe { std::slice::from_raw_parts(pointer, length) });
+    // SAFETY: 同上。
+    let field =
+        std::str::from_utf8(unsafe { std::slice::from_raw_parts(field_pointer, field_length) });
+    let (Ok(id), Ok(field)) = (id, field) else {
+        return 4;
+    };
+    STATE.with(|state| match state.borrow_mut().runtime.as_mut() {
+        Some(runtime) => {
+            if runtime.set_target_property(id, field, value) {
+                0
+            } else {
+                4
+            }
+        }
+        None => 3,
+    })
+}
+
 /// 注入鼠标状态（舞台坐标）。
 ///
 /// @param x - 舞台 X。

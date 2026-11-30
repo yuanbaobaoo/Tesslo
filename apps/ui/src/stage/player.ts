@@ -319,6 +319,19 @@ export class Player {
      */
     public patchPosition(id: string, x: number, y: number): void {
         this.session?.patchPosition(id, x, y);
+        this.drawOnce();
+    }
+
+    /**
+     * 原地更新角色属性（属性面板）。
+     *
+     * @param id - 目标 ID。
+     * @param field - x/y/size/direction/visible。
+     * @param value - 新值。
+     */
+    public patchTarget(id: string, field: string, value: number): void {
+        this.session?.patchTarget(id, field, value);
+        this.drawOnce();
     }
 
     /** 标记一次绘制操作的起点。 */

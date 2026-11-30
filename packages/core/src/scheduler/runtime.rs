@@ -235,6 +235,31 @@ impl Runtime {
         }
     }
 
+    /// 原地更新角色属性（不重启线程）。
+    ///
+    /// @param id - 目标 ID。
+    /// @param field - `x`/`y`/`size`/`direction`/`visible`。
+    /// @param value - 新值。
+    /// @returns 找到并更新时为 true。
+    pub fn set_target_property(&mut self, id: &str, field: &str, value: f64) -> bool {
+        let Some(target) = self
+            .targets
+            .iter_mut()
+            .find(|target| target.id == id && !target.is_stage)
+        else {
+            return false;
+        };
+        match field {
+            "x" => target.x = value,
+            "y" => target.y = value,
+            "size" => target.size = value.clamp(1.0, 1000.0),
+            "direction" => target.direction = value.rem_euclid(360.0),
+            "visible" => target.visible = value != 0.0,
+            _ => return false,
+        }
+        true
+    }
+
     /// 构造运行时。
     ///
     /// @param project - 已解析的项目。

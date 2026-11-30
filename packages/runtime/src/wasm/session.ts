@@ -104,6 +104,14 @@ export interface CoreExports {
     tesslo_paint_mark(): void;
     /** 原地更新角色位置。 */
     tesslo_patch_position(pointer: number, length: number, x: number, y: number): number;
+    /** 原地更新角色属性。 */
+    tesslo_patch_target(
+        pointer: number,
+        length: number,
+        fieldPointer: number,
+        fieldLength: number,
+        value: number
+    ): number;
     /** 撤销一步（0 成功）。 */
     tesslo_paint_undo(): number;
     /** 画板像素地址。 */
@@ -424,6 +432,36 @@ export class CoreSession {
         new Uint8Array(this.exports.memory.buffer, pointer, bytes.length).set(bytes);
         const code = this.exports.tesslo_patch_position(pointer, bytes.length, x, y);
         this.exports.tesslo_free(pointer, bytes.length);
+        return code === 0;
+    }
+
+    /**
+     * 原地更新角色属性，不重载工程。
+     *
+     * @param id - 目标 ID。
+     * @param field - x/y/size/direction/visible。
+     * @param value - 新值。
+     * @returns 是否成功。
+     */
+    public patchTarget(id: string, field: string, value: number): boolean {
+        const idBytes = new TextEncoder().encode(id);
+        const fieldBytes = new TextEncoder().encode(field);
+        const idPointer = this.exports.tesslo_alloc(idBytes.length);
+        const fieldPointer = this.exports.tesslo_alloc(fieldBytes.length);
+        if (idPointer === 0 || fieldPointer === 0) {
+            return false;
+        }
+        new Uint8Array(this.exports.memory.buffer, idPointer, idBytes.length).set(idBytes);
+        new Uint8Array(this.exports.memory.buffer, fieldPointer, fieldBytes.length).set(fieldBytes);
+        const code = this.exports.tesslo_patch_target(
+            idPointer,
+            idBytes.length,
+            fieldPointer,
+            fieldBytes.length,
+            value
+        );
+        this.exports.tesslo_free(idPointer, idBytes.length);
+        this.exports.tesslo_free(fieldPointer, fieldBytes.length);
         return code === 0;
     }
 

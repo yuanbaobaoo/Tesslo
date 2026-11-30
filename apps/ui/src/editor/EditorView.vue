@@ -1111,6 +1111,29 @@ const apply = (mutate: (target: TargetJson) => void): void => {
 };
 
 /**
+ * 修改当前目标并原地补丁运行时（不重载，脚本继续）。
+ *
+ * @param mutate - 对目标 JSON 的修改。
+ * @param field - 运行时属性名。
+ * @param value - 运行时值。
+ */
+const applyLive = (mutate: (target: TargetJson) => void, field: string, value: number): void => {
+    const project = cloneProject();
+    const target = project.targets[selectedIndex.value];
+    if (target === undefined) {
+        return;
+    }
+    mutate(target);
+    history.value = [...history.value.slice(-49), JSON.stringify(working.value)];
+    working.value = project;
+    emit('update', JSON.stringify(project));
+    const id = target.id ?? target.name;
+    if (id !== undefined) {
+        player?.patchTarget(id, field, value);
+    }
+};
+
+/**
  * 生成不与现有目标重名的名字。
  *
  * @param project - 工程。
@@ -1844,9 +1867,9 @@ const moveTo = (axis: 'x' | 'y', event: Event): void => {
     if (value === null) {
         return;
     }
-    apply(target => {
+    applyLive(target => {
         target[axis] = value;
-    });
+    }, axis, value);
 };
 
 /** 改方向。 */
@@ -1855,9 +1878,9 @@ const turnTo = (event: Event): void => {
     if (value === null) {
         return;
     }
-    apply(target => {
+    applyLive(target => {
         target.direction = value;
-    });
+    }, 'direction', value);
 };
 
 /** 改大小。 */
@@ -1866,17 +1889,18 @@ const resizeTo = (event: Event): void => {
     if (value === null) {
         return;
     }
-    apply(target => {
-        target.size = Math.min(1000, Math.max(1, value));
-    });
+    const size = Math.min(1000, Math.max(1, value));
+    applyLive(target => {
+        target.size = size;
+    }, 'size', size);
 };
 
 /** 显示 / 隐藏。 */
 const setVisible = (event: Event): void => {
     const visible = (event.target as HTMLInputElement).checked;
-    apply(target => {
+    applyLive(target => {
         target.visible = visible;
-    });
+    }, 'visible', visible ? 1 : 0);
 };
 
 /** 切换造型 / 背景。 */
