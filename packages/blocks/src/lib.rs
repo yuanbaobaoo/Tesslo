@@ -163,6 +163,8 @@ fn spec_of(opcode: &str) -> Spec {
             0xFF8C1AFF,
         ),
         "data_showvariable" => ("显示变量 {}", &["VARIABLE"][..], Shape::Stack, 0xFF8C1AFF),
+        "data_hidevariable" => ("隐藏变量 {}", &["VARIABLE"][..], Shape::Stack, 0xFF8C1AFF),
+        "data_variable" => ("{}", &["VARIABLE"][..], Shape::Reporter, 0xFF8C1AFF),
         "operator_add" => (
             "{} + {}",
             &["NUM1", "NUM2"][..],

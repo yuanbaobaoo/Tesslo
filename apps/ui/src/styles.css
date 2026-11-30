@@ -823,3 +823,47 @@ body {
 .stage-toolbar .stage-toolbar__text--danger {
     color: var(--t-error-primary, #d92b2b);
 }
+
+.palette__add {
+    width: 100%;
+    min-height: 2rem;
+    margin-bottom: 0.25rem;
+    border: 1px dashed var(--t-motion-primary);
+    border-radius: var(--t-radius);
+    background: transparent;
+    color: var(--t-motion-primary);
+    font-family: inherit;
+    font-size: var(--t-font-size-sm);
+    cursor: pointer;
+}
+
+.palette__hint {
+    margin: 0 0 0.25rem;
+    color: var(--t-text-primary-transparent);
+    font-size: var(--t-font-size-sm);
+}
+
+/* 调色板分类标签（避免在触摸设备上滚动找分类） */
+.palette__tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    margin-bottom: var(--t-space);
+}
+
+.palette__tab {
+    min-height: 2rem;
+    padding: 0 0.5rem;
+    border: 0;
+    border-radius: var(--t-radius);
+    background: var(--t-ui-secondary);
+    color: var(--t-text-primary);
+    font-family: inherit;
+    font-size: var(--t-font-size-sm);
+    cursor: pointer;
+}
+
+.palette__tab--active {
+    background: var(--t-motion-primary);
+    color: var(--t-ui-white);
+}

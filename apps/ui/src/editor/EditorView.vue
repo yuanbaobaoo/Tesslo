@@ -28,6 +28,8 @@ interface TargetJson {
     visible?: boolean;
     currentCostume?: number;
     costumes?: ReadonlyArray<{name?: string}>;
+    sounds?: ReadonlyArray<{name?: string}>;
+    variables?: Readonly<Record<string, unknown>>;
 }
 
 /** 工程 JSON（其余字段原样保留）。 */
@@ -89,6 +91,8 @@ const blockElements = ref<readonly BlockElement[]>([]);
 const selectedBlock = ref<{blockId: string; scriptId: string; x: number; y: number} | null>(null);
 // 撤销历史（工程 JSON 快照）
 const history = ref<readonly string[]>([]);
+// 调色板当前分类
+const activeGroup = ref('运动');
 // 播放器实例
 let player: Player | null = null;
 
@@ -115,22 +119,34 @@ const isStage = computed(() => selected.value?.isStage === true);
 /** 调色板字面量输入：`[1, [4|10, 值]]`。 */
 type LiteralInput = readonly [1, readonly [number, string]];
 
-/** 一个可拖出的积木。 */
+/** 菜单影子块：主积木的输入指向它。 */
+interface PaletteMenu {
+    readonly opcode: string;
+    readonly input: string;
+    readonly field: string;
+    readonly value: string;
+}
+
+/** 一个可加入工作区的积木。 */
 interface PaletteEntry {
     readonly opcode: string;
     readonly label: string;
     readonly color: string;
     readonly inputs: Readonly<Record<string, LiteralInput>>;
+    readonly fields?: Readonly<Record<string, readonly [string, string]>>;
+    readonly menu?: PaletteMenu;
 }
 
 /** 调色板分组。 */
 interface PaletteGroup {
     readonly name: string;
     readonly entries: readonly PaletteEntry[];
+    readonly action?: 'variable';
+    readonly hint?: string;
 }
 
-/** 调色板（只列能独立成脚本的积木；报告器与菜单块后续补）。 */
-const palette: readonly PaletteGroup[] = [
+/** 静态调色板（变量/声音按当前目标动态生成）。 */
+const staticPalette: readonly PaletteGroup[] = [
     {
         name: '运动',
         entries: [
@@ -170,6 +186,135 @@ const palette: readonly PaletteGroup[] = [
         ]
     }
 ];
+
+/** 一个变量的名字与 ID。 */
+interface VariableInfo {
+    readonly id: string;
+    readonly name: string;
+}
+
+/** 舞台上的全局变量。 */
+const variables = computed<VariableInfo[]>(() => {
+    const stage = working.value.targets.find(target => target.isStage === true);
+    const raw = stage?.variables;
+    if (raw === undefined) {
+        return [];
+    }
+    const result: VariableInfo[] = [];
+    for (const [id, value] of Object.entries(raw)) {
+        if (Array.isArray(value) && typeof value[0] === 'string') {
+            result.push({id, name: value[0]});
+        }
+    }
+    return result;
+});
+
+/** 当前角色的声音名。 */
+const sounds = computed(() => (selected.value?.sounds ?? []).map(
+    (sound, index) => sound.name ?? `声音 ${index + 1}`
+));
+
+/** 变量积木（每个变量一组）。 */
+const variableEntries = computed<PaletteEntry[]>(() => variables.value.flatMap((variable): PaletteEntry[] => [
+    {
+        opcode: 'data_setvariableto',
+        label: `将 ${variable.name} 设为 0`,
+        color: '#ff8c1a',
+        inputs: {VALUE: [1, [10, '0']]},
+        fields: {VARIABLE: [variable.name, variable.id]}
+    },
+    {
+        opcode: 'data_changevariableby',
+        label: `将 ${variable.name} 增加 1`,
+        color: '#ff8c1a',
+        inputs: {VALUE: [1, [10, '1']]},
+        fields: {VARIABLE: [variable.name, variable.id]}
+    },
+    {
+        opcode: 'data_showvariable',
+        label: `显示 ${variable.name}`,
+        color: '#ff8c1a',
+        inputs: {},
+        fields: {VARIABLE: [variable.name, variable.id]}
+    },
+    {
+        opcode: 'data_hidevariable',
+        label: `隐藏 ${variable.name}`,
+        color: '#ff8c1a',
+        inputs: {},
+        fields: {VARIABLE: [variable.name, variable.id]}
+    }
+]));
+
+/** 声音积木（用角色第一个声音做菜单影子）。 */
+const soundEntries = computed<PaletteEntry[]>(() => {
+    const name = sounds.value[0];
+    if (name === undefined) {
+        return [];
+    }
+    const menu: PaletteMenu = {
+        opcode: 'sound_sounds_menu',
+        input: 'SOUND_MENU',
+        field: 'SOUND_MENU',
+        value: name
+    };
+    return [
+        {
+            opcode: 'sound_playuntildone',
+            label: `播放声音 ${name} 等待播完`,
+            color: '#cf63cf',
+            inputs: {},
+            menu
+        },
+        {
+            opcode: 'sound_play',
+            label: `播放声音 ${name}`,
+            color: '#cf63cf',
+            inputs: {},
+            menu
+        }
+    ];
+});
+
+/** 调色板：静态分组 + 当前目标的声音/变量。 */
+const palette = computed<readonly PaletteGroup[]>(() => [
+    ...staticPalette,
+    {
+        name: '声音',
+        entries: soundEntries.value,
+        hint: soundEntries.value.length === 0 ? '该角色没有声音' : undefined
+    },
+    {
+        name: '变量',
+        action: 'variable',
+        entries: variableEntries.value,
+        hint: variableEntries.value.length === 0 ? '还没有变量' : undefined
+    }
+]);
+
+/** 当前分类下的积木。 */
+const activePalette = computed(() => palette.value.filter(group => group.name === activeGroup.value));
+
+/** 新建一个全局变量（自动命名，避免模拟器上打字）。 */
+const addVariable = (): void => {
+    const project = cloneProject();
+    const stage = project.targets.find(target => target.isStage === true);
+    if (stage === undefined) {
+        return;
+    }
+    const existing = (stage.variables ?? {}) as Record<string, unknown>;
+    const names = new Set(Object.values(existing).flatMap(value =>
+        Array.isArray(value) && typeof value[0] === 'string' ? [value[0]] : []
+    ));
+    let index = 1;
+    while (names.has(`变量${index}`)) {
+        index += 1;
+    }
+    const id = `var-${Date.now().toString(36)}-${index}`;
+    stage.variables = {...existing, [id]: [`变量${index}`, 0]};
+    activeGroup.value = '变量';
+    commit(project);
+};
 
 /** 当前目标的积木 JSON（布局输入）。 */
 const selectedBlocksJson = computed(() => JSON.stringify(selected.value?.blocks ?? {}));
@@ -609,12 +754,26 @@ const addBlock = (entry: PaletteEntry): void => {
     nextY = Math.max(nextY, bottom + 40);
     const id = `block-${Date.now().toString(36)}-${nextBlock}`;
     nextBlock += 1;
+    const inputs = JSON.parse(JSON.stringify(entry.inputs)) as Record<string, unknown>;
+    if (entry.menu !== undefined) {
+        const menuId = `menu-${Date.now().toString(36)}-${nextBlock}`;
+        nextBlock += 1;
+        inputs[entry.menu.input] = [1, menuId];
+        blocks[menuId] = {
+            opcode: entry.menu.opcode,
+            next: null,
+            parent: id,
+            inputs: {},
+            fields: {[entry.menu.field]: [entry.menu.value, null]},
+            shadow: true
+        };
+    }
     blocks[id] = {
         opcode: entry.opcode,
         next: null,
         parent: null,
-        inputs: JSON.parse(JSON.stringify(entry.inputs)) as Record<string, unknown>,
-        fields: {},
+        inputs,
+        fields: JSON.parse(JSON.stringify(entry.fields ?? {})) as Record<string, unknown>,
         shadow: false,
         topLevel: true,
         x: 40,
@@ -903,12 +1062,37 @@ const switchCostume = (event: Event): void => {
                     class="blocks-view"
                 >
                     <aside class="palette">
+                        <div class="palette__tabs">
+                            <button
+                                v-for="group in palette"
+                                :key="group.name"
+                                type="button"
+                                :class="['palette__tab', {'palette__tab--active': group.name === activeGroup}]"
+                                @click="activeGroup = group.name"
+                            >
+                                {{ group.name }}
+                            </button>
+                        </div>
                         <section
-                            v-for="group in palette"
+                            v-for="group in activePalette"
                             :key="group.name"
                             class="palette__group"
                         >
                             <h3>{{ group.name }}</h3>
+                            <button
+                                v-if="group.action === 'variable'"
+                                type="button"
+                                class="palette__add"
+                                @click="addVariable"
+                            >
+                                + 新建变量
+                            </button>
+                            <p
+                                v-if="group.hint"
+                                class="palette__hint"
+                            >
+                                {{ group.hint }}
+                            </p>
                             <button
                                 v-for="entry in group.entries"
                                 :key="entry.opcode"
