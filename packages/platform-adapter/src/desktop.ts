@@ -92,6 +92,7 @@ export interface DesktopProjectHost {
     exportSb3(id: string, bytes: ArrayBuffer): Promise<string>;
     exportHtml(id: string, html: string): Promise<string>;
     discoverLinkDevices(prefix?: string): Promise<LinkDevice[]>;
+    connectLinkDevice(peripheralId: string): Promise<Record<string, string[]>>;
 }
 
 /**
@@ -199,5 +200,12 @@ export const desktopProjects: DesktopProjectHost = {
             prefix: prefix ?? null
         });
         return result.peripherals;
+    },
+    connectLinkDevice: async peripheralId => {
+        if (!isTauriHost()) return unsupported();
+        const result = await invoke<{services: Record<string, string[]>}>('link_connect', {
+            peripheralId
+        });
+        return result.services;
     }
 };

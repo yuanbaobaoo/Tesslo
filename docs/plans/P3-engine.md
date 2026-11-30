@@ -1225,7 +1225,8 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
     往返；已在测试中真实握手并收到 `Fake micro:bit`
   - Tauri 命令 `link_discover` + UI“设备”面板（经 platform-adapter，
     组件不直接调 Tauri）；当前注入 `FakeAdapter`，模拟器验证显示
-    “发现 1 个设备 / Fake micro:bit / -42 dBm”
+    “发现 1 个设备 / Fake micro:bit / -42 dBm”。另有 `link_connect`
+    命令与“连接”按钮，模拟器点击后显示“已连接：1 个服务”
   尚未实现：原生 OHOS BLE 适配器；因此 D3 仍未完成，但不依赖旧 host
   的 JS/C# 桥，也不再从 WebView 直连 WebSocket（ArkWeb 下会白屏）。
 
@@ -1239,6 +1240,7 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
     ![模拟器：导入 .tess](assets/p3-ohos-tess-import-2026-12-01.jpg)
 
     ![模拟器：设备面板发现 Fake micro:bit](assets/p3-ohos-link-devices-2026-12-01.jpg)
+    ![模拟器：连接 Fake 设备](assets/p3-ohos-link-connect-2026-12-01.jpg)
 
 - **R6 删除 vendor/scratch（2026-12-01）**：在 D5 删除 `apps/host` 后，
   又删除 `vendor/scratch`（868 MB）、`packages/app`/`state`/`ui` 旧

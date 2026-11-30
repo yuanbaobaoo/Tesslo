@@ -68,6 +68,30 @@ fn link_discover(
     }
 }
 
+/// 连接一个外设。
+///
+/// @param state - Link 会话。
+/// @param peripheralId - 外设 ID。
+/// @returns 服务表。
+#[tauri::command]
+fn link_connect(
+    state: State<'_, LinkState>,
+    peripheral_id: String,
+) -> Result<serde_json::Value, String> {
+    let mut session = state.0.lock().map_err(|_| "link 会话锁失败".to_string())?;
+    let response = session.handle(tesslo_link_engine::Request {
+        jsonrpc: "2.0".to_string(),
+        id: serde_json::json!(2),
+        method: "connect".to_string(),
+        params: serde_json::json!({"peripheralId": peripheral_id}),
+    });
+    match (response.result, response.error) {
+        (Some(result), _) => Ok(result),
+        (_, Some(error)) => Err(error.message),
+        _ => Err("link 无响应".to_string()),
+    }
+}
+
 /// 启动壳。
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -81,6 +105,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             host_info,
             link_discover,
+            link_connect,
             projects::storage_root,
             projects::project_list,
             projects::project_create,

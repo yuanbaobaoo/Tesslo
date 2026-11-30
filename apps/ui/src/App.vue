@@ -46,6 +46,7 @@ let autosaveTimer: number | null = null;
 const devicesOpen = ref(false);
 const devices = shallowRef<readonly LinkDevice[]>([]);
 const deviceStatus = ref('');
+const deviceConnectStatus = ref('');
 // 历史版本
 const historyOpen = ref(false);
 const historyItems = shallowRef<readonly DesktopProjectSnapshot[]>([]);
@@ -249,11 +250,30 @@ const openDevices = async (): Promise<void> => {
         deviceStatus.value = '当前环境没有宿主';
         return;
     }
+    deviceConnectStatus.value = '';
     try {
         devices.value = await host.discoverLinkDevices();
         deviceStatus.value = `发现 ${devices.value.length} 个设备`;
     } catch (cause) {
         deviceStatus.value = cause instanceof Error ? cause.message : String(cause);
+    }
+};
+
+/**
+ * 连接设备。
+ *
+ * @param peripheralId - 外设 ID。
+ */
+const connectDevice = async (peripheralId: string): Promise<void> => {
+    if (host === null) {
+        return;
+    }
+    deviceConnectStatus.value = '连接中…';
+    try {
+        const services = await host.connectLinkDevice(peripheralId);
+        deviceConnectStatus.value = `已连接：${Object.keys(services).length} 个服务`;
+    } catch (cause) {
+        deviceConnectStatus.value = cause instanceof Error ? cause.message : String(cause);
     }
 };
 
@@ -655,6 +675,7 @@ onMounted(async () => {
             </header>
             <p class="history-modal__hint">
                 {{ deviceStatus }}
+                <span v-if="deviceConnectStatus"> · {{ deviceConnectStatus }}</span>
             </p>
             <ul class="history-modal__list">
                 <li
@@ -664,6 +685,13 @@ onMounted(async () => {
                     <span class="history-modal__item">
                         <span>{{ device.name }}</span>
                         <span>{{ device.rssi ?? '—' }} dBm</span>
+                        <button
+                            type="button"
+                            class="history-modal__restore"
+                            @click="connectDevice(device.peripheralId)"
+                        >
+                            连接
+                        </button>
                     </span>
                 </li>
             </ul>
