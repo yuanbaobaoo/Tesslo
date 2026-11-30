@@ -22,6 +22,8 @@ export interface AudioStats {
     readonly played: number;
     /** 经 Rust 解码的 WAV 数。 */
     readonly rustDecoded: number;
+    /** 是否使用 AudioWorklet 混音。 */
+    readonly worklet: boolean;
     /** 最近一次音频错误；空串表示正常。 */
     readonly error: string;
 }
@@ -42,6 +44,14 @@ export class AudioPlayer {
     private rustDecoded = 0;
     /** Rust WAV 解码器（可选）。 */
     private readonly decodeWav: ((bytes: Uint8Array) => DecodedWav | null) | null;
+    /** AudioWorklet 节点（可用时）。 */
+    private worklet: AudioWorkletNode | null = null;
+    /** 是否已尝试加载 worklet。 */
+    private workletTried = false;
+    /** 已发送到 worklet 的素材。 */
+    private readonly workletLoaded = new Set<string>();
+    /** worklet 声部序号。 */
+    private voiceId = 0;
     /** 最近一次错误。 */
     private error = '';
 
@@ -66,8 +76,34 @@ export class AudioPlayer {
             if (this.context.state === 'suspended') {
                 await this.context.resume();
             }
+            await this.setupWorklet(this.context);
         } catch (cause) {
             this.error = cause instanceof Error ? cause.message : String(cause);
+        }
+    }
+
+    /**
+     * 尝试启用 AudioWorklet；不支持时保持 WebAudio BufferSource 回退。
+     *
+     * @param context - 音频上下文。
+     */
+    private async setupWorklet(context: AudioContext): Promise<void> {
+        if (this.workletTried) {
+            return;
+        }
+        this.workletTried = true;
+        try {
+            const moduleUrl = new URL('audio/tesslo-player-worklet.js', document.baseURI);
+            await context.audioWorklet.addModule(moduleUrl.href);
+            const node = new AudioWorkletNode(context, 'tesslo-player', {
+                numberOfInputs: 0,
+                numberOfOutputs: 1,
+                outputChannelCount: [2]
+            });
+            node.connect(context.destination);
+            this.worklet = node;
+        } catch {
+            this.worklet = null;
         }
     }
 
@@ -86,7 +122,12 @@ export class AudioPlayer {
 
     /** 统计快照。 */
     public stats(): AudioStats {
-        return {played: this.played, rustDecoded: this.rustDecoded, error: this.error};
+        return {
+            played: this.played,
+            rustDecoded: this.rustDecoded,
+            worklet: this.worklet !== null,
+            error: this.error
+        };
     }
 
     /**
@@ -105,6 +146,34 @@ export class AudioPlayer {
             }
             const buffer = await this.load(command.md5ext);
             if (buffer === null) {
+                return;
+            }
+            if (this.worklet !== null) {
+                if (!this.workletLoaded.has(command.md5ext)) {
+                    const channels: Float32Array[] = [];
+                    for (let channel = 0; channel < buffer.numberOfChannels; channel += 1) {
+                        channels.push(buffer.getChannelData(channel).slice());
+                    }
+                    this.worklet.port.postMessage({
+                        type: 'load',
+                        id: command.md5ext,
+                        sampleRate: buffer.sampleRate,
+                        channels
+                    });
+                    this.workletLoaded.add(command.md5ext);
+                }
+                this.voiceId += 1;
+                this.worklet.port.postMessage({
+                    type: 'play',
+                    id: command.md5ext,
+                    voiceId: this.voiceId,
+                    volume: Math.min(1, Math.max(0, command.volume / 100)),
+                    rate: 2 ** (command.pitch / 120),
+                    pan: Math.min(1, Math.max(-1, command.pan / 100)),
+                    loop: false
+                });
+                this.played += 1;
+                this.error = '';
                 return;
             }
             const source = context.createBufferSource();
@@ -131,6 +200,7 @@ export class AudioPlayer {
 
     /** 停止全部正在播放的声音。 */
     private stopAll(): void {
+        this.worklet?.port.postMessage({type: 'stop-all'});
         for (const source of this.sources) {
             try {
                 source.stop();

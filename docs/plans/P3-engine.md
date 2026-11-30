@@ -1216,6 +1216,16 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
     ![撤销前：两条线](assets/p3-ohos-paint-undo-before-2026-12-01.jpg)
     ![撤销后：只剩第一条](assets/p3-ohos-paint-undo-after-2026-12-01.jpg)
 
+- **S4 AudioWorklet 输出（2026-12-01）**：新增 `public/audio/tesslo-player-
+  worklet.js`（音频线程混音：重采样、音高、音量、声像、循环），
+  `AudioPlayer` 在用户手势后尝试 `audioWorklet.addModule`；成功则 PCM
+  经 worklet 输出，失败回退原有 BufferSource。工具栏显示
+  `Rust 解码 N · 音频 worklet|web`。桌面与鸿蒙模拟器均为
+  `音频 worklet`（ArkWeb 支持），声音统计正常。混音仍在 worklet JS，
+  尚未调用 Rust mixer。
+
+    ![模拟器：音频 worklet](assets/p3-ohos-audio-worklet-2026-12-01.jpg)
+
 - **S3 画板首个闭环（2026-12-01）**：Rust 画布接 wasm（新建/清空/线条/
   矩形/椭圆/油漆桶/像素），Vue 侧新增“画板”弹窗：颜色、粗细、清空、
   笔刷预览由 wasm 光栅输出；保存时导出 PNG、以 32 位十六进制素材名写入
