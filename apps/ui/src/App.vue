@@ -183,10 +183,15 @@ const importSb3 = async (file: File): Promise<void> => {
             fallback,
             crypto.randomUUID()
         );
-        const summary = await host.create(
-            container.meta.name || fallback,
-            container.project as Record<string, unknown>
-        );
+        const base = (container.meta.name || fallback).trim() || '导入作品';
+        const used = new Set(projects.value.map(project => project.name));
+        let name = base;
+        let suffix = 2;
+        while (used.has(name)) {
+            name = `${base} (${suffix})`;
+            suffix += 1;
+        }
+        const summary = await host.create(name, container.project as Record<string, unknown>);
         for (const [name, bytes] of container.assets) {
             const copy = bytes.buffer.slice(
                 bytes.byteOffset,

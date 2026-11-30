@@ -1178,6 +1178,11 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
 
     ![模拟器：导入作品的 costume2](assets/p3-ohos-sb3-costume-2026-12-01.jpg)
 
+    重复导入：同一 sb3 再导入一次，自动命名为 `demo-import (2)`，不会
+    覆盖已有作品；工程照常运行（步数/声音/Rust 解码正常）。
+
+    ![模拟器：重复导入自动加后缀](assets/p3-ohos-sb3-dedup-2026-12-01.jpg)
+
     带脚本/声音的复验：用内置 demo 的 project.json + 素材重新打包为
     `demo-import.sb3` 导入 → 自动运行（步数 1548、线程 2、声音 8、
     `Rust 解码 1`），角色移动/播放正常，说明导入工程的脚本与声音素材
