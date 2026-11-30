@@ -1148,7 +1148,12 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
   - 线性重采样到输出采样率
   - 双声道软件混音、循环、音量、停止
   - 4 个单测（解码、非 WAVE、混音夹紧、重采样）
-  尚未接 wasm/宿主，WebAudio 仍是临时播放层。
+  已接 wasm 与宿主：核心导出 `tesslo_wav_*` ABI，`CoreSession.decodeWav`
+  拷贝交错 f32；`AudioPlayer` 对 `.wav` 用 Rust 解码后构造 AudioBuffer，
+  `.mp3` 仍回退 `decodeAudioData`（输出仍是 WebAudio，后续换 AudioWorklet）。
+  桌面与鸿蒙模拟器均显示 `Rust 解码 1`，声音统计正常。
+
+    ![模拟器 Rust 解码 WAV](assets/p3-ohos-rust-audio-2026-12-01.jpg)
 
 - **按钮式接入（2026-12-01）**：选中独立脚本后工具栏出现“插入到…”，
   进入目标选择模式（顶部提示），点任意目标积木即把脚本插到它前面；

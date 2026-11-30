@@ -209,6 +209,7 @@ name = "tesslo-core-wasm"
 version = "0.1.0"
 dependencies = [
  "serde_json",
+ "tesslo-audio-engine",
  "tesslo-blocks",
  "tesslo-core",
  "tesslo-render",

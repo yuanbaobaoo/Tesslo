@@ -74,6 +74,16 @@ export interface CoreExports {
     tesslo_hit_ptr(): number;
     /** 命中目标 ID 长度。 */
     tesslo_hit_len(): number;
+    /** 解码 WAV（0 成功，-1 失败）。 */
+    tesslo_wav_decode(pointer: number, length: number): number;
+    /** 解码结果采样率。 */
+    tesslo_wav_sample_rate(): number;
+    /** 解码结果声道数。 */
+    tesslo_wav_channels(): number;
+    /** 解码结果帧数。 */
+    tesslo_wav_frames(): number;
+    /** 解码结果交错 f32 采样地址。 */
+    tesslo_wav_samples(): number;
     /** 排布目标积木。 */
     tesslo_blocks_layout(pointer: number, length: number): number;
     /** 积木显示列表指针。 */
@@ -254,6 +264,38 @@ export class CoreSession {
      */
     get version(): number {
         return this.exports.tesslo_version();
+    }
+
+    /**
+     * 解码 WAV（Rust 音频引擎）。
+     *
+     * @param bytes - WAV 字节。
+     * @returns 交错采样；失败为 null。
+     */
+    public decodeWav(bytes: Uint8Array): {sampleRate: number; channels: number; frames: number; samples: Float32Array} | null {
+        const pointer = this.exports.tesslo_alloc(bytes.length);
+        if (pointer === 0) {
+            return null;
+        }
+        new Uint8Array(this.exports.memory.buffer, pointer, bytes.length).set(bytes);
+        const code = this.exports.tesslo_wav_decode(pointer, bytes.length);
+        this.exports.tesslo_free(pointer, bytes.length);
+        if (code !== 0) {
+            return null;
+        }
+        const sampleRate = this.exports.tesslo_wav_sample_rate();
+        const channels = this.exports.tesslo_wav_channels();
+        const frames = this.exports.tesslo_wav_frames();
+        const samplesPointer = this.exports.tesslo_wav_samples();
+        if (sampleRate === 0 || channels === 0 || frames === 0 || samplesPointer === 0) {
+            return null;
+        }
+        const samples = new Float32Array(
+            this.exports.memory.buffer,
+            samplesPointer,
+            frames * channels
+        ).slice();
+        return {sampleRate, channels, frames, samples};
     }
 
     /**

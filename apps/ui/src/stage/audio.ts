@@ -8,10 +8,20 @@ import type {SoundCommand} from '@tesslo/runtime';
 
 import type {AssetCache} from './assets.ts';
 
+/** Rust 解码结果。 */
+export interface DecodedWav {
+    readonly sampleRate: number;
+    readonly channels: number;
+    readonly frames: number;
+    readonly samples: Float32Array;
+}
+
 /** 播放统计：给 UI 观察"命令真的到达了宿主"。 */
 export interface AudioStats {
     /** 已开始播放的声音数。 */
     readonly played: number;
+    /** 经 Rust 解码的 WAV 数。 */
+    readonly rustDecoded: number;
     /** 最近一次音频错误；空串表示正常。 */
     readonly error: string;
 }
@@ -28,14 +38,23 @@ export class AudioPlayer {
     private readonly sources = new Set<AudioBufferSourceNode>();
     /** 已开始播放的次数。 */
     private played = 0;
+    /** Rust 解码次数。 */
+    private rustDecoded = 0;
+    /** Rust WAV 解码器（可选）。 */
+    private readonly decodeWav: ((bytes: Uint8Array) => DecodedWav | null) | null;
     /** 最近一次错误。 */
     private error = '';
 
     /**
      * @param assets - 素材表。
+     * @param decodeWav - Rust WAV 解码器；缺省回退 WebAudio。
      */
-    public constructor(assets: AssetCache) {
+    public constructor(
+        assets: AssetCache,
+        decodeWav: ((bytes: Uint8Array) => DecodedWav | null) | null = null
+    ) {
         this.assets = assets;
+        this.decodeWav = decodeWav;
     }
 
     /** 在用户手势里创建并恢复音频上下文。 */
@@ -67,7 +86,7 @@ export class AudioPlayer {
 
     /** 统计快照。 */
     public stats(): AudioStats {
-        return {played: this.played, error: this.error};
+        return {played: this.played, rustDecoded: this.rustDecoded, error: this.error};
     }
 
     /**
@@ -137,6 +156,26 @@ export class AudioPlayer {
         const context = this.context;
         if (context === null) {
             return null;
+        }
+        if (md5ext.toLowerCase().endsWith('.wav') && this.decodeWav !== null) {
+            const decoded = this.decodeWav(new Uint8Array(bytes));
+            if (decoded !== null && decoded.frames > 0) {
+                const buffer = context.createBuffer(
+                    decoded.channels,
+                    decoded.frames,
+                    decoded.sampleRate
+                );
+                for (let channel = 0; channel < decoded.channels; channel += 1) {
+                    const data = new Float32Array(decoded.frames);
+                    for (let frame = 0; frame < decoded.frames; frame += 1) {
+                        data[frame] = decoded.samples[frame * decoded.channels + channel] ?? 0;
+                    }
+                    buffer.copyToChannel(data, channel);
+                }
+                this.rustDecoded += 1;
+                this.buffers.set(md5ext, buffer);
+                return buffer;
+            }
         }
         // `decodeAudioData` 会接管传入的 ArrayBuffer；复制一份保住缓存。
         const buffer = await context.decodeAudioData(bytes.slice(0));

@@ -35,6 +35,8 @@ export interface PlayerState {
     readonly targets: readonly PlayerTarget[];
     /** 已开始播放的声音数。 */
     readonly soundsPlayed: number;
+    /** Rust 解码的 WAV 数。 */
+    readonly rustDecoded: number;
     /** 最近一次音频错误。 */
     readonly audioError: string;
     /** 当前渲染后端。 */
@@ -160,7 +162,7 @@ export class Player {
         if (!source.ok) {
             throw new Error(`读取 wasm 失败：${source.status}`);
         }
-        this.audio = new AudioPlayer(assets);
+        this.audio = new AudioPlayer(assets, bytes => this.session?.decodeWav(bytes) ?? null);
         this.session = await CoreSession.create(await source.arrayBuffer(), {renderer: true});
         this.session.loadProject(projectJson);
         // 造型尺寸与皮肤几何回填核心：渲染决策与边缘反弹都在 Rust 侧。
@@ -456,6 +458,7 @@ export class Player {
             threads: this.frame === null ? 0 : this.frame.threadCount,
             targets,
             soundsPlayed: audio?.played ?? 0,
+            rustDecoded: audio?.rustDecoded ?? 0,
             audioError: audio?.error ?? '',
             renderer: this.renderer.kind,
             penStrokes: this.penStrokes,

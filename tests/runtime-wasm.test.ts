@@ -330,3 +330,37 @@ test('点击帽子：宿主注入点击后脚本运行', async () => {
     const after = session.frame().targets.find(target => target.id === 'sprite1');
     assert.equal(after?.variables['hits'], '1', '点击后应当跑一次点击帽子');
 });
+
+test('wasm 通过 Rust 音频引擎解码 WAV', async () => {
+    const samples = [0, 16384];
+    const dataLength = samples.length * 2;
+    const bytes = new Uint8Array(44 + dataLength);
+    const view = new DataView(bytes.buffer);
+    const ascii = (offset: number, text: string): void => {
+        for (let index = 0; index < text.length; index += 1) {
+            view.setUint8(offset + index, text.charCodeAt(index));
+        }
+    };
+    ascii(0, 'RIFF');
+    view.setUint32(4, 36 + dataLength, true);
+    ascii(8, 'WAVEfmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, 48_000, true);
+    view.setUint32(28, 96_000, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    ascii(36, 'data');
+    view.setUint32(40, dataLength, true);
+    samples.forEach((sample, index) => view.setInt16(44 + index * 2, sample, true));
+
+    const session = await CoreSession.create(readFileSync(wasmPath));
+    const decoded = session.decodeWav(bytes);
+    assert.notEqual(decoded, null);
+    assert.equal(decoded?.sampleRate, 48_000);
+    assert.equal(decoded?.channels, 1);
+    assert.equal(decoded?.frames, 2);
+    assert.ok(Math.abs((decoded?.samples[1] ?? 0) - 0.5) < 1e-4, '第二个采样应为 0.5');
+    assert.equal(session.decodeWav(new Uint8Array([1, 2, 3])), null, '非 WAV 应失败');
+});

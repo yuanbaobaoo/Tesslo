@@ -67,6 +67,7 @@ const state = ref<PlayerState>({
     threads: 0,
     targets: [],
     soundsPlayed: 0,
+    rustDecoded: 0,
     audioError: '',
     renderer: '',
     penStrokes: 0,
@@ -1724,6 +1725,9 @@ const switchCostume = (event: Event): void => {
                     </span>
                     <span class="stage-toolbar__status">
                         笔画 {{ state.penStrokes }} · {{ state.penLast }}
+                    </span>
+                    <span class="stage-toolbar__status">
+                        Rust 解码 {{ state.rustDecoded }}
                     </span>
                     <span
                         v-if="props.savedLabel"
