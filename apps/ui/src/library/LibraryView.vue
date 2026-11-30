@@ -14,6 +14,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
     create: [name: string];
+    import: [file: File];
     open: [id: string];
     remove: [id: string];
     favorite: [id: string, favorite: boolean];
@@ -26,6 +27,8 @@ const creating = ref(false);
 const pendingDelete = ref<string | null>(null);
 // 新项目名
 const draft = ref('');
+// 导入文件选择器
+const fileInput = ref<HTMLInputElement | null>(null);
 
 /** 提交新建。 */
 const submitCreate = (): void => {
@@ -35,6 +38,21 @@ const submitCreate = (): void => {
     emit('create', name);
     creating.value = false;
     draft.value = '';
+};
+
+/** 触发 .sb3 导入。 */
+const pickImport = (): void => {
+    fileInput.value?.click();
+};
+
+/** 选择文件后交给父组件导入。 */
+const onImportFile = (event: Event): void => {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (file !== undefined) {
+        emit('import', file);
+    }
+    input.value = '';
 };
 
 /** 取消新建。 */
@@ -77,13 +95,29 @@ const confirmRemove = (id: string): void => {
         <div class="library__body">
             <div class="library__head">
                 <h2>我的作品</h2>
-                <button
-                    type="button"
-                    class="library__primary"
-                    @click="creating = true"
-                >
-                    新建作品
-                </button>
+                <div class="library__head-actions">
+                    <button
+                        type="button"
+                        class="library__ghost"
+                        @click="pickImport"
+                    >
+                        导入 .sb3
+                    </button>
+                    <button
+                        type="button"
+                        class="library__primary"
+                        @click="creating = true"
+                    >
+                        新建作品
+                    </button>
+                    <input
+                        ref="fileInput"
+                        type="file"
+                        accept=".sb3,application/zip"
+                        class="library__file"
+                        @change="onImportFile"
+                    >
+                </div>
             </div>
 
             <form

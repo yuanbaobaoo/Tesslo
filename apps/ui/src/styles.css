@@ -1050,3 +1050,13 @@ body {
     background: var(--t-brand-primary);
     color: var(--t-ui-white);
 }
+
+.library__head-actions {
+    display: flex;
+    gap: var(--t-space-sm);
+    align-items: center;
+}
+
+.library__file {
+    display: none;
+}

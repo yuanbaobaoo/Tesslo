@@ -1164,6 +1164,12 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
 
     ![模拟器：SVG 回填画板并保存为新造型](assets/p3-ohos-paint-svg-2026-12-01.jpg)
 
+- **D4 .sb3 导入（2026-12-01，部分）**：作品库新增“导入 .sb3”，走
+  `sb3ToTess`（formats）→ `host.create` + 逐个 `writeAsset` → 打开新工程。
+  模拟器上系统文件选择器可打开、可选文件，并正确显示“sb3 missing
+  project.json”错误（测试语料 origin.sb3 是带 `origin/` 前缀的变体，不是
+  根目录 project.json 的标准 sb3）。真实 sb3 的完整导入待再次挑选验证。
+
 - **S3 编辑已有造型（2026-12-01）**：当前造型是 PNG 时，打开“画板”会
   回填其像素并显示“编辑造型”；保存覆盖同一素材名，同时刷新 `AssetCache`
   避免继续用旧图。模拟器验证：画板造型（红色矩形）→ 编辑加一条红线 →

@@ -10,6 +10,8 @@ import {
 } from '@tesslo/platform-adapter';
 
 import EditorView from './editor/EditorView.vue';
+import {sb3ToTess} from '@tesslo/formats';
+
 import LibraryView from './library/LibraryView.vue';
 import {AssetCache} from './stage/assets.ts';
 
@@ -159,6 +161,41 @@ const create = async (name: string, openAfter = true): Promise<void> => {
         if (openAfter) {
             await open(summary.id);
         }
+    } catch (cause) {
+        failure.value = cause instanceof Error ? cause.message : String(cause);
+    }
+};
+
+/**
+ * 导入官方 .sb3：转成 Tesslo 工程并写入项目库。
+ *
+ * @param file - 用户选择的文件。
+ */
+const importSb3 = async (file: File): Promise<void> => {
+    if (host === null) {
+        return;
+    }
+    failure.value = '';
+    try {
+        const fallback = file.name.replace(/\.sb3$/i, '') || '导入作品';
+        const container = await sb3ToTess(
+            await file.arrayBuffer(),
+            fallback,
+            crypto.randomUUID()
+        );
+        const summary = await host.create(
+            container.meta.name || fallback,
+            container.project as Record<string, unknown>
+        );
+        for (const [name, bytes] of container.assets) {
+            const copy = bytes.buffer.slice(
+                bytes.byteOffset,
+                bytes.byteOffset + bytes.byteLength
+            ) as ArrayBuffer;
+            await host.writeAsset(summary.id, name, copy);
+        }
+        await refresh();
+        await open(summary.id);
     } catch (cause) {
         failure.value = cause instanceof Error ? cause.message : String(cause);
     }
@@ -316,6 +353,7 @@ onMounted(async () => {
         :can-back="current !== null"
         :storage-path="storagePath"
         @create="create"
+        @import="importSb3"
         @open="open"
         @remove="remove"
         @favorite="favorite"
