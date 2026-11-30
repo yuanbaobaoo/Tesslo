@@ -29,10 +29,9 @@ const draft = ref('');
 
 /** 提交新建。 */
 const submitCreate = (): void => {
-    const name = draft.value.trim();
-    if (name === '') {
-        return;
-    }
+    // 触摸端打字不便：空名字时给一个按时间生成的默认名。
+    const stamp = new Date().toLocaleString('zh-CN', {hour12: false});
+    const name = draft.value.trim() || `未命名作品 ${stamp}`;
     emit('create', name);
     creating.value = false;
     draft.value = '';

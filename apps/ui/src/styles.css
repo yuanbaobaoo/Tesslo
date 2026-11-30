@@ -988,9 +988,3 @@ body {
     pointer-events: none;
     white-space: nowrap;
 }
-
-.debug-line {
-    margin: 0 0 var(--t-space);
-    font-size: 0.75rem;
-    color: var(--t-text-primary-transparent);
-}

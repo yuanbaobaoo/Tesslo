@@ -95,8 +95,6 @@ const blockElements = ref<readonly BlockElement[]>([]);
 const selectedBlock = ref<{blockId: string; scriptId: string; x: number; y: number} | null>(null);
 // 撤销历史（工程 JSON 快照）
 const history = ref<readonly string[]>([]);
-// 角色列表最近一次点击（触摸诊断）
-const lastSpriteClick = ref('');
 // 待插入脚本的顶层块 ID（按钮式接入目标）
 const pendingInsert = ref<string | null>(null);
 // 舞台拖拽角色状态
@@ -139,9 +137,8 @@ const targets = computed(() => working.value.targets.map((target, index) => ({
     visible: target.visible !== false
 })));
 
-/** 角色列表选择（记录点击，便于触摸诊断）。 */
-const selectSprite = (index: number, name: string): void => {
-    lastSpriteClick.value = `${name}#${index}`;
+/** 角色列表选择。 */
+const selectSprite = (index: number): void => {
     selectedIndex.value = index;
 };
 
@@ -2022,8 +2019,8 @@ const switchCostume = (event: Event): void => {
                                 {'sprite-list__item--stage': target.isStage},
                                 {'sprite-list__item--active': target.index === selectedIndex}
                             ]"
-                            @click="selectSprite(target.index, target.name)"
-                            @pointerup="selectSprite(target.index, target.name)"
+                            @click="selectSprite(target.index)"
+                            @pointerup="selectSprite(target.index)"
                         >
                             <span class="sprite-list__name">{{ target.name }}</span>
                             <span
@@ -2041,7 +2038,6 @@ const switchCostume = (event: Event): void => {
                     class="inspector"
                 >
                     <h2>{{ isStage ? '背景' : '角色属性' }}</h2>
-                    <p class="debug-line">点击 {{ lastSpriteClick }} · 当前 {{ selected.name }}</p>
                     <label class="inspector__field">
                         <span>名字</span>
                         <input
