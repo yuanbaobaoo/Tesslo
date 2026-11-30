@@ -14,7 +14,7 @@ packages/                   引擎与产品域包
   core / core-wasm          Rust 运行时（原生 + wasm）
   render / blocks / paint / svg / audio-engine / audio-wasm
   runtime / formats / project / assets / platform-adapter / app / scratch-link
-vendor/scratch              仅兼容测试与历史对照（R6 待删）
+tests/gold                  官方引擎金标准 fixtures（生成器随 vendor 删除）
 ```
 
 ## 运行链路

@@ -947,7 +947,7 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
 | R4 wasm 出口与门面 | 主体 | C ABI、帧 v10、`CoreSession`、Rust 显示列表/命中、`VmFacade`、属性面板原位补丁（位置/大小/方向/显示/造型，不重载）；积木拖拽/脚本编辑仍重载 |
 | R5 扩展宿主 | 核心完成 | 宿主回调 + JSON + 超时/异常；真实扩展 `getInfo()`/`util` 适配与第三方加载未做 |
 | S 剩余模块 Rust 重写 | 部分 | `paint`（RGBA/线条/矩形/椭圆/填充/橡皮/撤销）、`audio-engine`（WAV 解码/重采样/混音，worklet 内 Rust wasm 混音）、`svg`（resvg 固有尺寸 + 栅格化，画板/皮肤共用）、`assets`/`project`/`render`/`blocks` 已建立；剩 S5 storage/parser/l10n 与 S6 独立播放器 |
-| R6 切换与注销 | 未开始 | 新 UI/引擎已不依赖 `scratch-vm`；旧 `apps/host` 与兼容测试仍引用 `vendor/scratch`，删除放在 D5/D6 后 |
+| R6 切换与注销 | ✅（2026-12-01） | `vendor/scratch`（868 MB）与 `packages/app`/`state`/`ui` 旧 React 层已删除；差分/品牌测试与生成器一并移除；新 UI/引擎不依赖 scratch-vm |
 
 ```text
 pnpm test    exit 0
@@ -1214,6 +1214,14 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
   收藏“示例作品” → 只看收藏 → 仅剩该卡片；按钮切换为“显示全部”。
 
     ![模拟器：只看收藏](assets/p3-ohos-favorites-filter-2026-12-01.jpg)
+
+- **R6 删除 vendor/scratch（2026-12-01）**：在 D5 删除 `apps/host` 后，
+  又删除 `vendor/scratch`（868 MB）、`packages/app`/`state`/`ui` 旧
+  React 产品层、依赖官方 VM 的差分/模糊/品牌测试与 `build-gold` 生成器；
+  pnpm workspace/eslint/tsconfig/脚本同步清理。新 UI 只依赖
+  `formats`/`platform-adapter`/`runtime`。删除后 `pnpm test`、`pnpm
+  lint`、`build:ui`、HAP 构建安装、模拟器启动均通过。金标准 fixtures
+  保留在 `tests/gold/`，但生成器已随官方 VM 删除。
 
 - **D5/D6 删除旧壳（2026-12-01）**：`apps/host`（926 MB，含 ohos/
   android/ios）整体删除，`apps/` 只剩 `ui` 与 `desktop`；pnpm
