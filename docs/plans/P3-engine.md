@@ -965,8 +965,10 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
   - `invoke('host_info')` 返回 `0.1.0` / 协议 `v1`，WebView ↔ Rust IPC
     正常；
   - wasm 核心加载示例作品并运行：角色按 `motion_movesteps` 移动、
-    `control_if` + `operator_gt` 转向，侧栏步数持续增长（359 步 /
-    1 线程），Canvas2D 按帧绘制角色与旋转。
+    `motion_ifonedgebounce` 反弹、`motion_turnright` 转向，侧栏步数
+    持续增长（1110 步 / 1 线程），Canvas2D 按帧绘制角色与旋转。
+
+    ![鸿蒙模拟器上的 Tesslo：Vue 舞台 + Rust wasm 运行时](assets/p3-ohos-emulator-2026-11-30.jpg)
 - **发现的问题**：
   - ArkWeb 的 WebView 在本窗口形态下不派发
     `requestAnimationFrame`；播放循环改为 `setTimeout(16ms)` 驱动（帧率
