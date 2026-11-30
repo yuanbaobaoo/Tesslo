@@ -1152,6 +1152,12 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
     ![拖动前：X/Y=0，步数 6798](assets/p3-ohos-patch-drag-before-2026-12-01.jpg)
     ![拖动后：X/Y=121/38，步数仍 6798](assets/p3-ohos-patch-drag-after-2026-12-01.jpg)
 
+- **作品库收藏筛选（2026-12-01）**：作品库新增“只看收藏/显示全部”，
+  按 `favorite` 过滤卡片，空状态区分“还没有收藏的作品”。模拟器验证：
+  收藏“示例作品” → 只看收藏 → 仅剩该卡片；按钮切换为“显示全部”。
+
+    ![模拟器：只看收藏](assets/p3-ohos-favorites-filter-2026-12-01.jpg)
+
 - **R6 素材元数据固化（2026-12-01）**：`sprites/backdrops/costumes/sounds`
   四份清单复制到 `packages/assets/library-meta/`，`sync-media-library`
   改读这里。把 `vendor/scratch/.../libraries` 临时移走后重新同步仍得到

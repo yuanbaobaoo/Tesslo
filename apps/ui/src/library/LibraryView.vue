@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {ref} from 'vue';
+import {computed, ref} from 'vue';
 
 import type {DesktopProjectSummary} from '@tesslo/platform-adapter';
 
@@ -30,6 +30,13 @@ const pendingDelete = ref<string | null>(null);
 const draft = ref('');
 // 导入文件选择器
 const fileInput = ref<HTMLInputElement | null>(null);
+// 只显示收藏
+const onlyFavorites = ref(false);
+
+/** 按收藏过滤后的作品。 */
+const visibleItems = computed(() => onlyFavorites.value
+    ? props.items.filter(item => item.favorite)
+    : props.items);
 
 /** 提交新建。 */
 const submitCreate = (): void => {
@@ -100,6 +107,14 @@ const confirmRemove = (id: string): void => {
                     <button
                         type="button"
                         class="library__ghost"
+                        :aria-pressed="onlyFavorites"
+                        @click="onlyFavorites = !onlyFavorites"
+                    >
+                        {{ onlyFavorites ? '显示全部' : '只看收藏' }}
+                    </button>
+                    <button
+                        type="button"
+                        class="library__ghost"
                         @click="pickImport"
                     >
                         导入 .sb3
@@ -167,15 +182,15 @@ const confirmRemove = (id: string): void => {
                 正在读取作品库…
             </p>
             <p
-                v-else-if="props.items.length === 0"
+                v-else-if="visibleItems.length === 0"
                 class="library__hint"
             >
-                还没有作品。新建一个开始吧。
+                {{ onlyFavorites ? '还没有收藏的作品。' : '还没有作品。新建一个开始吧。' }}
             </p>
 
             <ul class="project-grid">
                 <li
-                    v-for="item in props.items"
+                    v-for="item in visibleItems"
                     :key="item.id"
                     class="project-card"
                 >
