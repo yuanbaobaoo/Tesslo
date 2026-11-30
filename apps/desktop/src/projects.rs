@@ -203,6 +203,28 @@ pub fn project_export_sb3(
     Ok(path.display().to_string())
 }
 
+/// 导出独立 HTML 播放器到项目导出目录。
+///
+/// @param app - 应用句柄。
+/// @param id - 项目 ID。
+/// @param html - 完整 HTML 文本。
+/// @returns 导出文件路径。
+#[tauri::command]
+pub fn project_export_html(app: AppHandle, id: String, html: String) -> Result<String, String> {
+    let store = store(&app)?;
+    let bundle = store.read(&id).map_err(|error| error.to_string())?;
+    let file_name = format!(
+        "{}-{}.html",
+        sanitize_file_stem(&bundle.meta.name),
+        now_millis()
+    );
+    let exports = project_root(&app)?.join(&id).join("exports");
+    std::fs::create_dir_all(&exports).map_err(|error| format!("创建导出目录失败：{error}"))?;
+    let path = exports.join(file_name);
+    std::fs::write(&path, html).map_err(|error| format!("写导出文件失败：{error}"))?;
+    Ok(path.display().to_string())
+}
+
 /// 把项目名清洗成安全文件名主干（保留中英文、数字与常见连接符）。
 ///
 /// @param name - 项目名。

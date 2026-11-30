@@ -57,6 +57,7 @@ const emit = defineEmits<{
     back: [];
     save: [thumbnail: string | null];
     play: [];
+    exportHtml: [];
     export: [];
     update: [projectJson: string];
 }>();
@@ -1999,6 +2000,13 @@ const switchCostume = (event: Event): void => {
                         @click="emit('play')"
                     >
                         播放
+                    </button>
+                    <button
+                        type="button"
+                        class="shell__button"
+                        @click="emit('exportHtml')"
+                    >
+                        HTML
                     </button>
                 <span class="shell__project">{{ props.name }}</span>
                 <button

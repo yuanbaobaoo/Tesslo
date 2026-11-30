@@ -9,6 +9,7 @@ const props = defineProps<{
     name: string;
     projectJson: string;
     assets: AssetCache;
+    standalone?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -72,6 +73,7 @@ const stop = (): void => {
                     停止
                 </button>
                 <button
+                    v-if="props.standalone !== true"
                     type="button"
                     class="player-view__button player-view__button--exit"
                     @click="emit('close')"

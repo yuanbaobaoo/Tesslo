@@ -14,7 +14,7 @@ import {fingerprintProject, sb3ToTess} from '@tesslo/formats';
 
 import LibraryView from './library/LibraryView.vue';
 import PlayerView from './player/PlayerView.vue';
-import {AssetCache} from './stage/assets.ts';
+import {AssetCache, mimeOf} from './stage/assets.ts';
 
 /** 当前打开的作品。 */
 interface OpenProject {
@@ -26,6 +26,14 @@ interface OpenProject {
     readonly canSave: boolean;
 }
 
+// 独立 HTML 播放器注入的数据
+interface EmbedPayload {
+    readonly name: string;
+    readonly projectJson: string;
+    readonly assets: Readonly<Record<string, string>>;
+}
+
+const embedded = (window as unknown as {__TESSLO_EMBED__?: EmbedPayload}).__TESSLO_EMBED__ ?? null;
 // Tauri 壳里用项目库；浏览器里只跑内置示例
 const host = isTauriHost() ? desktopProjects : null;
 // 是否处于整屏播放器
@@ -319,6 +327,74 @@ const exportSb3 = async (): Promise<void> => {
     }
 };
 
+/** ArrayBuffer → base64。 */
+const toBase64 = (bytes: ArrayBuffer): string => {
+    const view = new Uint8Array(bytes);
+    const chunks: string[] = [];
+    const size = 0x8000;
+    for (let offset = 0; offset < view.length; offset += size) {
+        chunks.push(String.fromCharCode(...view.subarray(offset, offset + size)));
+    }
+    return btoa(chunks.join(''));
+};
+
+/**
+ * 导出独立 HTML 播放器。
+ */
+const exportHtml = async (): Promise<void> => {
+    const project = current.value;
+    if (project === null) {
+        return;
+    }
+    hostError.value = '';
+    try {
+        const script = document.querySelector<HTMLScriptElement>('script[type="module"][src]');
+        if (script === null || script.src === '') {
+            throw new Error('导出需要构建版页面（开发服务器不支持）');
+        }
+        const scriptText = await (await fetch(script.src)).text();
+        let css = '';
+        for (const link of document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')) {
+            css += await (await fetch(link.href)).text();
+        }
+        const wasm = await (await fetch(new URL('wasm/tesslo_core.wasm', document.baseURI))).arrayBuffer();
+        const assets: Record<string, string> = {};
+        for (const [name, bytes] of project.assets.entries()) {
+            assets[name] = `data:${mimeOf(name)};base64,${toBase64(bytes)}`;
+        }
+        const payload = JSON.stringify({name: project.name, projectJson: project.projectJson, assets});
+        const escape = (text: string): string => text.replace(/<\/script/gi, '<\\/script');
+        const html = `<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>${project.name}</title>
+<style>${css}</style>
+</head>
+<body>
+<div id="app"></div>
+<script>window.__TESSLO_EMBED__=${escape(payload)};window.__TESSLO_WASM_B64__="${toBase64(wasm)}";<\/script>
+<script type="module">${escape(scriptText)}<\/script>
+</body>
+</html>`;
+        if (host !== null) {
+            exportPath.value = await host.exportHtml(project.id, html);
+            savedLabel.value = '已导出 HTML';
+        } else {
+            const url = URL.createObjectURL(new Blob([html], {type: 'text/html'}));
+            const anchor = document.createElement('a');
+            anchor.href = url;
+            anchor.download = `${project.name}.html`;
+            anchor.click();
+            URL.revokeObjectURL(url);
+            exportPath.value = `${project.name}.html`;
+        }
+    } catch (cause) {
+        hostError.value = cause instanceof Error ? cause.message : String(cause);
+    }
+};
+
 /**
  * 编辑器改了工程 JSON：同步到当前作品（保存时写这份）。
  *
@@ -346,6 +422,32 @@ const backToEditor = (): void => {
 };
 
 onMounted(async () => {
+    if (embedded !== null) {
+        const assets = new AssetCache(async name => {
+            const url = embedded.assets[name];
+            if (url === undefined) {
+                throw new Error(`导入包缺少素材：${name}`);
+            }
+            const response = await fetch(url);
+            return await response.arrayBuffer();
+        });
+        current.value = {
+            id: 'embedded',
+            name: embedded.name,
+            projectJson: embedded.projectJson,
+            meta: {
+                formatVersion: 1,
+                projectId: 'embedded',
+                name: embedded.name,
+                createdAt: '',
+                updatedAt: ''
+            },
+            assets,
+            canSave: false
+        };
+        playing.value = true;
+        return;
+    }
     if (host === null) {
         try {
             const project = await demoProject();
@@ -383,6 +485,7 @@ onMounted(async () => {
     <PlayerView
         v-if="playing && current !== null"
         :name="current.name"
+        :standalone="embedded !== null"
         :project-json="current.projectJson"
         :assets="current.assets"
         @close="playing = false"
@@ -403,7 +506,7 @@ onMounted(async () => {
         @back="backToEditor"
     />
     <EditorView
-        v-else-if="current !== null"
+        v-else-if="current !== null && !playing"
         :key="editorKey"
         :name="current.name"
         :project-json="current.projectJson"
@@ -416,6 +519,7 @@ onMounted(async () => {
         :write-asset="writeAsset"
         @save="save"
         @play="playing = true"
+        @export-html="exportHtml"
         @export="exportSb3"
         @update="updateProject"
         @back="toLibrary"

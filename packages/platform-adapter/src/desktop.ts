@@ -80,6 +80,7 @@ export interface DesktopProjectHost {
     snapshots(id: string): Promise<DesktopProjectSnapshot[]>;
     readSnapshot(id: string, snapshot: string): Promise<Record<string, unknown>>;
     exportSb3(id: string, bytes: ArrayBuffer): Promise<string>;
+    exportHtml(id: string, html: string): Promise<string>;
 }
 
 /**
@@ -176,5 +177,9 @@ export const desktopProjects: DesktopProjectHost = {
     exportSb3: async (id, bytes) => {
         if (!isTauriHost()) return unsupported();
         return await invoke<string>('project_export_sb3', {id, bytesBase64: toBase64(bytes)});
+    },
+    exportHtml: async (id, html) => {
+        if (!isTauriHost()) return unsupported();
+        return await invoke<string>('project_export_html', {id, html});
     }
 };

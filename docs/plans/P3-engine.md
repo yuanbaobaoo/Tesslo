@@ -1152,6 +1152,16 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
     ![拖动前：X/Y=0，步数 6798](assets/p3-ohos-patch-drag-before-2026-12-01.jpg)
     ![拖动后：X/Y=121/38，步数仍 6798](assets/p3-ohos-patch-drag-after-2026-12-01.jpg)
 
+- **S6 独立 HTML 播放器导出（2026-12-01）**：编辑器头部“HTML”把当前
+  工程导出为**单文件、离线**播放器：内联应用 bundle/CSS、核心 wasm、
+  工程 JSON 与全部素材 dataURL；启动时 `__TESSLO_EMBED__` 走嵌入播放
+  模式（无退出按钮）。桌面构建版导出后直接用 `file://` 打开验证可运行
+  （4.4 MB demo）；模拟器点“HTML”显示“已导出 HTML”，文件写入项目
+  `exports/`。导出需要构建版页面（开发服务器无法内联 bundle）。
+
+    ![模拟器：已导出 HTML](assets/p3-ohos-html-export-2026-12-01.jpg)
+    ![离线打开导出的播放器](assets/p3-standalone-html-player-2026-12-01.png)
+
 - **作品库收藏筛选（2026-12-01）**：作品库新增“只看收藏/显示全部”，
   按 `favorite` 过滤卡片，空状态区分“还没有收藏的作品”。模拟器验证：
   收藏“示例作品” → 只看收藏 → 仅剩该卡片；按钮切换为“显示全部”。

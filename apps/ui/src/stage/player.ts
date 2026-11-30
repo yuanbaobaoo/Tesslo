@@ -165,12 +165,24 @@ export class Player {
     public async load(projectJson: string, assets: AssetCache): Promise<void> {
         const project = JSON.parse(projectJson) as ProjectJson;
         this.assets = assets;
-        const source = await fetch(new URL('wasm/tesslo_core.wasm', document.baseURI));
-        if (!source.ok) {
-            throw new Error(`读取 wasm 失败：${source.status}`);
+        const embedded = (window as unknown as {__TESSLO_WASM_B64__?: string}).__TESSLO_WASM_B64__;
+        let moduleBytes: ArrayBuffer;
+        if (typeof embedded === 'string' && embedded.length > 0) {
+            const binary = atob(embedded);
+            const bytes = new Uint8Array(binary.length);
+            for (let index = 0; index < binary.length; index += 1) {
+                bytes[index] = binary.charCodeAt(index);
+            }
+            moduleBytes = bytes.buffer;
+        } else {
+            const source = await fetch(new URL('wasm/tesslo_core.wasm', document.baseURI));
+            if (!source.ok) {
+                throw new Error(`读取 wasm 失败：${source.status}`);
+            }
+            moduleBytes = await source.arrayBuffer();
         }
         this.audio = new AudioPlayer(assets, bytes => this.session?.decodeWav(bytes) ?? null);
-        this.session = await CoreSession.create(await source.arrayBuffer(), {
+        this.session = await CoreSession.create(moduleBytes, {
             renderer: true,
             colorProbe: (id, first, second, tolerance) =>
                 this.renderer?.colorProbe(id, first, second, tolerance) ?? false

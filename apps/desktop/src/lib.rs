@@ -55,6 +55,7 @@ pub fn run() {
             projects::project_snapshots,
             projects::project_snapshot_read,
             projects::project_export_sb3,
+            projects::project_export_html,
             projects::project_meta
         ])
         .run(tauri::generate_context!())
