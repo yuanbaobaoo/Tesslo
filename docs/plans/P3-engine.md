@@ -1152,6 +1152,13 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
     ![拖动前：X/Y=0，步数 6798](assets/p3-ohos-patch-drag-before-2026-12-01.jpg)
     ![拖动后：X/Y=121/38，步数仍 6798](assets/p3-ohos-patch-drag-after-2026-12-01.jpg)
 
+- **作品库一键播放（2026-12-01）**：作品卡片新增 ▶，点按后打开作品
+  并直接进入整屏播放器。模拟器验证：作品库点示例作品 ▶ → 播放器
+  打开并运行。
+
+    ![模拟器：作品卡片播放按钮](assets/p3-ohos-library-play-2026-12-01.jpg)
+    ![模拟器：一键进入播放器](assets/p3-ohos-library-play-view-2026-12-01.jpg)
+
 - **S6 独立播放器视图（2026-12-01）**：编辑器头部新增“播放”，打开
   整屏 `PlayerView`（深色背景、16:9 容器内 4:3 舞台、绿旗/停止/退出），
   复用同一个 `Player`/Rust 运行时，不渲染编辑器面板。模拟器验证：

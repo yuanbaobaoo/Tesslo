@@ -222,6 +222,16 @@ const importSb3 = async (file: File): Promise<void> => {
     }
 };
 
+/**
+ * 从作品库直接播放。
+ *
+ * @param id - 项目 ID。
+ */
+const playProject = async (id: string): Promise<void> => {
+    await open(id);
+    playing.value = true;
+};
+
 /** 删除作品。 */
 const remove = async (id: string): Promise<void> => {
     if (host === null) {
@@ -386,6 +396,7 @@ onMounted(async () => {
         :storage-path="storagePath"
         @create="create"
         @import="importSb3"
+        @play="playProject"
         @open="open"
         @remove="remove"
         @favorite="favorite"

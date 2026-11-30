@@ -14,6 +14,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
     create: [name: string];
+    play: [id: string];
     import: [file: File];
     open: [id: string];
     remove: [id: string];
@@ -199,6 +200,14 @@ const confirmRemove = (id: string): void => {
                         <span class="project-card__time">{{ item.updatedAt }}</span>
                     </button>
                     <div class="project-card__actions">
+                        <button
+                            type="button"
+                            class="project-card__action"
+                            aria-label="播放"
+                            @click="emit('play', item.id)"
+                        >
+                            ▶
+                        </button>
                         <button
                             type="button"
                             class="project-card__action"
