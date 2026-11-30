@@ -158,6 +158,17 @@ fn spec_of(opcode: &str) -> Spec {
         "control_if_else" => ("如果 {} 那么", &["CONDITION"][..], Shape::C, 0xFFAB19FF),
         "control_wait_until" => ("等待直到 {}", &["CONDITION"][..], Shape::Stack, 0xFFAB19FF),
         "control_stop" => ("停止 {}", &["STOP_OPTION"][..], Shape::Stack, 0xFFAB19FF),
+        "control_while" => ("重复执行直到不成立", &[][..], Shape::C, 0xFFAB19FF),
+        "control_for_each" => (
+            "对 {} 重复 {} 次",
+            &["VARIABLE", "VALUE"][..],
+            Shape::C,
+            0xFFAB19FF,
+        ),
+        "control_all_at_once" => ("运行一次", &[][..], Shape::C, 0xFFAB19FF),
+        "control_incr_counter" => ("计数器加一", &[][..], Shape::Stack, 0xFFAB19FF),
+        "control_clear_counter" => ("清零计数器", &[][..], Shape::Stack, 0xFFAB19FF),
+        "control_get_counter" => ("计数器", &[][..], Shape::Reporter, 0xFFAB19FF),
         "data_setvariableto" => (
             "将 {} 设为 {}",
             &["VARIABLE", "VALUE"][..],

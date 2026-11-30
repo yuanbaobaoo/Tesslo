@@ -44,7 +44,7 @@ pub fn change_variable_by(args: &Args, target: &mut Target) -> Value {
 /// @returns 变量值；不存在时为 0。
 pub fn variable_value(args: &Args, target: &Target) -> Value {
     let id = args.get(VARIABLE_ID).to_string_value();
-    target.get_variable(&id).cloned().unwrap_or(Value::Num(0.0))
+    target.lookup_variable(&id).unwrap_or(Value::Num(0.0))
 }
 
 // ==================== 列表 ====================

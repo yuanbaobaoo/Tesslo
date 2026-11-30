@@ -157,6 +157,8 @@ pub struct Thread {
     pub yielded: bool,
     /// 循环计数栈。
     pub loops: Vec<f64>,
+    /// `for each` 循环帧（当前值、上限）。
+    pub foreach: Vec<(f64, f64)>,
     /// 等待开始时刻（毫秒）；不在等待中为 `None`。
     pub wait_start: Option<f64>,
     /// 最近执行的块 ID（发光用）。
@@ -466,6 +468,7 @@ impl Runtime {
             done: false,
             yielded: false,
             loops: Vec::new(),
+            foreach: Vec::new(),
             wait_start: None,
             last_block: String::new(),
             waiting_started: false,
@@ -900,6 +903,35 @@ impl Runtime {
                         }
                         _ => {
                             thread.loops.pop();
+                            thread.pc = exit;
+                        }
+                    }
+                    progressed = true;
+                }
+                Instr::ForEachBegin { value } => {
+                    let limit = self.eval(&value, &target_id).to_number();
+                    self.threads[index].foreach.push((0.0, limit));
+                    self.threads[index].pc += 1;
+                    progressed = true;
+                }
+                Instr::ForEachNext { variable, exit } => {
+                    let thread = &mut self.threads[index];
+                    let advance = match thread.foreach.last_mut() {
+                        Some((current, limit)) if *current < *limit => {
+                            *current += 1.0;
+                            Some(*current)
+                        }
+                        _ => None,
+                    };
+                    match advance {
+                        Some(current) => {
+                            thread.pc += 1;
+                            if let Some(target) = self.target_mut(&target_id) {
+                                target.set_variable(&variable, Value::Num(current));
+                            }
+                        }
+                        None => {
+                            thread.foreach.pop();
                             thread.pc = exit;
                         }
                     }
@@ -2507,5 +2539,64 @@ mod tests {
             runtime.tick();
         }
         assert!(runtime.threads.is_empty(), "等待应在约 60 拍后结束");
+    }
+    #[test]
+    fn legacy_control_while_for_each_counters_and_all_at_once() {
+        let json = r#"{
+          "targets": [
+            {"isStage": true, "name": "Stage", "id": "stage",
+             "variables": {"v": ["v", 0], "f": ["f", 0], "c": ["c", 0]},
+             "lists": {}, "blocks": {}, "currentCostume": 0, "volume": 100, "layerOrder": 0},
+            {"isStage": false, "name": "Sprite1", "id": "sprite1",
+             "variables": {}, "lists": {}, "x": 0, "y": 0, "direction": 90,
+             "size": 100, "visible": true, "currentCostume": 0, "volume": 100, "layerOrder": 1,
+             "blocks": {
+               "hat": {"opcode": "event_whenflagclicked", "next": "while", "parent": null,
+                        "inputs": {}, "fields": {}, "topLevel": true},
+               "while": {"opcode": "control_while", "next": "foreach", "parent": "hat",
+                          "inputs": {"CONDITION": [2, "lt"], "SUBSTACK": [2, "incv"]}, "fields": {}},
+               "lt": {"opcode": "operator_lt", "next": null, "parent": "while",
+                       "inputs": {"OPERAND1": [3, "varv", [10, ""]], "OPERAND2": [1, [4, "3"]]}, "fields": {}},
+               "varv": {"opcode": "data_variable", "next": null, "parent": "lt",
+                         "inputs": {}, "fields": {"VARIABLE": ["v", "v"]}},
+               "incv": {"opcode": "data_changevariableby", "next": null, "parent": "while",
+                         "inputs": {"VALUE": [1, [4, "1"]]}, "fields": {"VARIABLE": ["v", "v"]}},
+               "foreach": {"opcode": "control_for_each", "next": "inc1", "parent": "while",
+                            "inputs": {"VALUE": [1, [4, "3"]]}, "fields": {"VARIABLE": ["f", "f"]}},
+               "inc1": {"opcode": "control_incr_counter", "next": "inc2", "parent": "foreach",
+                         "inputs": {}, "fields": {}},
+               "inc2": {"opcode": "control_incr_counter", "next": "setc", "parent": "inc1",
+                         "inputs": {}, "fields": {}},
+               "setc": {"opcode": "data_setvariableto", "next": "all", "parent": "inc2",
+                         "inputs": {"VALUE": [3, "getc", [10, ""]]}, "fields": {"VARIABLE": ["c", "c"]}},
+               "getc": {"opcode": "control_get_counter", "next": null, "parent": "setc",
+                         "inputs": {}, "fields": {}},
+               "all": {"opcode": "control_all_at_once", "next": null, "parent": "setc",
+                        "inputs": {"SUBSTACK": [2, "incv10"]}, "fields": {}},
+               "incv10": {"opcode": "data_changevariableby", "next": null, "parent": "all",
+                           "inputs": {"VALUE": [1, [4, "10"]]}, "fields": {"VARIABLE": ["v", "v"]}}
+             }}
+          ]
+        }"#;
+        let project = Project::from_json_str(json).expect("项目应当可解析");
+        let mut runtime = Runtime::new(project, false, Box::new(OnePassClock::default()));
+        runtime.green_flag();
+        for step in 0..30 {
+            runtime.set_now(f64::from(step) * (1000.0 / 60.0));
+            runtime.tick();
+        }
+        let stage = runtime.target("stage").expect("舞台");
+        assert_eq!(
+            stage.lookup_variable("v").map(|value| value.to_number()),
+            Some(13.0)
+        );
+        assert_eq!(
+            stage.lookup_variable("f").map(|value| value.to_number()),
+            Some(3.0)
+        );
+        assert_eq!(
+            stage.lookup_variable("c").map(|value| value.to_number()),
+            Some(2.0)
+        );
     }
 }

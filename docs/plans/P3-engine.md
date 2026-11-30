@@ -776,10 +776,11 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
 
 - [ ] 运动 / 外观 / 声音 / 事件 / 控制 / 侦测 / 运算 / 变量与列表 /
       自定义积木，共 146 个 opcode（按注册表逐条核对），逐条移植并
-      标注出处（2026-11-30：**138/146** 已覆盖；运动、数据、运算、外观
+      标注出处（2026-11-30：**144/146** 已覆盖；运动、数据、运算、外观
       基本齐（含七项图形效果与 clamp），侦测（属性/距离/鼠标/键盘/
       碰到目标/日期时间）、列表内容、滑行与滑行到、面向与移到目标、
-      边缘反弹、广播/克隆/过程/warp、声音播放与音效已通；剩余 8 个见下）
+      边缘反弹、广播/克隆/过程/warp、声音播放与音效、Scratch 2 遗留
+      控制与计数器已通；剩余 2 个像素级碰到颜色见下）
 - [x] 2026-11-30 第二批原语：`motion_goto` / `motion_ifonedgebounce` /
       `operator_random` / `looks_size` / `looks_backdropnumbername` /
       `looks_sayforsecs` / `looks_thinkforsecs` /
@@ -795,10 +796,17 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
       核心只产出声音命令，播放由宿主 WebAudio 完成（帧协议 v10）。
       **宿主侧是临时实现**：S4 的 `packages/audio-engine`（Rust 解码/
       音效/混音）接管后，页面只剩"把 PCM 交给 WebAudio 输出"这一层
-- [ ] 剩余 8 个 opcode：**像素级**碰到颜色（`sensing_touchingcolor` /
-      `sensing_coloristouchingcolor`，要等渲染器提供像素缓冲）、
-      Scratch 2 遗留控制积木（`control_all_at_once` / `control_while` /
-      `control_for_each` / 计数三件套，sb3 不产出，低优先）
+- [x] 2026-11-30 第四批（Scratch 2 遗留控制）：
+      `control_while` / `control_for_each` / `control_all_at_once` /
+      `control_get_counter` / `control_incr_counter` /
+      `control_clear_counter`；`control_for_each` 用线程内循环帧，
+      计数器挂在运行时 `Flags.counter`（绿旗不重置，与官方一致）。
+      同时修了两个数据层缺陷：全局变量报告器改走
+      `lookup_variable`（原先只查本地导致读 0），输入解析支持
+      `[12, 名字, ID]` 变量输入。`legacy_control_while_for_each_counters_and_all_at_once`
+      单测覆盖 while/for_each/计数器/all-at-once，并核对了变量终值。
+- [ ] 剩余 2 个 opcode：**像素级**碰到颜色（`sensing_touchingcolor` /
+      `sensing_coloristouchingcolor`，要等渲染器提供像素缓冲）
 - [ ] `value/`：`Cast`、数字格式化、字符串比较、NaN / Infinity 边界
 - [ ] 每个 opcode 一条最小用例（`cargo test` + 差分覆盖）
 
@@ -932,7 +940,7 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
 | R0 技术验证 | ✅ | 模型 + 代表 opcode + 调度器 + 逐拍差分；原生 0.137µs/步，wasm 5 万步 13.7ms |
 | R1 模型与积木数据桥 | ✅（变量/注释事件待补） | XML↔积木、影子块、mutation、事件增量；迁移期桥，S2 由 Rust 积木引擎取代 |
 | R2 调度与编译 | ✅ 主体 | 单执行体、帽子重启/忽略、克隆上限、广播并等待、边沿帽子、发光数据 |
-| R3 原语移植 | **138/146** | 运动/数据/运算/外观/侦测/列表/画笔/克隆/过程/warp/边缘反弹/日期时间/声音播放与音效已通；缺像素级碰到颜色与 Scratch 2 遗留控制积木 |
+| R3 原语移植 | **144/146** | 运动/数据/运算/外观/侦测/列表/画笔/克隆/过程/warp/边缘反弹/日期时间/声音/Scratch 2 遗留控制与计数器已通；仅缺像素级碰到颜色（2） |
 | R4 wasm 出口与门面 | 部分 | C ABI、帧 v10、`CoreSession`、Rust 显示列表/命中、`VmFacade` 第一批、编辑器属性面板（重载式）；patch ABI 与积木拖拽未做 |
 | R5 扩展宿主 | 核心完成 | 宿主回调 + JSON + 超时/异常；真实扩展 `getInfo()`/`util` 适配与第三方加载未做 |
 | S 剩余模块 Rust 重写 | 部分 | `packages/assets`、`project`、`render`、`blocks`（布局 + 调色板/拖动/吸附/中间插入/删除/撤销/变量/菜单/输入槽/报告器嵌套与编辑）已建立；paint / audio-engine 与 WebGL 后端未做 |

@@ -90,6 +90,18 @@ pub enum Instr {
         /// 退出目标。
         exit: usize,
     },
+    /// 开始 `for each`：压入 (0, 上限)。
+    ForEachBegin {
+        /// 循环上限。
+        value: Expr,
+    },
+    /// 推进 `for each`：写变量并继续，或弹栈跳转。
+    ForEachNext {
+        /// 变量 ID。
+        variable: String,
+        /// 退出目标。
+        exit: usize,
+    },
     /// 让出到下一拍（warp 内可能被延迟）。
     Yield,
     /// 等到条件为真（每拍检查一次）。
@@ -433,6 +445,46 @@ impl Compiler<'_> {
                 let end = self.code.len();
                 if let Some(Instr::RepeatCheck { exit }) = self.code.get_mut(check) {
                     *exit = end;
+                }
+            }
+            "control_while" => {
+                // 条件为真时循环；每轮让出一拍。
+                let start = self.code.len();
+                let cond = self.expr_of_input(block, "CONDITION");
+                let patch = self.code.len();
+                self.code.push(Instr::JumpIfFalse { cond, target: 0 });
+                if let Some(body) = input_block_id(block, "SUBSTACK") {
+                    self.emit_sequence(Some(&body));
+                }
+                self.code.push(Instr::Yield);
+                self.code.push(Instr::Jump(start));
+                let end = self.code.len();
+                self.patch_jump(patch, end);
+            }
+            "control_for_each" => {
+                let value = self.expr_of_input(block, "VALUE");
+                let variable = block
+                    .fields
+                    .get("VARIABLE")
+                    .and_then(|field| field.id.clone())
+                    .unwrap_or_default();
+                self.code.push(Instr::ForEachBegin { value });
+                let check = self.code.len();
+                self.code.push(Instr::ForEachNext { variable, exit: 0 });
+                if let Some(body) = input_block_id(block, "SUBSTACK") {
+                    self.emit_sequence(Some(&body));
+                }
+                self.code.push(Instr::Yield);
+                self.code.push(Instr::Jump(check));
+                let end = self.code.len();
+                if let Some(Instr::ForEachNext { exit, .. }) = self.code.get_mut(check) {
+                    *exit = end;
+                }
+            }
+            "control_all_at_once" => {
+                // Scratch 2 兼容：等价于把循环体直接跑一遍（不 warp）。
+                if let Some(body) = input_block_id(block, "SUBSTACK") {
+                    self.emit_sequence(Some(&body));
                 }
             }
             "control_forever" => {

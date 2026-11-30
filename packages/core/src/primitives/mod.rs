@@ -228,6 +228,8 @@ pub struct Flags {
     pub random_state: u64,
     /// 本拍产生的声音命令（帧里带给宿主）。
     pub sound_commands: Vec<SoundCommand>,
+    /// Scratch 2 计数器（`control_*_counter`）。
+    pub counter: f64,
 }
 
 impl Default for Flags {
@@ -249,6 +251,7 @@ impl Default for Flags {
             timezone_offset_min: 0,
             random_state: 0x9E37_79B9_7F4A_7C15,
             sound_commands: Vec::new(),
+            counter: 0.0,
         }
     }
 }
@@ -388,6 +391,16 @@ pub fn call(op: &str, args: &Args, target: &mut Target, flags: &mut Flags) -> Va
         "operator_letter_of" | "operators_letter_of" => data::letter_of(args),
         "operator_length" | "operators_length" => data::length_of(args),
         "operator_contains" | "operators_contains" => data::contains(args),
+
+        "control_get_counter" => Value::Num(flags.counter),
+        "control_incr_counter" => {
+            flags.counter += 1.0;
+            Value::Num(flags.counter)
+        }
+        "control_clear_counter" => {
+            flags.counter = 0.0;
+            Value::Num(0.0)
+        }
 
         other => {
             flags.unknown_opcode = Some(other.to_string());

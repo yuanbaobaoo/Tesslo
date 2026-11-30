@@ -442,6 +442,12 @@ fn parse_input(value: &JsonValue) -> Input {
     let Some(items) = value.as_array() else {
         return Input::Empty;
     };
+    // 12 = 变量输入：`[12, 名字, ID]`，第二项是字符串但不能当积木 ID。
+    if items.first().and_then(JsonValue::as_f64) == Some(12.0)
+        && let Some(id) = items.get(2).and_then(JsonValue::as_str)
+    {
+        return Input::Variable(id.to_string());
+    }
     let Some(payload) = items.get(1) else {
         return Input::Empty;
     };
