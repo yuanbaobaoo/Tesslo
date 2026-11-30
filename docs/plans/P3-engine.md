@@ -1223,6 +1223,8 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
   lint`、`build:ui`、HAP 构建安装、模拟器启动均通过。金标准 fixtures
   保留在 `tests/gold/`，但生成器已随官方 VM 删除。
 
+    ![模拟器：删除 vendor 后启动](assets/p3-after-vendor-delete-2026-12-01.jpg)
+
 - **D5/D6 删除旧壳（2026-12-01）**：`apps/host`（926 MB，含 ohos/
   android/ios）整体删除，`apps/` 只剩 `ui` 与 `desktop`；pnpm
   workspace/锁文件移除 host，删除 `build:hap`/`build:web`/`build:player`/
