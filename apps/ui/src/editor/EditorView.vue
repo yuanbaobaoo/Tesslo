@@ -69,6 +69,7 @@ const state = ref<PlayerState>({
     soundsPlayed: 0,
     audioError: '',
     renderer: '',
+    penStrokes: 0,
     error: ''
 });
 // 载入错误
@@ -605,15 +606,8 @@ const undo = (): void => {
 /** 当前选中积木的 ID（传给画布高亮）。 */
 const selectedBlockId = computed(() => selectedBlock.value?.blockId ?? '');
 
-/** 选中的积木是否是独立脚本（可用于按钮式插入）。 */
-const canInsertSelected = computed(() => {
-    const selected = selectedBlock.value;
-    if (selected === null) {
-        return false;
-    }
-    const block = currentBlocks()?.[selected.blockId];
-    return block !== undefined && block['parent'] == null;
-});
+/** 选中的积木是否可以走“插入到…”（嵌套的会先拆出）。 */
+const canInsertSelected = computed(() => selectedBlock.value !== null);
 
 /** 进入“插入到…”模式：下一次点击目标积木时把脚本插到它前面。 */
 const startInsert = (): void => {
@@ -621,9 +615,48 @@ const startInsert = (): void => {
     if (selected === null) {
         return;
     }
+    const project = cloneProject();
+    const blocks = project.targets[selectedIndex.value]?.blocks as
+        Record<string, Record<string, unknown>> | undefined;
+    const block = blocks?.[selected.blockId];
+    if (blocks === undefined || block === undefined) {
+        return;
+    }
+    const parentId = typeof block['parent'] === 'string' ? block['parent'] : undefined;
+    let detached = false;
+    if (parentId !== undefined) {
+        const parent = blocks[parentId];
+        const nextId = typeof block['next'] === 'string' ? block['next'] : undefined;
+        if (parent !== undefined) {
+            if (parent['next'] === selected.blockId) {
+                parent['next'] = nextId ?? null;
+                if (nextId !== undefined) {
+                    const nextBlock = blocks[nextId];
+                    if (nextBlock !== undefined) {
+                        nextBlock['parent'] = parentId;
+                    }
+                }
+            } else {
+                const inputs = parent['inputs'] as Record<string, unknown> | undefined;
+                for (const [name, value] of Object.entries(inputs ?? {})) {
+                    if (Array.isArray(value) && value[1] === selected.blockId) {
+                        delete inputs?.[name];
+                    }
+                }
+            }
+        }
+        block['topLevel'] = true;
+        block['parent'] = null;
+        block['x'] = Math.max(0, selected.x);
+        block['y'] = Math.max(0, selected.y);
+        detached = true;
+    }
     pendingInsert.value = selected.blockId;
     selectedBlock.value = null;
     slotEditor.value = null;
+    if (detached) {
+        commit(project);
+    }
 };
 
 /**
@@ -2087,6 +2120,14 @@ const switchCostume = (event: Event): void => {
                     <div>
                         <dt>渲染</dt>
                         <dd>{{ state.renderer === '' ? '—' : state.renderer }}</dd>
+                    </div>
+                    <div>
+                        <dt>笔画</dt>
+                        <dd>{{ state.penStrokes }}</dd>
+                    </div>
+                    <div>
+                        <dt>扩展</dt>
+                        <dd>{{ (working.extensions ?? []).join(' / ') || '无' }}</dd>
                     </div>
                 </dl>
                 <p

@@ -39,6 +39,8 @@ export interface PlayerState {
     readonly audioError: string;
     /** 当前渲染后端。 */
     readonly renderer: 'webgl' | 'canvas2d' | '';
+    /** 累计画笔命令数。 */
+    readonly penStrokes: number;
     /** 最近一次错误。 */
     readonly error: string;
 }
@@ -97,6 +99,8 @@ export class Player {
     private pointerDown = false;
     /** 拖拽预览的临时位置。 */
     private dragOverride: {id: string; x: number; y: number} | null = null;
+    /** 累计画笔命令数。 */
+    private penStrokes = 0;
 
     /**
      * @param canvas - 舞台画布。
@@ -336,6 +340,7 @@ export class Player {
             this.session.tick(performance.now());
             const frame = this.session.frame();
             this.frame = frame;
+            this.penStrokes += frame.commands.length;
             for (const command of frame.sounds) {
                 this.audio?.handle(command);
             }
@@ -443,6 +448,7 @@ export class Player {
             soundsPlayed: audio?.played ?? 0,
             audioError: audio?.error ?? '',
             renderer: this.renderer.kind,
+            penStrokes: this.penStrokes,
             error
         });
     }
