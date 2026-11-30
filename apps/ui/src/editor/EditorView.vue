@@ -93,6 +93,8 @@ const blockElements = ref<readonly BlockElement[]>([]);
 const selectedBlock = ref<{blockId: string; scriptId: string; x: number; y: number} | null>(null);
 // 撤销历史（工程 JSON 快照）
 const history = ref<readonly string[]>([]);
+// 待插入脚本的顶层块 ID（按钮式接入目标）
+const pendingInsert = ref<string | null>(null);
 // 舞台拖拽角色状态
 const stageDrag = ref<{
     id: string;
@@ -406,6 +408,7 @@ watch(view, () => {
     slotEditor.value = null;
     reporterEditor.value = null;
     pendingReporter.value = null;
+    pendingInsert.value = null;
 });
 
 watch([view, selectedBlocksJson], refreshBlocks);
@@ -416,6 +419,7 @@ watch(selectedIndex, () => {
     slotEditor.value = null;
     reporterEditor.value = null;
     pendingReporter.value = null;
+    pendingInsert.value = null;
 });
 
 /** 选择器条目（统一成缩略图 + 名称）。 */
@@ -601,6 +605,27 @@ const undo = (): void => {
 /** 当前选中积木的 ID（传给画布高亮）。 */
 const selectedBlockId = computed(() => selectedBlock.value?.blockId ?? '');
 
+/** 选中的积木是否是独立脚本（可用于按钮式插入）。 */
+const canInsertSelected = computed(() => {
+    const selected = selectedBlock.value;
+    if (selected === null) {
+        return false;
+    }
+    const block = currentBlocks()?.[selected.blockId];
+    return block !== undefined && block['parent'] == null;
+});
+
+/** 进入“插入到…”模式：下一次点击目标积木时把脚本插到它前面。 */
+const startInsert = (): void => {
+    const selected = selectedBlock.value;
+    if (selected === null) {
+        return;
+    }
+    pendingInsert.value = selected.blockId;
+    selectedBlock.value = null;
+    slotEditor.value = null;
+};
+
 /**
  * 画布点击选中积木。
  *
@@ -610,6 +635,12 @@ const selectedBlockId = computed(() => selectedBlock.value?.blockId ?? '');
  * @param y - 工作区 Y。
  */
 const selectBlock = (blockId: string, scriptId: string, x: number, y: number): void => {
+    const pending = pendingInsert.value;
+    if (pending !== null) {
+        pendingInsert.value = null;
+        insertScript(pending, blockId, 'before');
+        return;
+    }
     selectedBlock.value = {blockId, scriptId, x, y};
 };
 
@@ -1621,6 +1652,14 @@ const switchCostume = (event: Event): void => {
                         撤销
                     </button>
                     <button
+                        v-if="selectedBlock !== null && canInsertSelected"
+                        type="button"
+                        class="stage-toolbar__text"
+                        @click="startInsert"
+                    >
+                        插入到…
+                    </button>
+                    <button
                         v-if="selectedBlock !== null"
                         type="button"
                         class="stage-toolbar__text"
@@ -1651,6 +1690,19 @@ const switchCostume = (event: Event): void => {
                     >
                         {{ props.savedLabel }}
                     </span>
+                </div>
+                <div
+                    v-if="pendingInsert !== null"
+                    class="reporter-hint"
+                >
+                    <span>点击目标积木：把选中的脚本插到它前面</span>
+                    <button
+                        type="button"
+                        class="slot-editor__button"
+                        @click="pendingInsert = null"
+                    >
+                        取消
+                    </button>
                 </div>
                 <div
                     v-if="pendingReporter !== null"
