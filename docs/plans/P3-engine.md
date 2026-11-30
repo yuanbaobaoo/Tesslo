@@ -1203,10 +1203,11 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
 - **作品库搜索与排序（2026-12-01）**：作品库新增“搜索作品”和排序
   下拉（最近更新/名称），与收藏筛选叠加。模拟器验证：排序切到“名称”
   后卡片顺序改变（demo-import / import / origin-root / touching-color…）。
-  `uitest inputText` 能写入搜索框但 ArkWeb 的 IME 未触发 Vue 的 input
-  事件，搜索过滤仅完成代码路径，待真实键盘或本地 Tauri 复验。
+  搜索复验：`uitest inputText` 写入 “demo” 后按 Enter（keyEvent 2054）
+  触发提交，列表只剩 `demo-import` 与 `demo-import (2)`。
 
     ![模拟器：按名称排序](assets/p3-ohos-library-sort-2026-12-01.jpg)
+    ![模拟器：搜索 demo](assets/p3-ohos-library-search-2026-12-01.jpg)
 
 - **作品库收藏筛选（2026-12-01）**：作品库新增“只看收藏/显示全部”，
   按 `favorite` 过滤卡片，空状态区分“还没有收藏的作品”。模拟器验证：
