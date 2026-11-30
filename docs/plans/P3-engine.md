@@ -1162,6 +1162,12 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
 
     ![模拟器：选中 Stage 并添加 Arctic 背景](assets/p3-ohos-stage-backdrop-2026-12-01.jpg)
 
+    背景下拉复验：点下拉箭头展开 backdrop1/Arctic，选 backdrop1 后舞台
+    立即从 Arctic 切回原背景（画笔层与角色保留，未重载），并触发
+    “已自动保存 02:51:39”。
+
+    ![模拟器：原位切回 backdrop1](assets/p3-ohos-backdrop-switch-2026-12-01.jpg)
+
 - **快照时间修正（2026-12-01）**：快照写入时把 `updated_at` 设为备份
   时刻（原先复制旧 meta，历史列表显示上一版时间），UI 用
   `toLocaleString('zh-CN')` 显示本地时间。模拟器验证：保存 02:43:46 后
