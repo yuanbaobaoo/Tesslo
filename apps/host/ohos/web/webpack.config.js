@@ -31,7 +31,7 @@ module.exports = {
       {
         // 产品层 TS 源码（无 JSX：保留泛型箭头函数语义）
         test: /\.ts$/,
-        exclude: [/node_modules/, /packages[\\/]engine[\\/]scratch[\\/]scratch-gui[\\/]dist/],
+        exclude: [/node_modules/, /vendor[\\/]scratch[\\/]scratch-gui[\\/]dist/],
         use: {
           loader: 'babel-loader',
           options: {
@@ -45,7 +45,7 @@ module.exports = {
       {
         // 产品层 TSX / 存量 JSX 源码
         test: /\.(jsx|tsx)$/,
-        exclude: [/node_modules/, /packages[\\/]engine[\\/]scratch[\\/]scratch-gui[\\/]dist/],
+        exclude: [/node_modules/, /vendor[\\/]scratch[\\/]scratch-gui[\\/]dist/],
         use: {
           loader: 'babel-loader',
           options: {
@@ -60,7 +60,7 @@ module.exports = {
       {
         // 纯 JS（web 装配层存量文件）
         test: /\.js$/,
-        exclude: [/node_modules/, /packages[\\/]engine[\\/]scratch[\\/]scratch-gui[\\/]dist/],
+        exclude: [/node_modules/, /vendor[\\/]scratch[\\/]scratch-gui[\\/]dist/],
         use: {
           loader: 'babel-loader',
           options: {

@@ -1,0 +1,458 @@
+//! Tesslo 自研运行引擎的 wasm32 出口。
+//!
+//! 边界（编码规范 §15.5）：这里只做 C ABI 与内存视图，不放语义。
+//! 帧是**二进制协议 v1**（见 `packages/core/src/frame.rs`）：定长头部 +
+//! 顺序写入的目标状态，宿主用 `DataView` 直接读，不走 JSON。
+//!
+//! ABI 约定：
+//! - `tesslo_alloc` / `tesslo_free` 成对使用，长度由调用方持有；
+//! - 所有返回 `i32` 的函数用 `0` 表示成功、非 `0` 表示错误；
+//! - 出错信息用 `tesslo_error_ptr` / `tesslo_error_len` 取，UTF-8。
+
+#![deny(unsafe_op_in_unsafe_fn)]
+
+use std::cell::RefCell;
+
+use tesslo_core::frame::encode_frame;
+#[cfg(target_arch = "wasm32")]
+mod host;
+use tesslo_core::model::project::Project;
+use tesslo_core::scheduler::{OnePassClock, Runtime};
+
+/// ABI 版本；布局变化时递增。
+const ABI_VERSION: u32 = 1;
+
+thread_local! {
+    /// 当前运行时（wasm 单线程；原生测试同样单线程）。
+    static STATE: RefCell<State> = RefCell::new(State::default());
+}
+
+#[derive(Default)]
+struct State {
+    runtime: Option<Runtime>,
+    frame: Vec<u8>,
+    error: Vec<u8>,
+}
+
+/// ABI 版本号。
+///
+/// @returns 版本。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_version() -> u32 {
+    ABI_VERSION
+}
+
+/// 分配一段字节给宿主写入。
+///
+/// @param len - 字节数。
+/// @returns 指针；`len` 为 0 时返回空指针。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_alloc(len: usize) -> *mut u8 {
+    if len == 0 {
+        return std::ptr::null_mut();
+    }
+    let mut buffer = vec![0u8; len];
+    let pointer = buffer.as_mut_ptr();
+    std::mem::forget(buffer);
+    pointer
+}
+
+/// 释放 `tesslo_alloc` 分配的字节。
+///
+/// # Safety
+/// `ptr` 必须来自 `tesslo_alloc`，且 `len` 与分配时一致；同一块只能释放一次。
+///
+/// @param ptr - 指针。
+/// @param len - 字节数。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tesslo_free(ptr: *mut u8, len: usize) {
+    if ptr.is_null() || len == 0 {
+        return;
+    }
+    // SAFETY: 调用方保证 ptr 来自 tesslo_alloc 且 len 一致。
+    unsafe {
+        drop(Vec::from_raw_parts(ptr, len, len));
+    }
+}
+
+/// 加载 `project.json`。
+///
+/// @param ptr - 文本起始。
+/// @param len - 字节数。
+/// @returns 0 成功；非 0 失败（错误文本用 `tesslo_error_*` 取）。
+///
+/// # Safety
+/// `ptr` 必须指向至少 `len` 字节的可读内存。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tesslo_load(ptr: *const u8, len: usize) -> i32 {
+    let text = match read_text(ptr, len) {
+        Ok(text) => text,
+        Err(code) => return code,
+    };
+    let project = match Project::from_json_str(&text) {
+        Ok(project) => project,
+        Err(error) => {
+            set_error(error.to_string());
+            return 2;
+        }
+    };
+    STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        // 无渲染器：与差分基准同一语义。
+        let mut runtime = Runtime::new(project, false, Box::new(OnePassClock::default()));
+        #[cfg(target_arch = "wasm32")]
+        runtime.set_extension_host(Box::new(host::WasmHost));
+        runtime.green_flag();
+        state.runtime = Some(runtime);
+        state.error.clear();
+    });
+    0
+}
+
+/// 点绿旗（重新建立线程）。
+///
+/// @returns 0 成功；非 0 表示尚未加载项目。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_green_flag() -> i32 {
+    STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        match state.runtime.as_mut() {
+            Some(runtime) => {
+                runtime.green_flag();
+                0
+            }
+            None => {
+                drop(state);
+                set_error("尚未加载项目".to_string());
+                3
+            }
+        }
+    })
+}
+
+/// 回答「询问并等待」：唤醒等待中的线程（下一拍继续）。
+///
+/// # Safety
+///
+/// `ptr` 必须指向 wasm 线性内存中至少 `len` 字节的有效 UTF-8 数据。
+///
+/// @param ptr - UTF-8 字节指针。
+/// @param len - 字节长度。
+/// @returns 0 成功；非 0 表示未加载项目或编码错误。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tesslo_answer(ptr: *const u8, len: usize) -> i32 {
+    // SAFETY: 调用方保证 ptr/len 指向 wasm 线性内存里的一段有效 UTF-8 字节。
+    let text = unsafe { std::str::from_utf8(std::slice::from_raw_parts(ptr, len)) };
+    let Ok(text) = text else {
+        set_error("回答不是合法 UTF-8".to_string());
+        return 5;
+    };
+    let text = text.to_string();
+    STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        match state.runtime.as_mut() {
+            Some(runtime) => {
+                runtime.set_answer(text);
+                0
+            }
+            None => {
+                drop(state);
+                set_error("尚未加载项目".to_string());
+                3
+            }
+        }
+    })
+}
+
+/// 注入一次点击：在指定目标上启动"当角色/舞台被点击"脚本。
+///
+/// # Safety
+///
+/// `ptr` 必须指向 wasm 线性内存中至少 `len` 字节的有效 UTF-8 数据。
+///
+/// @param ptr - 目标 ID 的 UTF-8 字节指针。
+/// @param len - 字节长度。
+/// @returns 0 成功；3 未加载项目；5 编码错误；6 目标不存在。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tesslo_click(ptr: *const u8, len: usize) -> i32 {
+    // SAFETY: 调用方保证 ptr/len 指向 wasm 线性内存里的一段有效 UTF-8 字节。
+    let text = unsafe { std::str::from_utf8(std::slice::from_raw_parts(ptr, len)) };
+    let Ok(target_id) = text else {
+        set_error("目标 ID 不是合法 UTF-8".to_string());
+        return 5;
+    };
+    let target_id = target_id.to_string();
+    STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        match state.runtime.as_mut() {
+            Some(runtime) => {
+                if runtime.target(&target_id).is_none() {
+                    set_error(format!("目标不存在：{target_id}"));
+                    return 6;
+                }
+                runtime.click(&target_id);
+                0
+            }
+            None => {
+                drop(state);
+                set_error("尚未加载项目".to_string());
+                3
+            }
+        }
+    })
+}
+
+/// 注入一次按键：启动匹配该键与 `any` 的帽子。
+///
+/// # Safety
+///
+/// `ptr` 必须指向 wasm 线性内存中至少 `len` 字节的有效 UTF-8 数据。
+///
+/// @param ptr - 键名的 UTF-8 字节指针。
+/// @param len - 字节长度。
+/// @returns 0 成功；3 未加载项目；5 编码错误。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tesslo_key(ptr: *const u8, len: usize) -> i32 {
+    // SAFETY: 调用方保证 ptr/len 指向 wasm 线性内存里的一段有效 UTF-8 字节。
+    let text = unsafe { std::str::from_utf8(std::slice::from_raw_parts(ptr, len)) };
+    let Ok(key) = text else {
+        set_error("键名不是合法 UTF-8".to_string());
+        return 5;
+    };
+    let key = key.to_string();
+    STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        match state.runtime.as_mut() {
+            Some(runtime) => {
+                runtime.key_press(&key);
+                0
+            }
+            None => {
+                drop(state);
+                set_error("尚未加载项目".to_string());
+                3
+            }
+        }
+    })
+}
+
+/// 停止全部（清线程、销毁克隆体）。
+///
+/// @returns 0 成功；非 0 表示尚未加载项目。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_stop_all() -> i32 {
+    STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        match state.runtime.as_mut() {
+            Some(runtime) => {
+                runtime.stop_all();
+                0
+            }
+            None => {
+                drop(state);
+                set_error("尚未加载项目".to_string());
+                3
+            }
+        }
+    })
+}
+
+/// 开关 turbo 模式。
+///
+/// @param on - 非 0 表示开启。
+/// @returns 0 成功；非 0 表示尚未加载项目。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_set_turbo(on: u32) -> i32 {
+    STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        match state.runtime.as_mut() {
+            Some(runtime) => {
+                runtime.set_turbo(on != 0);
+                0
+            }
+            None => {
+                drop(state);
+                set_error("尚未加载项目".to_string());
+                3
+            }
+        }
+    })
+}
+
+/// 推进一拍。
+///
+/// @param now_ms - 当前时刻（毫秒），由宿主时钟给出。
+/// @returns 0 成功；非 0 表示尚未加载项目。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_tick(now_ms: f64) -> i32 {
+    STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        match state.runtime.as_mut() {
+            Some(runtime) => {
+                runtime.set_now(now_ms);
+                runtime.tick();
+                0
+            }
+            None => {
+                drop(state);
+                set_error("尚未加载项目".to_string());
+                3
+            }
+        }
+    })
+}
+
+/// 取当前帧的 JSON 指针。
+///
+/// @returns 指针；无数据为空指针。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_frame_ptr() -> *const u8 {
+    STATE.with(|state| {
+        let state = state.borrow();
+        if state.frame.is_empty() {
+            std::ptr::null()
+        } else {
+            state.frame.as_ptr()
+        }
+    })
+}
+
+/// 取当前帧的字节数。
+///
+/// @returns 字节数。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_frame_len() -> usize {
+    STATE.with(|state| state.borrow().frame.len())
+}
+
+/// 已执行的原语步数（`f64` 返回，避免 wasm i64 → BigInt 的转换开销）。
+///
+/// @returns 步数；未加载时为 0。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_steps() -> f64 {
+    STATE.with(|state| match state.borrow().runtime.as_ref() {
+        Some(runtime) => runtime.steps_executed() as f64,
+        None => 0.0,
+    })
+}
+
+/// 取错误文本指针。
+///
+/// @returns 指针；无错误为空指针。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_error_ptr() -> *const u8 {
+    STATE.with(|state| {
+        let state = state.borrow();
+        if state.error.is_empty() {
+            std::ptr::null()
+        } else {
+            state.error.as_ptr()
+        }
+    })
+}
+
+/// 取错误文本字节数。
+///
+/// @returns 字节数。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_error_len() -> usize {
+    STATE.with(|state| state.borrow().error.len())
+}
+
+/// 把运行时状态序列化成 JSON 帧（R0 的临时形态）。
+///
+/// @returns 0 成功；非 0 表示尚未加载项目。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_capture_frame() -> i32 {
+    STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        let Some(runtime) = state.runtime.as_ref() else {
+            drop(state);
+            set_error("尚未加载项目".to_string());
+            return 3;
+        };
+        state.frame = encode_frame(runtime);
+        0
+    })
+}
+
+/// 读一段宿主内存为 UTF-8 文本。
+fn read_text(ptr: *const u8, len: usize) -> Result<String, i32> {
+    if ptr.is_null() || len == 0 {
+        set_error("空的项目数据".to_string());
+        return Err(1);
+    }
+    // SAFETY: 调用方保证 ptr 可读 len 字节。
+    let bytes = unsafe { std::slice::from_raw_parts(ptr, len) };
+    match std::str::from_utf8(bytes) {
+        Ok(text) => Ok(text.to_string()),
+        Err(_) => {
+            set_error("项目数据不是 UTF-8".to_string());
+            Err(1)
+        }
+    }
+}
+
+/// 记录错误文本。
+fn set_error(message: String) {
+    STATE.with(|state| {
+        state.borrow_mut().error = message.into_bytes();
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PROJECT: &str = r#"{
+      "targets": [
+        {"isStage": true, "name": "Stage", "id": "stage", "blocks": {},
+         "currentCostume": 0, "volume": 100, "layerOrder": 0},
+        {"isStage": false, "name": "Sprite1", "id": "sprite1",
+         "x": 0, "y": 0, "direction": 90, "size": 100, "visible": true,
+         "currentCostume": 0, "volume": 100, "layerOrder": 1,
+         "blocks": {
+           "hat": {"opcode": "event_whenflagclicked", "next": "move",
+                   "parent": null, "inputs": {}, "fields": {}, "topLevel": true},
+           "move": {"opcode": "motion_movesteps", "next": null, "parent": "hat",
+                    "inputs": {"STEPS": [1, [4, "10"]]}, "fields": {}}
+         }}
+      ]
+    }"#;
+
+    #[test]
+    fn loads_ticks_and_captures() {
+        let text = PROJECT.as_bytes();
+        let code = unsafe { tesslo_load(text.as_ptr(), text.len()) };
+        assert_eq!(code, 0);
+        assert_eq!(tesslo_green_flag(), 0);
+        assert_eq!(tesslo_tick(0.0), 0);
+        assert_eq!(tesslo_capture_frame(), 0);
+        let len = tesslo_frame_len();
+        assert!(len >= 16, "帧至少要有头部");
+        let ptr = tesslo_frame_ptr();
+        let bytes = unsafe { std::slice::from_raw_parts(ptr, len) };
+        // 头部：magic / version / threads / targets
+        assert_eq!(
+            u32::from_le_bytes(bytes[0..4].try_into().unwrap()),
+            tesslo_core::frame::FRAME_MAGIC
+        );
+        assert_eq!(
+            u32::from_le_bytes(bytes[4..8].try_into().unwrap()),
+            tesslo_core::frame::FRAME_VERSION
+        );
+        assert_eq!(
+            u32::from_le_bytes(bytes[12..16].try_into().unwrap()),
+            2,
+            "应当有两个目标"
+        );
+    }
+
+    #[test]
+    fn rejects_broken_project_with_error_text() {
+        let text = b"{not json";
+        let code = unsafe { tesslo_load(text.as_ptr(), text.len()) };
+        assert_ne!(code, 0);
+        assert!(tesslo_error_len() > 0);
+    }
+}

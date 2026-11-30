@@ -7,3 +7,4 @@ export {readTess, readTessMeta, writeTess} from './tess.ts';
 export type {WorkFormat} from './sb3.ts';
 export {buildSb3, detectFormat, sb3ToTess} from './sb3.ts';
 export {fingerprintProject, stableStringify} from './fingerprint.ts';
+export {parseProjectJson, scanConflicts, serializeProjectJson, type ConflictReport} from './project-json.ts';

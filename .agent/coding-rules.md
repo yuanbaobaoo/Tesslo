@@ -14,7 +14,8 @@
 | 分区 | 路径 | 语言政策 | 修改政策 |
 | --- | --- | --- | --- |
 | 产品层 | `packages/app` `state` `ui` `formats` `extensions` `platform-adapter`、`apps/host/ohos/web` | **TypeScript（strict）无例外**（D4'） | 自有代码，完全适用本规范 |
-| 兼容引擎 | `packages/engine/scratch/**`（gui/vm/render/blocks/paint/storage/…；迁移期仍在 `packages/scratch-*`） | 现状 JS；**接触即 TS**：改到的文件顺手迁移类型，不做专项 | **绞杀者（D7）**：引擎只出不进——新实现落产品层，被替换模块删除并登记 `docs/engine-rewrite.md`；引擎改动必跑兼容回归（§11） |
+| 核心引擎 | `packages/core` `packages/core-wasm`（Rust，**Cargo 工作区根为 `packages/`**） | **Rust**（edition 2024） | 自有代码；语义移植处标注官方出处（§15） |
+| 兼容引擎 | `vendor/scratch/**`（gui/vm/render/blocks/paint/storage/…；迁移期仍在 `packages/scratch-*`） | 现状 JS；**接触即 TS**：改到的文件顺手迁移类型，不做专项 | **绞杀者（D7）**：引擎只出不进——新实现落产品层，被替换模块删除并登记 `docs/engine-rewrite.md`；引擎改动必跑兼容回归（§11） |
 | 宿主 | `apps/host/ohos/entry/**`（harmony 壳 = ArkTS+ArkWeb，**永久主线**，D9 v6 三原生壳）；Android 壳 `apps/host/android`（Kotlin）、iOS 壳 `apps/host/ios`（Swift）按需启动 | harmony 用 ArkTS；Android 用 Kotlin；iOS 用 Swift | 自有代码；服务成对启停、仅回环监听（§10）；三壳共用桥协议规格 |
 | C# Link | `packages/scratch-link/{scratch-link-ohos,napi,src,test}` | C# / C++ | 自有实现，适用 §12/§13 |
 | C# Link 上游 | `packages/scratch-link/{scratch-link-common,scratch-link-win,scratch-link-mac,scratch-link-win-msix,ohos-net/runtime}` | — | 保持上游/外部原样；必要修改单独说明并评估 win/mac 影响 |
@@ -170,7 +171,7 @@ TS 的文件同样按 strict 写。
   裸 `alert` / 静默失败。
 - **用户可见文案品牌化（强制）**：任何弹窗/提示/错误不得出现 Scratch
   立场的表述（如"Scratch 出现故障/报告给 Scratch 团队"），一律以 Tesslo
-  为主体。引擎自带文案统一经 `packages/engine/scratch/scratch-gui/src/lib/tesslo-brand.ts`
+  为主体。引擎自带文案统一经 `vendor/scratch/scratch-gui/src/lib/tesslo-brand.ts`
   覆盖；新增产品层文案直接用 Tesslo。仅保留必要的 "Powered by Scratch"
   归属说明（关于弹窗）。
 
@@ -414,6 +415,80 @@ platform-adapter：零运行时依赖，不 import 产品层
 
 - 通用自查：`git status` 无意外文件；注释/类型/大整数规则复查；
   floating promise / 空 catch 复查。
+
+## 15. Rust（packages/core、packages/core-wasm；Cargo 工作区在 `packages/`）
+
+> 参考 `xl-data/ai-context/rust-rules.md`，按"引擎库 + wasm 出口"改写。
+> 以 Rust 官方惯例（rustfmt / clippy / API Guidelines）为准；与本规范冲突
+> 时以本节为准。
+
+### 15.1 工具链与提交门槛
+
+- 工具链固定在仓库根 `rust-toolchain.toml`（1.99），edition 2024；组件
+  `rustfmt` + `clippy`。
+- 提交前必须通过（在 `packages/` 下执行）：`cargo fmt --check`、
+  `cargo clippy --all-targets -- -D warnings`、`cargo test --all-targets`；
+  引擎语义改动还要跑 `pnpm test`（含与官方 vm 的差分）。
+- 构建目标：`aarch64-apple-darwin`（开发与测试）、`wasm32-unknown-unknown`
+  （交付 ArkWeb）、`aarch64-unknown-linux-ohos`（原生验证）。OHOS 的
+  linker / CC / AR 放 `.cargo/config.toml`，不散落在脚本里。
+
+### 15.2 标识符与注释
+
+- 函数 / 变量 / 模块 `snake_case`；类型 / trait / enum `CamelCase`；
+  常量与静态项 `SCREAMING_SNAKE_CASE`。
+- 公开模块用 `//!` 说明职责与边界；公开项用 `///`（中文，`///` 与正文
+  之间不留空行）；私有实现用 `//` 解释"为什么"；不写作者 / 日期，不留
+  注释掉的死代码。
+- **移植的原语必须标出处**：函数文档写清对应
+  `scratch-vm/src/blocks/scratch3_*.js` 的哪个方法，并注明"逐条一致"
+  或"有意的差异"。这是差分测试失败时唯一能回溯的线索。
+
+### 15.3 类型与数据建模
+
+- 边界用 typed serde struct（`project.json` 的 DTO）；`serde_json::Value`
+  只允许出现在 `inputs` / `fields` 这类异构结构上，禁止贯穿业务层。
+- DTO → 运行时模型显式转换，不把 DTO 当运行时对象用。
+- 缺失字段用 `#[serde(default)]`；上游可能给 `null` 的字段显式处理。
+- 魔法数字 / 字符串抽常量；业务 enum 提供 `as_str` / `parse`，禁止
+  业务层散落字符串比较。
+- 数据字段默认直接访问；只有需要维护不变量、派生或脱敏时才提供方法。
+
+### 15.4 错误处理
+
+- 统一 `Result<T, CoreError>`，错误类型用 `thiserror`，`?` 传播。
+- **运行期禁止 `unwrap()` / `expect()`**；仅测试与启动期不可恢复的常量
+  解析可用，并写明原因。
+- 不静默吞错：`let _ =` 只允许出现在明确的清理 / 尽力而为路径并注释。
+- `panic!` 只用于不变量被破坏；**wasm / FFI 边界必须 `catch_unwind`
+  转错误码**，禁止 panic 穿过 ABI。
+
+### 15.5 unsafe 与内存
+
+- 默认禁止 `unsafe`；只允许出现在 `packages/core-wasm` 的 ABI 与内存
+  视图边界，块内注释安全前提，crate 开
+  `#![deny(unsafe_op_in_unsafe_fn)]`。
+- 跨边界只传稳定 ID 与字节缓冲；不把借用或裸指针交给 JS。
+
+### 15.6 数值与确定性
+
+- 坐标、方向、计时一律 `f64`（与 JS `number` 同为 IEEE754 双精度）；
+  语义路径不用 `f32`，避免末位差异污染差分测试。
+- 时钟与随机数必须可注入；测试用假时钟与固定种子，禁止直接读系统时间。
+
+### 15.7 组织顺序与依赖
+
+- 文件内顺序：`//!` → `use` → `const` → 类型 → `impl` → 公开函数 →
+  私有函数 → `#[cfg(test)]`。
+- 单文件约 500 行以内，超出按职责拆分。
+- 依赖保持最小；新增依赖在 PR 说明用途与体积影响。
+- 不提交 `target/`。
+
+### 15.8 测试与输出
+
+- 单测放模块内 `#[cfg(test)]`；差分驱动走 `trace` bin。
+- `trace` bin：stdout 只放结果 JSON（恰好一个文档），诊断走 stderr；
+  不访问网络、不依赖设备。
 
 ## 附：与源规则的对应关系
 

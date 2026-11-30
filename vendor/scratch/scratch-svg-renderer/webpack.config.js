@@ -6,7 +6,7 @@ const nodeExternals = require('webpack-node-externals');
 
 // Helper to find monorepo root dynamically
 // Tesslo：本仓库用 pnpm-workspace.yaml 声明工作区（package.json 无 workspaces 字段），
-// 引擎包归组到 packages/engine/scratch/ 后，上游的 ../.. 回退不再指向仓库根；
+// 引擎包归组到 vendor/scratch/ 后，上游的 ../.. 回退不再指向仓库根；
 // 按 pnpm 工作区标记定位根目录（nodeExternals 依赖根 node_modules）
 const findMonorepoRoot = () => {
     let currentDir = path.dirname(__dirname);

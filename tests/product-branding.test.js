@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 const ROOT = new URL('../', import.meta.url);
 const read = path => readFileSync(new URL(path, ROOT), 'utf8');
 
-const DP = 'packages/engine/scratch/scratch-gui/src/lib/default-project/';
+const DP = 'vendor/scratch/scratch-gui/src/lib/default-project/';
 const ELEPHANT_COSTUMES = [
   '039aff3bfeec3e420639d6e79114e22d',
   'ff63c0403802825b0b58a1f739ff36f1'
@@ -29,13 +29,13 @@ test('default project uses Tesslo elephant costumes, not the Scratch cat', () =>
 });
 
 test('WebGL modal uses Tesslo branding and has no Scratch 3.0 copy', () => {
-  const modal = read('packages/engine/scratch/scratch-gui/src/components/webgl-modal/webgl-modal.jsx');
+  const modal = read('vendor/scratch/scratch-gui/src/components/webgl-modal/webgl-modal.jsx');
   assert.ok(modal.includes('gui.webglModal.description'),
     'WebGL modal must render the branded description');
   assert.ok(modal.includes('Tesslo needs WebGL'),
     'WebGL modal default copy should mention Tesslo, not Scratch');
 
-  const brand = read('packages/engine/scratch/scratch-gui/src/lib/tesslo-brand.ts');
+  const brand = read('vendor/scratch/scratch-gui/src/lib/tesslo-brand.ts');
   assert.ok(brand.includes("'gui.webglModal.label': 'Tesslo 需要 WebGL'"),
     'brand overlay must replace the WebGL modal title');
   assert.ok(brand.includes('当前浏览器未启用 WebGL，Tesslo 无法绘制舞台'),

@@ -1,0 +1,311 @@
+// wasm 通路（P3 阶段 R4）：核心以 wasm32 交付，Node 里用二进制帧读出状态。
+//
+// 这一条验"能加载、能跑、能取帧、帧能解码"，不验渲染与 GUI。
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {existsSync, readFileSync} from 'node:fs';
+import {dirname, join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+import {CoreSession, FRAME_VERSION, VmFacade} from '../packages/runtime/src/index.ts';
+
+const repoRoot: string = dirname(dirname(fileURLToPath(import.meta.url)));
+const wasmPath: string = join(
+    repoRoot, 'packages', 'target', 'wasm32-unknown-unknown', 'release', 'tesslo_core_wasm.wasm'
+);
+
+if (!existsSync(wasmPath)) {
+    throw new Error(
+        `缺少 wasm 产物：${wasmPath}\n` +
+        '请先执行 `pnpm build:core-wasm`（需要 rustup target wasm32-unknown-unknown）。'
+    );
+}
+
+const PROJECT = JSON.stringify({
+    targets: [
+        {
+            isStage: true, name: 'Stage', id: 'stage',
+            variables: {g1: ['全局', 0]}, lists: {}, blocks: {},
+            currentCostume: 0, volume: 100, layerOrder: 0
+        },
+        {
+            isStage: false, name: 'Sprite1', id: 'sprite1',
+            x: 0, y: 0, direction: 90, size: 100, visible: true,
+            currentCostume: 0, volume: 100, layerOrder: 1,
+            costumes: [{name: 'costume1', md5ext: 'abc.svg', rotationCenterX: 0, rotationCenterY: 0}],
+            blocks: {
+                hat: {
+                    opcode: 'event_whenflagclicked', next: 'set', parent: null,
+                    inputs: {}, fields: {}, topLevel: true
+                },
+                set: {
+                    opcode: 'data_setvariableto', next: 'move', parent: 'hat',
+                    inputs: {VALUE: [1, [4, '7']]},
+                    fields: {VARIABLE: ['全局', 'g1']}
+                },
+                move: {
+                    opcode: 'motion_movesteps', next: null, parent: 'set',
+                    inputs: {STEPS: [1, [4, '10']]}, fields: {}
+                }
+            }
+        }
+    ]
+});
+
+// 生成一条 N 块的直线脚本，用来量 wasm 侧的原语吞吐。
+const chainProject = (blocks: number): string => {
+    const chain: Record<string, unknown> = {
+        hat: {
+            opcode: 'event_whenflagclicked', next: 'b0', parent: null,
+            inputs: {}, fields: {}, topLevel: true
+        }
+    };
+    for (let index = 0; index < blocks; index += 1) {
+        chain[`b${index}`] = {
+            opcode: 'motion_changexby',
+            next: index + 1 < blocks ? `b${index + 1}` : null,
+            parent: index === 0 ? 'hat' : `b${index - 1}`,
+            inputs: {DX: [1, [4, '1']]},
+            fields: {}
+        };
+    }
+    return JSON.stringify({
+        targets: [
+            {
+                isStage: true, name: 'Stage', id: 'stage', blocks: {},
+                currentCostume: 0, volume: 100, layerOrder: 0
+            },
+            {
+                isStage: false, name: 'Sprite1', id: 'sprite1',
+                x: 0, y: 0, direction: 90, size: 100, visible: true,
+                currentCostume: 0, volume: 100, layerOrder: 1,
+                blocks: chain
+            }
+        ]
+    });
+};
+
+test('wasm 通路：加载项目 → 绿旗 → 推进一拍 → 解码二进制帧', async () => {
+    const session = await CoreSession.create(readFileSync(wasmPath));
+    assert.equal(session.version, 1, 'ABI 版本应为 1');
+
+    session.loadProject(PROJECT);
+    session.greenFlag();
+    session.tick(0);
+
+    const frame = session.frame();
+    assert.equal(frame.version, FRAME_VERSION);
+    assert.equal(frame.targets.length, 2);
+    const sprite = frame.targets.find(target => target.id === 'sprite1');
+    assert.ok(sprite, '帧里应当有角色');
+    assert.equal(sprite.x, 10, '移动 10 步后 X 应为 10');
+    assert.equal(sprite.visible, true);
+    assert.equal(sprite.isClone, false);
+    assert.equal(sprite.costumeMd5, 'abc.svg', '帧里应当带当前造型的素材键');
+    const stage = frame.targets.find(target => target.id === 'stage');
+    assert.equal(stage?.variables['g1'], '7', '舞台变量应当被脚本改写');
+});
+
+test('wasm 吞吐：5 万步直线脚本的单拍耗时', async () => {
+    const blocks = 50_000;
+    const session = await CoreSession.create(readFileSync(wasmPath));
+    session.loadProject(chainProject(blocks));
+    session.greenFlag();
+
+    const started = performance.now();
+    session.tick(0);
+    const elapsedMs = performance.now() - started;
+
+    assert.equal(session.steps(), blocks, '应当执行完全部积木');
+    // 宽松上限：只拦"数量级不对"，不把机器抖动写进测试。
+    assert.ok(elapsedMs < 500, `5 万步耗时过长：${elapsedMs.toFixed(1)}ms`);
+    console.log(`wasm 吞吐：${blocks} 步 / ${elapsedMs.toFixed(1)}ms`);
+});
+
+test('VmFacade：加载 → 绿旗 → 一拍，编辑目标与舞台变量同步', async () => {
+    const session = await CoreSession.create(readFileSync(wasmPath));
+    const facade = new VmFacade(session, {now: (): number => 0});
+    let updates = 0;
+    facade.on('targetsUpdate', () => {
+        updates += 1;
+    });
+
+    facade.loadProject(PROJECT);
+    assert.equal(updates, 1, '加载后应当派发一次 targetsUpdate');
+    assert.equal(facade.editingTarget?.name, 'Sprite1');
+
+    facade.greenFlag();
+    facade.tickOnce(0);
+    assert.equal(facade.editingTarget?.x, 10, '门面视图应当反映执行结果');
+    const stage = facade.runtime.getTargetById('stage');
+    assert.equal(stage?.variables['g1'], '7');
+    assert.equal(stage?.isStage, true);
+
+    facade.stopAll();
+    assert.equal(facade.runtime.targets.length, 2, '没有克隆体时目标数不变');
+});
+
+test('询问并等待：宿主作答后线程继续', async () => {
+    const project = JSON.stringify({
+        targets: [
+            {
+                isStage: true, name: 'Stage', id: 'stage', blocks: {},
+                currentCostume: 0, volume: 100, layerOrder: 0
+            },
+            {
+                isStage: false, name: 'Sprite1', id: 'sprite1',
+                x: 0, y: 0, direction: 90, size: 100, visible: true,
+                currentCostume: 0, volume: 100, layerOrder: 1,
+                variables: {v: ['v', '']},
+                costumes: [{name: 'c1', md5ext: 'a.svg', rotationCenterX: 0, rotationCenterY: 0}],
+                blocks: {
+                    hat: {
+                        opcode: 'event_whenflagclicked', next: 'ask', parent: null,
+                        inputs: {}, fields: {}, topLevel: true
+                    },
+                    ask: {
+                        opcode: 'sensing_askandwait', next: 'set', parent: 'hat',
+                        inputs: {QUESTION: [1, [10, '名字？']]}, fields: {}
+                    },
+                    set: {
+                        opcode: 'data_setvariableto', next: null, parent: 'ask',
+                        inputs: {VALUE: [3, 'rep']}, fields: {VARIABLE: ['v', 'v']}
+                    },
+                    rep: {
+                        opcode: 'sensing_answer', next: null, parent: 'set',
+                        inputs: {}, fields: {}
+                    }
+                }
+            }
+        ]
+    });
+    const session = await CoreSession.create(readFileSync(wasmPath));
+    session.loadProject(project);
+    session.greenFlag();
+    session.tick(0);
+    const firstFrame = session.frame();
+    const before = firstFrame.targets.find(target => target.id === 'sprite1');
+    assert.equal(before?.variables['v'], '', '没有回答前不该继续');
+    const waiting = firstFrame.threads.find(thread => thread.targetId === 'sprite1');
+    assert.ok(waiting, '等待回答时线程应当还在');
+    assert.equal(waiting?.glowBlock, 'ask', '线程的当前块应当是询问积木');
+
+    session.setAnswer('小明');
+    session.tick(20);
+    const after = session.frame().targets.find(target => target.id === 'sprite1');
+    assert.equal(after?.variables['v'], '小明', '作答后应当把回答写进变量');
+});
+
+test('扩展宿主：wasm 导入回调把未知 opcode 交给 JS', async () => {
+    const project = JSON.stringify({
+        targets: [
+            {
+                isStage: true, name: 'Stage', id: 'stage', blocks: {},
+                currentCostume: 0, volume: 100, layerOrder: 0
+            },
+            {
+                isStage: false, name: 'Sprite1', id: 'sprite1',
+                x: 0, y: 0, direction: 90, size: 100, visible: true,
+                currentCostume: 0, volume: 100, layerOrder: 1,
+                variables: {num: ['num', 0], text: ['text', '']},
+                costumes: [{name: 'c1', md5ext: 'a.svg', rotationCenterX: 0, rotationCenterY: 0}],
+                blocks: {
+                    hat: {
+                        opcode: 'event_whenflagclicked', next: 'setNum', parent: null,
+                        inputs: {}, fields: {}, topLevel: true
+                    },
+                    setNum: {
+                        opcode: 'data_setvariableto', next: 'setText', parent: 'hat',
+                        inputs: {VALUE: [3, 'sum']}, fields: {VARIABLE: ['num', 'num']}
+                    },
+                    sum: {
+                        opcode: 'fake_add', next: null, parent: 'setNum',
+                        inputs: {A: [1, [4, '20']], B: [1, [4, '22']]}, fields: {}
+                    },
+                    setText: {
+                        opcode: 'data_setvariableto', next: 'shout', parent: 'setNum',
+                        inputs: {VALUE: [3, 'name']}, fields: {VARIABLE: ['text', 'text']}
+                    },
+                    name: {
+                        opcode: 'fake_name', next: null, parent: 'setText',
+                        inputs: {}, fields: {}
+                    },
+                    shout: {
+                        opcode: 'fake_shout', next: null, parent: 'setText',
+                        inputs: {WHAT: [1, [10, 'hi']]}, fields: {}
+                    }
+                }
+            }
+        ]
+    });
+    const calls: Array<{opcode: string; args: Record<string, unknown>}> = [];
+    const session = await CoreSession.create(readFileSync(wasmPath), {
+        host: {
+            call: (opcode, args) => {
+                calls.push({opcode, args});
+                if (opcode === 'fake_add') {
+                    return Number(args['A']) + Number(args['B']);
+                }
+                if (opcode === 'fake_name') {
+                    return '来自 JS';
+                }
+                if (opcode === 'fake_shout') {
+                    return true;
+                }
+                return undefined;
+            }
+        }
+    });
+    session.loadProject(project);
+    session.greenFlag();
+    session.tick(0);
+
+    const sprite = session.frame().targets.find(target => target.id === 'sprite1');
+    assert.equal(sprite?.variables['num'], '42', '表达式结果应当回到核心');
+    assert.equal(sprite?.variables['text'], '来自 JS', '字符串结果应当回到核心');
+    assert.deepEqual(
+        calls.map(entry => entry.opcode),
+        ['fake_add', 'fake_name', 'fake_shout'],
+        '三次扩展调用都应当到 JS'
+    );
+    assert.deepEqual(calls[0]?.args, {A: 20, B: 22}, '实参应当按名字与类型传过去');
+});
+
+test('点击帽子：宿主注入点击后脚本运行', async () => {
+    const project = JSON.stringify({
+        targets: [
+            {
+                isStage: true, name: 'Stage', id: 'stage', blocks: {},
+                currentCostume: 0, volume: 100, layerOrder: 0
+            },
+            {
+                isStage: false, name: 'Sprite1', id: 'sprite1',
+                x: 0, y: 0, direction: 90, size: 100, visible: true,
+                currentCostume: 0, volume: 100, layerOrder: 1,
+                variables: {hits: ['hits', 0]},
+                costumes: [{name: 'c1', md5ext: 'a.svg', rotationCenterX: 0, rotationCenterY: 0}],
+                blocks: {
+                    hat: {
+                        opcode: 'event_whenthisspriteclicked', next: 'add', parent: null,
+                        inputs: {}, fields: {}, topLevel: true
+                    },
+                    add: {
+                        opcode: 'data_changevariableby', next: null, parent: 'hat',
+                        inputs: {VALUE: [1, [4, '1']]}, fields: {VARIABLE: ['hits', 'hits']}
+                    }
+                }
+            }
+        ]
+    });
+    const session = await CoreSession.create(readFileSync(wasmPath));
+    session.loadProject(project);
+    session.greenFlag();
+    session.tick(0);
+    const before = session.frame().targets.find(target => target.id === 'sprite1');
+    assert.equal(before?.variables['hits'], '0', '没点之前不该跑');
+
+    session.click('sprite1');
+    session.tick(20);
+    const after = session.frame().targets.find(target => target.id === 'sprite1');
+    assert.equal(after?.variables['hits'], '1', '点击后应当跑一次点击帽子');
+});

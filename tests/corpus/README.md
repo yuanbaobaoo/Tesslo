@@ -20,5 +20,5 @@
 
 本目录的 `default.sb3` 是 scratch-vm 上游固定件（Scratch 猫），仅用于格式 /
 行为回归，**不代表产品默认作品**。产品默认作品在
-`packages/engine/scratch/scratch-gui/src/lib/default-project/`（Tesslo 大象），
+`vendor/scratch/scratch-gui/src/lib/default-project/`（Tesslo 大象），
 导出 HTML 的视觉验收不要用本目录的 `default.sb3` 代替产品默认作品。

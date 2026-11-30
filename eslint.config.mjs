@@ -1,11 +1,12 @@
 // 根 ESLint（flat config）：产品层 + web 装配层 + 宿主 TS + 构建脚本 + 测试。
-// 引擎（packages/engine/scratch/**）的常规 lint 保留各包自有配置；
+// 引擎（vendor/scratch/**）的常规 lint 保留各包自有配置；
 // 根配置仅对引擎施加"不得 import 产品层"的边界检查（D8）。
 // 架构依据：docs/ide-architecture.md §4 依赖规则 / §17 决策记录；
 // 代码规范：.agent/coding-rules.md §10 / §14.1。
 import eslint from '@eslint/js';
 import tseslint from 'typescript-eslint';
 import boundaries from 'eslint-plugin-boundaries';
+import pluginVue from 'eslint-plugin-vue';
 import globals from 'globals';
 
 // 边界元素定义（eslint-plugin-boundaries 按 glob 归类，不要求目录已存在）
@@ -16,10 +17,13 @@ const boundarySettings = {
         {type: 'state', pattern: 'packages/state/**'},
         {type: 'ui', pattern: 'packages/ui/**'},
         {type: 'formats', pattern: 'packages/formats/**'},
+        {type: 'runtime', pattern: 'packages/runtime/**'},
+        {type: 'codegen', pattern: 'packages/codegen/**'},
         {type: 'extensions', pattern: 'packages/extensions/**'},
         {type: 'adapter', pattern: 'packages/platform-adapter/**'},
         {type: 'host', pattern: 'apps/host/**'},
-        {type: 'engine', pattern: 'packages/engine/scratch/*/**', mode: 'full'}
+        {type: 'web-ui', pattern: 'apps/ui/**'},
+        {type: 'engine', pattern: 'vendor/scratch/*/**', mode: 'full'}
     ],
     'boundaries/include': [
         'apps/host/ohos/web/**',
@@ -27,10 +31,13 @@ const boundarySettings = {
         'packages/state/**',
         'packages/ui/**',
         'packages/formats/**',
+        'packages/runtime/**',
+        'packages/codegen/**',
         'packages/extensions/**',
         'packages/platform-adapter/**',
         'apps/host/**',
-        'packages/engine/scratch/**'
+        'apps/ui/**',
+        'vendor/scratch/**'
     ]
 };
 
@@ -68,7 +75,7 @@ export default tseslint.config(
             '**/dist/**',
             '**/build/**',
             '**/oh_modules/**',
-            'packages/engine/**',
+            'vendor/scratch/**',
             'packages/scratch-link/**',
             'apps/host/ohos/assets/**',
             'apps/host/ohos/entry/**',
@@ -78,6 +85,18 @@ export default tseslint.config(
     },
     eslint.configs.recommended,
     ...tseslint.configs.recommended,
+    ...pluginVue.configs['flat/recommended'],
+    {
+        files: ['apps/ui/**/*.vue'],
+        languageOptions: {
+            parserOptions: {parser: tseslint.parser}
+        },
+        rules: {
+            'vue/multi-word-component-names': 'off',
+            'vue/html-indent': ['warn', 4],
+            'vue/script-indent': ['warn', 4, {baseIndent: 0}]
+        }
+    },
 
     // —— Node 侧：构建脚本 / 测试 / webpack 配置（CommonJS + Node globals）——
     {
@@ -107,9 +126,10 @@ export default tseslint.config(
     // —— 产品层 + 装配层 + 宿主：TS strict 风格 + 边界（D8）——
     {
         files: [
-            'packages/{app,state,ui,formats,extensions,platform-adapter}/**/*.{ts,tsx}',
+            'packages/{app,state,ui,formats,runtime,codegen,extensions,platform-adapter}/**/*.{ts,tsx}',
             'apps/host/ohos/web/src/**/*.{ts,tsx,js,jsx}',
             'apps/host/**/*.ts',
+            'apps/ui/**/*.ts',
             'scripts/**/*.ts'
         ],
         plugins: {boundaries},
@@ -128,12 +148,18 @@ export default tseslint.config(
                     {from: 'ui', allow: []},
                     // formats：纯编解码，经引擎嵌入面取 sb3 语义
                     {from: 'formats', allow: ['engine']},
+                    // runtime：引擎胶水（Blockly 桥 / wasm 装载），不依赖其它域包
+                    {from: 'runtime', allow: []},
+                    // codegen：积木 → TS 的纯函数，不依赖其它域包
+                    {from: 'codegen', allow: []},
                     // extensions：Tesslo 扩展经引擎 extension API
                     {from: 'extensions', allow: ['engine']},
                     // adapter：零内部依赖（协议出口唯一化）
                     {from: 'adapter', allow: []},
                     // 宿主：不 import 任何 Web 侧包（桥协议解耦）
-                    {from: 'host', allow: []}
+                    {from: 'host', allow: []},
+                    // 新前端：只经域包与适配器；不直连引擎/Tauri API
+                    {from: 'web-ui', allow: ['state', 'formats', 'runtime', 'codegen', 'extensions', 'adapter']}
                 ]
             }],
             '@typescript-eslint/consistent-type-imports': ['warn', {prefer: 'type-imports'}],
@@ -143,7 +169,7 @@ export default tseslint.config(
 
     // —— 回环细节与深层引擎导入限制：仅产品包（web 装配层迁移期豁免，§10.2）——
     {
-        files: ['packages/{app,state,ui,formats,extensions,platform-adapter}/**/*.{ts,tsx}'],
+        files: ['packages/{app,state,ui,formats,runtime,extensions,platform-adapter}/**/*.{ts,tsx}'],
         rules: {
             ...engineSurfaceOnly,
             ...noLoopbackLiterals
@@ -153,8 +179,9 @@ export default tseslint.config(
     // —— 产品包 TS：类型感知规则（各包有 tsconfig，projectService 定位最近工程）——
     {
         files: [
-            'packages/{app,state,ui,formats,extensions,platform-adapter}/**/*.{ts,tsx}',
+            'packages/{app,state,ui,formats,runtime,codegen,extensions,platform-adapter}/**/*.{ts,tsx}',
             'apps/host/**/*.ts',
+            'apps/ui/**/*.ts',
             'scripts/**/*.ts'
         ],
         languageOptions: {
@@ -177,7 +204,7 @@ export default tseslint.config(
     // —— 引擎：仅边界检查（引擎 → 产品层：禁止；引擎内部自由）——
     // 常规 lint 由引擎各包自有 eslint.config.mjs 负责，根配置不重复。
     {
-        files: ['packages/engine/scratch/**/*.{js,mjs,cjs,jsx,ts,tsx}'],
+        files: ['vendor/scratch/**/*.{js,mjs,cjs,jsx,ts,tsx}'],
         plugins: {boundaries},
         settings: boundarySettings,
         rules: {

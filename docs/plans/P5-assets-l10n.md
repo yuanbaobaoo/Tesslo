@@ -16,7 +16,7 @@
   （`scratch-gui/src/components/library/library.jsx`、
   `scratch-gui/src/lib/legacy-storage.ts`）。
 - 素材元数据在
-  `packages/engine/scratch/scratch-gui/src/lib/libraries/`
+  `vendor/scratch/scratch-gui/src/lib/libraries/`
   （sprites / backdrops / sounds / costumes 四个 JSON，另有
   `*-tags.js` 分类标签），当前为英文；scratch-l10n zh-CN 有
   部分词条可复用。

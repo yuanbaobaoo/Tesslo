@@ -34,7 +34,7 @@ export default tseslint.config(
         ignores: ['**/node_modules/**', '**/dist/**', '**/build/**', '**/playground/**']
     },
     {
-        files: ['packages/engine/scratch/**/*.{js,mjs,cjs,jsx,ts,tsx}'],
+        files: ['vendor/scratch/**/*.{js,mjs,cjs,jsx,ts,tsx}'],
         languageOptions: {
             parser: tseslint.parser,
             parserOptions: {
@@ -49,7 +49,7 @@ export default tseslint.config(
         plugins: {boundaries, ...noopPlugins},
         settings: {
             'boundaries/elements': [
-                {type: 'engine', pattern: 'packages/engine/scratch/*/**', mode: 'full'},
+                {type: 'engine', pattern: 'vendor/scratch/*/**', mode: 'full'},
                 {type: 'app', pattern: 'packages/app/**'},
                 {type: 'state', pattern: 'packages/state/**'},
                 {type: 'ui', pattern: 'packages/ui/**'},
@@ -59,7 +59,7 @@ export default tseslint.config(
                 {type: 'host', pattern: 'apps/host/**'},
                 {type: 'web-entry', pattern: 'apps/tesslo/web/**'}
             ],
-            'boundaries/include': ['packages/engine/scratch/**']
+            'boundaries/include': ['vendor/scratch/**']
         },
         rules: {
             // D8 主规则：包名级封禁（不依赖模块解析，未安装的包名也拦截）

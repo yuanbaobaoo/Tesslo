@@ -3,6 +3,11 @@
 > 优先级 1 · 规模 L（4–8 周） · 前置：无
 > · 状态：已交付（2026-11-24 真机验收，HAD-W32）；验收标准全部通过，
 >   遗留项见文内 ⏳ / ☐ 标记
+> · 后续（见 [P3-features.md](P3-features.md)）：P3 不替换本文的快照
+>   设计——没有 Git 的作品照旧。只有目录里含 `.git` 的作品（Git 项目）
+>   不再生成快照，历史交给用户自己的 Git。P3 还会把 `project.json`
+>   改为缩进格式落盘（内容不变），本文"一字不动"的说法届时以 P3
+>   为准
 > · 故事线：**打开见作品，存得下、悔得了、带得走**
 
 ## 目标
@@ -210,7 +215,7 @@
 
 工程统一（架构 M1 同步项，P1 首周执行）：
 
-- [x] 目录归组：`packages/scratch-*` → `packages/engine/scratch/`
+- [x] 目录归组：`packages/scratch-*` → `vendor/scratch/`
       （workspace globs 与构建脚本清单同步，U9）✅ 全链构建验证
       （修复 svg-renderer findMonorepoRoot 归组后错位，E4）
 - [x] 挂载 spike：ArkWeb 冒烟 ✅（编辑器在 ArkWeb 内完整运行：canvas 舞台、

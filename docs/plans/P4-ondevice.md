@@ -35,7 +35,7 @@
 架构约束（P1 后生效；本方案初稿早于架构 v4 / v6）：
 
 - Tesslo 扩展的积木实现落产品层包 `packages/extensions`，经引擎
-  extension API 注册；不往 `packages/engine/scratch/scratch-vm/src/
+  extension API 注册；不往 `vendor/scratch/scratch-vm/src/
   extensions/` 里加新实现（引擎目录只出不进，D7）。注册所需的嵌入面
   通路开工时补，做法同 E6 / E7（登记 `engine-rewrite.md`）。
 - 产品层不直连回环服务：编码规范 §10.2 与 eslint 规则禁止产品包出现

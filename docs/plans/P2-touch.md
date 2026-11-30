@@ -16,7 +16,7 @@
   （`apps/host/ohos/entry/src/main/module.json5` 的 `deviceTypes`）。
 - **引擎是新一代，不是 Blockly fork**：`scratch-blocks` 2.1.19 是
   TypeScript 库，依赖 `blockly` ^12.4.1（实装 12.5.1）；gui / vm /
-  render 为 13.7.4-svg（`packages/engine/scratch/*/package.json`）。
+  render 为 13.7.4-svg（`vendor/scratch/*/package.json`）。
 - **长按菜单已内置**：Blockly 对触摸 / 笔的按下在 750ms 后弹出上下文
   菜单（`Blockly.Touch.longStart` → `handleRightClick`）。积木菜单含
   复制 / 删除 / 添加注释；工作区空白处的菜单含撤销 / 重做。
@@ -108,14 +108,17 @@
   成鼠标事件，长按菜单不会出现——摸底时首先确认这一点
 - 引擎改动（阈值入口、撤销入口）没有触摸行为的自动化回归：兼容回归
   目前只覆盖格式往返与加载，以真机清单为准
-- 与 P3 双视图共用面板 / 软键盘类 UI 基建，也共用"引擎嵌入面扩充 +
-  登记"的改法（E6 / E7 先例）
+- 与 P3 共用面板 / 软键盘类 UI 基建（P3 的代码编辑器要适合触屏），也
+  共用"引擎嵌入面扩充 + 登记"的改法（E6 / E7 先例）
+- P3 的撤销按视图各自管理、切换视图时清空（积木视图的撤销栈在
+  Blockly 里，代码视图的在编辑器里）。本方案的撤销 / 重做悬浮按钮
+  要和这条规则对齐
 
 ## 开工前待定
 
 - 开关形态：运行时开关（建议）还是编译期常量
-- 面板 / 悬浮 UI 基建放哪：现状在 `packages/app/src/ui/`（tokens.css、
-  dialog、toast、icons），编码规范要求所有自研 UI 用它的令牌；架构
-  文档写的是 `packages/ui`（tesslo-ui，eslint 已预留且不允许依赖任何
-  内部包）。建议先留在 `packages/app/src/ui`。P3 面板是同一个问题，
-  两边定一次
+- 面板 / 悬浮 UI 基建放哪：已定（2026-11-25，随 P3 一并定）：继续放在
+  `packages/app/src/ui/`（tokens.css、dialog、toast、icons），编码规范
+  要求所有自研 UI 用它的令牌。架构文档写的是 `packages/ui`（tesslo-ui，
+  eslint 已预留且不允许依赖任何内部包），等 P2、P3 的面板都落地后再
+  评估是否抽取

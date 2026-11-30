@@ -178,7 +178,7 @@ tesslo/
    模块删除并在 `docs/engine-rewrite.md` 登记（替换物、验证记录）；
 2. 首刀（P1 期间即可执行）：删除引擎内云变量 / 社区 / 背包 / 遥测 /
    账号相关代码路径（不可达死代码先标记 `@tesslo-dead` 后清）；
-3. 引擎目录物理位置 P1 一次性归组到 `packages/engine/scratch/`
+3. 引擎目录物理位置 P1 一次性归组到 `vendor/scratch/`
    （workspace globs 与构建脚本同步改，包名与 import 不变，纯移动）。
 
 ## 8. 兼容性回归体系（重写的安全网，M1 建立）

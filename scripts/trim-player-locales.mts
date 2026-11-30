@@ -11,9 +11,9 @@ const KEEP_LOCALES: ReadonlyArray<string> = ['zh-cn', 'en'];
 
 const repoRoot: string = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sourcePath: string = path.join(
-    repoRoot, 'packages/engine/scratch/scratch-l10n/locales/editor-msgs.js');
+    repoRoot, 'vendor/scratch/scratch-l10n/locales/editor-msgs.js');
 const outDir: string = path.join(
-    repoRoot, 'packages/engine/scratch/scratch-gui/.l10n-trimmed');
+    repoRoot, 'vendor/scratch/scratch-gui/.l10n-trimmed');
 const outPath: string = path.join(outDir, 'editor-msgs-trimmed.js');
 
 const source: string = fs.readFileSync(sourcePath, 'utf8');

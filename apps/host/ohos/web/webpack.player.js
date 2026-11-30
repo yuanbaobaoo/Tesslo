@@ -20,7 +20,7 @@ module.exports = {
     rules: [
       {
         test: /\.tsx?$/,
-        exclude: [/node_modules/, /packages[\\/]engine[\\/]scratch[\\/]scratch-gui[\\/]dist/],
+        exclude: [/node_modules/, /vendor[\\/]scratch[\\/]scratch-gui[\\/]dist/],
         use: {
           loader: 'babel-loader',
           options: {

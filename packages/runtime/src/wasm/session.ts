@@ -1,0 +1,337 @@
+// wasm 会话：加载核心、驱动拍、取帧。
+//
+// 这一层刻意薄：只负责内存搬运与错误码映射，不持有任何业务状态。
+// GUI 门面（VmFacade）在它之上，按 `vm.*` 的形状暴露成员。
+
+import {decodeFrame, type Frame} from './frame.ts';
+
+/** 核心导出的 C ABI。 */
+export interface CoreExports {
+    /** wasm 线性内存。 */
+    readonly memory: WebAssembly.Memory;
+    /** ABI 版本。 */
+    tesslo_version(): number;
+    /** 分配宿主写入缓冲。 */
+    tesslo_alloc(length: number): number;
+    /** 释放缓冲。 */
+    tesslo_free(pointer: number, length: number): void;
+    /** 加载 project.json。 */
+    tesslo_load(pointer: number, length: number): number;
+    /** 点绿旗。 */
+    tesslo_green_flag(): number;
+    /** 停止全部。 */
+    tesslo_stop_all(): number;
+    /** 开关 turbo。 */
+    tesslo_set_turbo(on: number): number;
+    /** 回答「询问并等待」。 */
+    tesslo_answer(pointer: number, length: number): number;
+    /** 注入一次点击。 */
+    tesslo_click(pointer: number, length: number): number;
+    /** 注入一次按键。 */
+    tesslo_key(pointer: number, length: number): number;
+    /** 推进一拍。 */
+    tesslo_tick(nowMs: number): number;
+    /** 生成当前帧。 */
+    tesslo_capture_frame(): number;
+    /** 帧数据指针。 */
+    tesslo_frame_ptr(): number;
+    /** 帧长度。 */
+    tesslo_frame_len(): number;
+    /** 已执行步数。 */
+    tesslo_steps(): number;
+}
+
+/** 扩展积木的宿主实现：核心不认识的 opcode 会走到这里。 */
+export interface ExtensionDispatcher {
+    /**
+     * 执行一个扩展积木。
+     *
+     * @param opcode - 积木 opcode。
+     * @param args - 实参（数字 / 字符串 / 布尔）。
+     * @returns 返回值；返回 `undefined` 表示不认识。
+     */
+    call(
+        opcode: string,
+        args: Readonly<Record<string, number | string | boolean>>
+    ): unknown;
+}
+
+/** 会话创建选项。 */
+export interface CoreSessionOptions {
+    /** 扩展分发器。 */
+    readonly host?: ExtensionDispatcher;
+}
+
+/** 核心返回非零时的错误。 */
+export class CoreError extends Error {
+    /** 核心返回码。 */
+    readonly code: number;
+
+    /**
+     * @param message - 说明。
+     * @param code - 核心返回码。
+     */
+    constructor(message: string, code: number) {
+        super(message);
+        this.name = 'CoreError';
+        this.code = code;
+    }
+}
+
+/** 一个已加载的作品会话。 */
+// wasm 导入桥：把扩展调用转给 JS，并把结果按句柄登记，供核心回读。
+class HostBridge {
+    private readonly host: ExtensionDispatcher | undefined;
+    private exports: CoreExports | undefined;
+    private readonly results = new Map<number, Uint8Array>();
+    private nextHandle = 1;
+
+    public constructor(host: ExtensionDispatcher | undefined) {
+        this.host = host;
+    }
+
+    public attach(exports: CoreExports): void {
+        this.exports = exports;
+    }
+
+    public imports(): {env: Record<string, (...args: number[]) => number>} {
+        return {
+            env: {
+                host_call: (opPtr: number, opLen: number, argsPtr: number, argsLen: number): number =>
+                    this.call(opPtr, opLen, argsPtr, argsLen),
+                host_result_len: (handle: number): number => this.results.get(handle)?.length ?? -1,
+                host_result_copy: (handle: number, dstPtr: number, capacity: number): number =>
+                    this.copy(handle, dstPtr, capacity)
+            }
+        };
+    }
+
+    private call(opPtr: number, opLen: number, argsPtr: number, argsLen: number): number {
+        if (this.host === undefined || this.exports === undefined) {
+            return -1;
+        }
+        const opcode = this.readText(opPtr, opLen);
+        let args: Record<string, number | string | boolean>;
+        try {
+            args = JSON.parse(this.readText(argsPtr, argsLen)) as Record<string, number | string | boolean>;
+        } catch {
+            return -1;
+        }
+        let result: unknown;
+        try {
+            result = this.host.call(opcode, args);
+        } catch {
+            return -1;
+        }
+        if (result === undefined) {
+            return -1;
+        }
+        const bytes = new TextEncoder().encode(JSON.stringify(result));
+        const handle = this.nextHandle;
+        this.nextHandle += 1;
+        this.results.set(handle, bytes);
+        return handle;
+    }
+
+    private copy(handle: number, dstPtr: number, capacity: number): number {
+        const bytes = this.results.get(handle);
+        if (bytes === undefined || this.exports === undefined) {
+            return -1;
+        }
+        const length = Math.min(bytes.length, capacity);
+        new Uint8Array(this.exports.memory.buffer, dstPtr, length).set(bytes.subarray(0, length));
+        return length;
+    }
+
+    private readText(ptr: number, length: number): string {
+        if (this.exports === undefined) {
+            return '';
+        }
+        const bytes = new Uint8Array(this.exports.memory.buffer, ptr, length);
+        return new TextDecoder().decode(bytes);
+    }
+}
+
+/** 一个已加载的作品会话。 */
+export class CoreSession {
+    /** 核心导出面。 */
+    private readonly exports: CoreExports;
+
+    /**
+     * @param exports - 核心导出面。
+     */
+    private constructor(exports: CoreExports) {
+        this.exports = exports;
+    }
+
+    /**
+     * 实例化核心。
+     *
+     * @param source - wasm 字节。
+     * @returns 会话（尚未加载作品）。
+     */
+    static async create(source: BufferSource, options: CoreSessionOptions = {}): Promise<CoreSession> {
+        // 先 compile 再 instantiate：BufferSource 的重载在部分 TS 版本里
+        // 被推断成返回 Instance，分开调用可以避开歧义。
+        const module = await WebAssembly.compile(source);
+        const bridge = new HostBridge(options.host);
+        const instance = await WebAssembly.instantiate(module, bridge.imports());
+        const exports = instance.exports as unknown as CoreExports;
+        bridge.attach(exports);
+        return new CoreSession(exports);
+    }
+
+    /**
+     * ABI 版本。
+     *
+     * @returns 版本号。
+     */
+    get version(): number {
+        return this.exports.tesslo_version();
+    }
+
+    /**
+     * 加载 `project.json` 文本。
+     *
+     * @param projectJson - 作品 JSON。
+     */
+    loadProject(projectJson: string): void {
+        const bytes = new TextEncoder().encode(projectJson);
+        const pointer = this.exports.tesslo_alloc(bytes.length);
+        if (pointer === 0) {
+            throw new CoreError('核心分配内存失败', 1);
+        }
+        new Uint8Array(this.exports.memory.buffer, pointer, bytes.length).set(bytes);
+        const code = this.exports.tesslo_load(pointer, bytes.length);
+        this.exports.tesslo_free(pointer, bytes.length);
+        if (code !== 0) {
+            throw new CoreError(`加载作品失败（返回码 ${code}）`, code);
+        }
+    }
+
+    /**
+     * 点绿旗：清空线程、重置计时器。
+     */
+    greenFlag(): void {
+        const code = this.exports.tesslo_green_flag();
+        if (code !== 0) {
+            throw new CoreError(`绿旗失败（返回码 ${code}）`, code);
+        }
+    }
+
+    /**
+     * 回答「询问并等待」：唤醒等待中的线程。
+     *
+     * @param text - 回答文本。
+     */
+    setAnswer(text: string): void {
+        const bytes = new TextEncoder().encode(text);
+        const pointer = this.exports.tesslo_alloc(bytes.length);
+        if (pointer === 0) {
+            throw new CoreError('核心分配内存失败', 1);
+        }
+        new Uint8Array(this.exports.memory.buffer, pointer, bytes.length).set(bytes);
+        const code = this.exports.tesslo_answer(pointer, bytes.length);
+        this.exports.tesslo_free(pointer, bytes.length);
+        if (code !== 0) {
+            throw new CoreError(`回答失败（返回码 ${code}）`, code);
+        }
+    }
+
+    /**
+     * 注入一次点击：在指定目标上启动"当角色/舞台被点击"脚本。
+     *
+     * @param targetId - 目标 ID（舞台用舞台的 ID）。
+     */
+    click(targetId: string): void {
+        const bytes = new TextEncoder().encode(targetId);
+        const pointer = this.exports.tesslo_alloc(bytes.length);
+        if (pointer === 0) {
+            throw new CoreError('核心分配内存失败', 1);
+        }
+        new Uint8Array(this.exports.memory.buffer, pointer, bytes.length).set(bytes);
+        const code = this.exports.tesslo_click(pointer, bytes.length);
+        this.exports.tesslo_free(pointer, bytes.length);
+        if (code !== 0) {
+            throw new CoreError(`点击失败（返回码 ${code}）`, code);
+        }
+    }
+
+    /**
+     * 注入一次按键：启动匹配该键与 `any` 的帽子。
+     *
+     * @param key - 归一化后的 Scratch 键名（`space` / `left` / `a` …）。
+     */
+    keyPress(key: string): void {
+        const bytes = new TextEncoder().encode(key);
+        const pointer = this.exports.tesslo_alloc(bytes.length);
+        if (pointer === 0) {
+            throw new CoreError('核心分配内存失败', 1);
+        }
+        new Uint8Array(this.exports.memory.buffer, pointer, bytes.length).set(bytes);
+        const code = this.exports.tesslo_key(pointer, bytes.length);
+        this.exports.tesslo_free(pointer, bytes.length);
+        if (code !== 0) {
+            throw new CoreError(`按键失败（返回码 ${code}）`, code);
+        }
+    }
+
+    /**
+     * 停止全部：清线程、销毁克隆体。
+     */
+    stopAll(): void {
+        const code = this.exports.tesslo_stop_all();
+        if (code !== 0) {
+            throw new CoreError(`停止失败（返回码 ${code}）`, code);
+        }
+    }
+
+    /**
+     * 开关 turbo 模式。
+     *
+     * @param on - 是否开启。
+     */
+    setTurbo(on: boolean): void {
+        const code = this.exports.tesslo_set_turbo(on ? 1 : 0);
+        if (code !== 0) {
+            throw new CoreError(`设置 turbo 失败（返回码 ${code}）`, code);
+        }
+    }
+
+    /**
+     * 推进一拍。
+     *
+     * @param nowMs - 当前时刻（毫秒），由宿主时钟给出。
+     */
+    tick(nowMs: number): void {
+        const code = this.exports.tesslo_tick(nowMs);
+        if (code !== 0) {
+            throw new CoreError(`推进失败（返回码 ${code}）`, code);
+        }
+    }
+
+    /**
+     * 取一帧状态。
+     *
+     * @returns 解码后的帧。
+     */
+    frame(): Frame {
+        const code = this.exports.tesslo_capture_frame();
+        if (code !== 0) {
+            throw new CoreError(`取帧失败（返回码 ${code}）`, code);
+        }
+        const pointer = this.exports.tesslo_frame_ptr();
+        const length = this.exports.tesslo_frame_len();
+        const bytes = new Uint8Array(this.exports.memory.buffer, pointer, length);
+        return decodeFrame(bytes);
+    }
+
+    /**
+     * 已执行的原语步数。
+     *
+     * @returns 步数。
+     */
+    steps(): number {
+        return this.exports.tesslo_steps();
+    }
+}

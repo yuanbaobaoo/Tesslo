@@ -22,7 +22,7 @@ const VM_PACKAGES: ReadonlyArray<string> = [
 ];
 const engineDistDir: string = join(
     dirname(fileURLToPath(import.meta.url)),
-    '../packages/engine/scratch'
+    '../vendor/scratch'
 );
 const missingDists: Array<string> = VM_PACKAGES
     .map((name: string): string => join(engineDistDir, name, 'dist/node', `${name}.js`))

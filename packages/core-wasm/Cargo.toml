@@ -1,0 +1,13 @@
+[package]
+name = "tesslo-core-wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Tesslo 自研运行引擎的 wasm32 出口（C ABI）"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+tesslo-core = { path = "../core" }
+serde_json = "1"
