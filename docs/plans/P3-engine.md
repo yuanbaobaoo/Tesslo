@@ -1178,6 +1178,13 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
 
     ![模拟器：导入作品的 costume2](assets/p3-ohos-sb3-costume-2026-12-01.jpg)
 
+    带脚本/声音的复验：用内置 demo 的 project.json + 素材重新打包为
+    `demo-import.sb3` 导入 → 自动运行（步数 1548、线程 2、声音 8、
+    `Rust 解码 1`），角色移动/播放正常，说明导入工程的脚本与声音素材
+    完整可用。
+
+    ![模拟器：导入 demo 后自动运行](assets/p3-ohos-sb3-running-2026-12-01.jpg)
+
 - **S3 编辑已有造型（2026-12-01）**：当前造型是 PNG 时，打开“画板”会
   回填其像素并显示“编辑造型”；保存覆盖同一素材名，同时刷新 `AssetCache`
   避免继续用旧图。模拟器验证：画板造型（红色矩形）→ 编辑加一条红线 →
