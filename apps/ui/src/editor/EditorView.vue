@@ -1575,7 +1575,7 @@ const switchCostume = (event: Event): void => {
                         class="slot-editor__button"
                         @click="openSlotFromElement(element)"
                     >
-                        {{ element.input }}{{ element.text === '' ? '' : `：${element.text}` }}
+                        {{ INPUT_LABELS[element.input] ?? element.input }}{{ element.text === '' ? '' : `：${element.text}` }}
                     </button>
                 </div>
                 <div
