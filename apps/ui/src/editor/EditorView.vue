@@ -1546,6 +1546,12 @@ const switchCostume = (event: Event): void => {
                         {{ state.running ? '运行中' : '已停止' }}
                     </span>
                     <span
+                        v-if="state.renderer !== ''"
+                        class="stage-toolbar__status"
+                    >
+                        {{ state.renderer }}
+                    </span>
+                    <span
                         v-if="props.savedLabel"
                         class="stage-toolbar__status"
                     >
