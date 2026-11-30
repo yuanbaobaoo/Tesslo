@@ -1152,6 +1152,12 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
     ![拖动前：X/Y=0，步数 6798](assets/p3-ohos-patch-drag-before-2026-12-01.jpg)
     ![拖动后：X/Y=121/38，步数仍 6798](assets/p3-ohos-patch-drag-after-2026-12-01.jpg)
 
+- **声音试听（2026-12-01）**：属性栏声音列表改为可点按钮，调用
+  `AudioPlayer` 播放并延迟刷新统计。桌面复验：停止后点 `Meow ▸`，
+  统计“声音”3→4；模拟器按钮在窄栏内坐标不稳，功能以桌面为准。
+
+    ![模拟器：声音列表可点](assets/p3-ohos-sound-preview-2026-12-01.jpg)
+
 - **D1 声音库（2026-12-01）**：素材同步加入 **354 个声音**（`sounds.json`），
   选择器新增“添加声音”模式（搜索 + 计数）；角色属性栏显示当前声音
   列表。模拟器验证：声音选择器显示 **354 项**，选中 A Bass 后声音列表

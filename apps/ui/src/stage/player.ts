@@ -279,6 +279,26 @@ export class Player {
         this.emit('');
     }
 
+    /**
+     * 试听声音素材。
+     *
+     * @param md5ext - 素材键。
+     * @param name - 声音名。
+     */
+    public previewSound(md5ext: string, name: string): void {
+        this.audio?.handle({
+            kind: 'play',
+            targetId: 'preview',
+            soundName: name,
+            md5ext,
+            volume: 100,
+            pitch: 0,
+            pan: 0
+        });
+        // 解码/播放是异步的，稍后再把统计刷到 UI。
+        window.setTimeout(() => this.emit(''), 500);
+    }
+
     /** 生成舞台缩略图（PNG data URL）。 */
     public thumbnail(): string | null {
         const canvas = this.canvas;

@@ -1126,3 +1126,9 @@ body {
 .sidebar__sounds {
     grid-column: 1 / -1;
 }
+
+button.sidebar__sound {
+    border: 0;
+    cursor: pointer;
+    font-family: inherit;
+}

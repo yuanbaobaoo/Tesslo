@@ -29,7 +29,7 @@ interface TargetJson {
     visible?: boolean;
     currentCostume?: number;
     costumes?: ReadonlyArray<{name?: string}>;
-    sounds?: ReadonlyArray<{name?: string}>;
+    sounds?: ReadonlyArray<{name?: string; md5ext?: string}>;
     variables?: Readonly<Record<string, unknown>>;
 }
 
@@ -303,10 +303,19 @@ const variables = computed<VariableInfo[]>(() => {
     return result;
 });
 
+/** 当前角色的声音（名称 + 素材键）。 */
+const soundItems = computed(() => (selected.value?.sounds ?? []).map((sound, index) => ({
+    name: sound.name ?? `声音 ${index + 1}`,
+    md5ext: sound.md5ext ?? ''
+})));
+
 /** 当前角色的声音名。 */
-const sounds = computed(() => (selected.value?.sounds ?? []).map(
-    (sound, index) => sound.name ?? `声音 ${index + 1}`
-));
+const sounds = computed(() => soundItems.value.map(sound => sound.name));
+
+/** 试听声音。 */
+const previewSound = (md5ext: string, name: string): void => {
+    player?.previewSound(md5ext, name);
+};
 
 /** 变量积木（每个变量一组）。 */
 const variableEntries = computed<PaletteEntry[]>(() => variables.value.flatMap((variable): PaletteEntry[] => [
@@ -2448,11 +2457,15 @@ const switchCostume = (event: Event): void => {
                         class="sidebar__sounds"
                     >
                         <span class="sidebar__sounds-title">声音 {{ sounds.length }}</span>
-                        <span
-                            v-for="(name, index) in sounds"
-                            :key="`${name}-${index}`"
+                        <button
+                            v-for="(sound, index) in soundItems"
+                            :key="`${sound.name}-${index}`"
+                            type="button"
                             class="sidebar__sound"
-                        >{{ name }}</span>
+                            @click="previewSound(sound.md5ext, sound.name)"
+                        >
+                            {{ sound.name }} ▸
+                        </button>
                     </div>
                     <template v-if="!isStage">
                         <div class="inspector__row">
