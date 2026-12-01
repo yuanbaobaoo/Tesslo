@@ -240,6 +240,12 @@ fn spec_of(opcode: &str) -> Spec {
         ),
         "sensing_timer" => ("计时器", &[][..], Shape::Reporter, 0x5CB1D6FF),
         "sensing_answer" => ("回答", &[][..], Shape::Reporter, 0x5CB1D6FF),
+        "sensing_askandwait" => (
+            "询问 {} 并等待",
+            &["QUESTION"][..],
+            Shape::Stack,
+            0x5CB1D6FF,
+        ),
         "sensing_mousex" => ("鼠标的 x 坐标", &[][..], Shape::Reporter, 0x5CB1D6FF),
         "procedures_call" => ("调用自定义积木", &[][..], Shape::Stack, 0xFF6680FF),
         "pen_clear" => ("全部擦除", &[][..], Shape::Stack, 0x0FBD8CFF),
