@@ -2655,3 +2655,14 @@ button.sidebar__sound {
     right: 0;
     bottom: 2.5rem;
 }
+
+.scratch-sound-pitch {
+    min-width: 4.5rem;
+    color: var(--t-text-secondary);
+    font-size: 0.6875rem;
+}
+
+.scratch-sound-toolbar button:disabled {
+    opacity: 0.4;
+    cursor: default;
+}

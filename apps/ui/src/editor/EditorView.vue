@@ -501,10 +501,12 @@ const previewedSound = ref('');
 const selectedSoundIndex = ref(0);
 /** 当前编辑的声音音量。 */
 const soundVolume = ref(100);
+/** 当前试听音高（半音）。 */
+const soundPitch = ref(0);
 
 /** 试听声音。 */
 const previewSound = (md5ext: string, name: string): void => {
-    player?.previewSound(md5ext, name, soundVolume.value);
+    player?.previewSound(md5ext, name, soundVolume.value, soundPitch.value);
     previewedSound.value = name;
     void loadWaveform(md5ext);
 };
@@ -3171,21 +3173,21 @@ const switchCostume = (event: Event): void => {
                     </aside>
                     <div class="scratch-sound-editor">
                         <div class="scratch-sound-toolbar">
-                            <button type="button">撤销</button>
-                            <button type="button">重做</button>
+                            <button type="button" disabled>撤销</button>
+                            <button type="button" disabled>重做</button>
                             <span class="scratch-sound-divider" />
-                            <button type="button">复制</button>
-                            <button type="button">粘贴</button>
+                            <button type="button" @click="duplicateSound(selectedSoundIndex)">复制</button>
+                            <button type="button" @click="duplicateSound(selectedSoundIndex)">粘贴</button>
                             <span class="scratch-sound-divider" />
-                            <button type="button">快</button>
-                            <button type="button">慢</button>
-                            <button type="button">响</button>
-                            <button type="button">轻</button>
+                            <button type="button" @click="soundPitch = Math.min(12, soundPitch + 1)">快</button>
+                            <button type="button" @click="soundPitch = Math.max(-12, soundPitch - 1)">慢</button>
+                            <button type="button" @click="soundVolume = Math.min(100, soundVolume + 10)">响</button>
+                            <button type="button" @click="soundVolume = Math.max(0, soundVolume - 10)">轻</button>
                             <span class="scratch-sound-divider" />
-                            <button type="button">淡入</button>
-                            <button type="button">淡出</button>
-                            <button type="button">反向</button>
-                            <button type="button">机器人</button>
+                            <button type="button" disabled>淡入</button>
+                            <button type="button" disabled>淡出</button>
+                            <button type="button" disabled>反向</button>
+                            <button type="button" disabled>机器人</button>
                         </div>
                         <div class="scratch-sound-name">
                             <strong>{{ soundItems[selectedSoundIndex]?.name ?? '声音' }}</strong>
@@ -3210,7 +3212,8 @@ const switchCostume = (event: Event): void => {
                             >
                                 ▶
                             </button>
-                            <span>音量</span>
+                            <span>音量 {{ soundVolume }}</span>
+                            <span class="scratch-sound-pitch">音高 {{ soundPitch > 0 ? '+' : '' }}{{ soundPitch }}</span>
                             <input
                                 v-model.number="soundVolume"
                                 type="range"

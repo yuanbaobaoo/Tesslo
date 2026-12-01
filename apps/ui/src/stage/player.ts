@@ -299,14 +299,14 @@ export class Player {
      * @param md5ext - 素材键。
      * @param name - 声音名。
      */
-    public previewSound(md5ext: string, name: string, volume = 100): void {
+    public previewSound(md5ext: string, name: string, volume = 100, pitch = 0): void {
         this.audio?.handle({
             kind: 'play',
             targetId: 'preview',
             soundName: name,
             md5ext,
             volume,
-            pitch: 0,
+            pitch,
             pan: 0
         });
         // 解码/播放是异步的，稍后再把统计刷到 UI。
