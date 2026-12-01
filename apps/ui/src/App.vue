@@ -501,6 +501,26 @@ const exportHtml = async (): Promise<void> => {
  *
  * @param projectJson - 新的工程 JSON。
  */
+/** 修改作品名称。 */
+const renameProject = async (name: string): Promise<void> => {
+    const project = current.value;
+    if (project === null || name === '' || name === project.name) {
+        return;
+    }
+    current.value = {...project, name};
+    if (host === null) {
+        return;
+    }
+    hostError.value = '';
+    try {
+        const summary = await host.rename(project.id, name);
+        current.value = {...project, name: summary.name};
+        await refresh();
+    } catch (cause) {
+        hostError.value = cause instanceof Error ? cause.message : String(cause);
+    }
+};
+
 const updateProject = (projectJson: string): void => {
     const project = current.value;
     if (project === null) {
@@ -644,6 +664,7 @@ onMounted(async () => {
         @devices="openDevices"
         @export="exportSb3"
         @update="updateProject"
+        @rename="renameProject"
         @back="toLibrary"
     />
     <main

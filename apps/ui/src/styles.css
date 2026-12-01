@@ -2666,3 +2666,19 @@ button.sidebar__sound {
     opacity: 0.4;
     cursor: default;
 }
+
+.scratch-title-input {
+    width: 12rem;
+    border: 0;
+    background: transparent;
+    color: #fff;
+    font: inherit;
+    font-weight: 600;
+    text-align: center;
+    outline: none;
+}
+
+.scratch-title-input:focus {
+    background: rgba(255, 255, 255, 0.16);
+    border-radius: 4px;
+}

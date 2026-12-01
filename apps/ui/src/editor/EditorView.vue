@@ -73,6 +73,7 @@ const emit = defineEmits<{
     devices: [];
     export: [];
     update: [projectJson: string];
+    rename: [name: string];
 }>();
 
 // 舞台画布
@@ -2701,7 +2702,13 @@ const switchCostume = (event: Event): void => {
                 </button>
             </div>
             <div class="scratch-menu-bar__title">
-                <span>{{ props.name }}</span>
+                <input
+                    class="scratch-title-input"
+                    :value="props.name"
+                    aria-label="作品名称"
+                    @change="emit('rename', ($event.target as HTMLInputElement).value.trim())"
+                    @keydown.enter="($event.target as HTMLInputElement).blur()"
+                >
                 <small v-if="props.savedLabel">{{ props.savedLabel }}</small>
             </div>
             <div class="scratch-menu-bar__right">
