@@ -2598,3 +2598,13 @@ button.sidebar__sound {
     font-weight: 600;
     text-align: center;
 }
+
+.scratch-stage--small {
+    width: 23rem;
+    height: 17.25rem;
+}
+
+.scratch-stage-column--small {
+    width: 25rem;
+    flex-basis: 25rem;
+}

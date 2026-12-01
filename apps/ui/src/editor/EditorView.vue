@@ -223,6 +223,8 @@ const spriteThumbs = ref<Record<string, string>>({});
 const thumbUrls = new Set<string>();
 /** 舞台全屏。 */
 const stageFullscreen = ref(false);
+/** 小舞台模式。 */
+const stageSmall = ref(false);
 /** 当前造型预览 URL。 */
 const costumePreview = ref('');
 let costumePreviewUrl = '';
@@ -3009,7 +3011,7 @@ const switchCostume = (event: Event): void => {
                 </div>
             </section>
 
-            <section class="scratch-stage-column">
+            <section :class="['scratch-stage-column', {'scratch-stage-column--small': stageSmall}]">
                 <div class="scratch-stage-header">
                     <div class="scratch-stage-header__left">
                         <button
@@ -3034,6 +3036,18 @@ const switchCostume = (event: Event): void => {
                         </button>
                     </div>
                     <div class="scratch-stage-header__right">
+                        <button
+                            type="button"
+                            class="scratch-icon-button"
+                            :aria-label="stageSmall ? '大舞台' : '小舞台'"
+                            @click="stageSmall = !stageSmall"
+                        >
+                            <img
+                                class="scratch-icon-button__icon"
+                                :src="iconUrl(stageSmall ? 'large-stage.svg' : 'small-stage.svg')"
+                                alt=""
+                            >
+                        </button>
                         <button
                             type="button"
                             class="scratch-icon-button"
@@ -3091,7 +3105,7 @@ const switchCostume = (event: Event): void => {
                 </div>
 
                 <div
-                    :class="['scratch-stage', {'scratch-stage--fullscreen': stageFullscreen}]"
+                    :class="['scratch-stage', {'scratch-stage--fullscreen': stageFullscreen, 'scratch-stage--small': stageSmall}]"
                 >
                     <canvas
                         ref="canvas"
