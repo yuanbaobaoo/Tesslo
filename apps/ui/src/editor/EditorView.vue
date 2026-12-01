@@ -220,6 +220,38 @@ const visibleMonitors = computed(() => {
         });
 });
 
+/** 监视器右键菜单 ID。 */
+const monitorMenuId = ref('');
+
+/**
+ * 修改监视器显示模式。
+ *
+ * @param id - 监视器 ID。
+ * @param mode - default / large。
+ */
+const setMonitorMode = (id: string, mode: 'default' | 'large'): void => {
+    const monitor = (working.value.monitors ?? []).find(item => item.id === id);
+    if (monitor === undefined) {
+        return;
+    }
+    monitor.mode = mode;
+    monitorMenuId.value = '';
+    working.value = {...working.value};
+    emit('update', JSON.stringify(working.value));
+};
+
+/** 隐藏监视器。 */
+const hideMonitor = (id: string): void => {
+    const monitor = (working.value.monitors ?? []).find(item => item.id === id);
+    if (monitor === undefined) {
+        return;
+    }
+    monitor.visible = false;
+    monitorMenuId.value = '';
+    working.value = {...working.value};
+    emit('update', JSON.stringify(working.value));
+};
+
 /** 监视器拖动状态。 */
 const monitorDrag = ref<{id: string; startX: number; startY: number; x: number; y: number} | null>(null);
 
@@ -238,6 +270,9 @@ const submitAnswer = (): void => {
 };
 
 const startMonitorDrag = (event: PointerEvent, id: string): void => {
+    if (event.button !== 0) {
+        return;
+    }
     const monitor = (working.value.monitors ?? []).find(item => item.id === id);
     if (monitor === undefined) {
         return;
@@ -3414,12 +3449,23 @@ const switchCostume = (event: Event): void => {
                         <div
                             v-for="monitor in visibleMonitors"
                             :key="monitor.id"
-                            class="scratch-monitor"
+                            :class="['scratch-monitor', {'scratch-monitor--large': working.monitors?.find(item => item.id === monitor.id)?.mode === 'large'}]"
                             :style="{left: monitor.left, top: monitor.top}"
                             @pointerdown="startMonitorDrag($event, monitor.id)"
+                            @dblclick.stop="setMonitorMode(monitor.id, working.monitors?.find(item => item.id === monitor.id)?.mode === 'large' ? 'default' : 'large')"
+                            @contextmenu.prevent.stop="monitorMenuId = monitor.id"
                         >
                             <span>{{ monitor.name }}</span>
                             <b>{{ monitor.value }}</b>
+                            <div
+                                v-if="monitorMenuId === monitor.id"
+                                class="scratch-monitor-menu"
+                                @pointerdown.stop
+                            >
+                                <button type="button" @click="setMonitorMode(monitor.id, 'default')">默认</button>
+                                <button type="button" @click="setMonitorMode(monitor.id, 'large')">大字</button>
+                                <button type="button" @click="hideMonitor(monitor.id)">隐藏</button>
+                            </div>
                         </div>
                     </div>
                     <button

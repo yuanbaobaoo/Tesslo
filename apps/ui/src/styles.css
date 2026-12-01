@@ -2726,3 +2726,49 @@ button.sidebar__sound {
     font: inherit;
     font-size: 0.75rem;
 }
+
+.scratch-monitor--large {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+    min-width: 6rem;
+    padding: 0.25rem;
+    font-size: 0.75rem;
+}
+
+.scratch-monitor--large b {
+    padding: 0.2rem 0.5rem;
+    font-size: 1.125rem;
+}
+
+.scratch-monitor-menu {
+    position: absolute;
+    left: 0;
+    top: calc(100% + 4px);
+    z-index: 8;
+    display: flex;
+    flex-direction: column;
+    min-width: 5rem;
+    padding: 0.25rem;
+    border: 1px solid var(--t-ui-black-transparent);
+    border-radius: 0.25rem;
+    background: var(--t-ui-white);
+    box-shadow: var(--t-shadow-pop);
+    pointer-events: auto;
+}
+
+.scratch-monitor-menu button {
+    padding: 0.25rem 0.5rem;
+    border: 0;
+    border-radius: 0.2rem;
+    background: transparent;
+    color: var(--t-text-primary);
+    font: inherit;
+    font-size: 0.75rem;
+    text-align: left;
+    cursor: pointer;
+}
+
+.scratch-monitor-menu button:hover {
+    background: var(--t-ui-secondary);
+}
