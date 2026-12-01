@@ -126,13 +126,51 @@
 ![真机：造型 tab 内嵌画板（SVG 造型栅格化回填）](assets/ui-paint-costume-tab-2026-12-01.jpg)
 ![真机：画笔拖线自动保存为新造型，舞台同步显示](assets/ui-paint-brush-save-stage-2026-12-01.jpg)
 
+## 声音编辑器（2026-12-01 完成）
+
+声音 tab 从"试听页"改为与原型一致的 Scratch 3 声音编辑器，核心变化是
+**快/慢/响/轻/淡入/淡出/反向/机器人从试听参数改为破坏性编辑**（官方
+行为：改写采样并重编码 WAV，可撤销；播放只是预览）。
+
+- **布局照原型**（`docs/prototypes/scratch3/source.html` 声音页 + 截图
+  `screens/editor-sound.png`）：左列"声音"头 + ＋（打开声音库）、列表条目
+  图标/名称/时长 `m:ss`（官方 `computeChunkedRMS` 同款波形时长）、底部
+  "N 个声音"；工具条分组 `播放 重放 | 复制 粘贴 | 快 慢 响 轻 | 淡入 淡出
+  反向 机器人`，右端撤销/重做沿用画板的官方 undo/redo 图标；名称行左名
+  右 `0:00 / 0:00`；蓝色 RMS 柱状波形 + 橙色播放头；底部 `▶ 音量 ———`。
+- **编辑模型**：声音解码为 f32 交错采样（`.wav` 走 Rust 解码，`.mp3` 等走
+  WebAudio `decodeAudioData`），选区/剪贴板/撤销栈在 TS，DSP 在 Rust：
+  `audio-engine` 新增 `encode_wav`（16-bit PCM 单/双声道）与
+  `reverse / fade_in / fade_out / louder / softer / faster / slower / robot`
+  八个效果（按官方 `audio-effects.js` 与 `effects/{volume,fade,robot}-effect.js`
+  移植，faster/slower 用官方 `2^(4/12)` 速率与线性插值重采样，机器人是
+  50 Hz 环形调制器 + 高通 + 压缩器节点图的采样域移植），经 `audio-wasm`
+  新 ABI `tesslo_sound_effect / tesslo_sound_encode_wav` 暴露。编辑后重编码
+  为 WAV，按内容 MD5 生成新 `md5ext` 写盘（官方 `encodeAndAddSoundToVM`
+  语义），更新条目 `md5ext / rate / sampleCount`（名称不变）后走现有自动保存。
+- **波形交互**：点击设播放头、拖拽选区高亮、`播放` 从播放头/选区起点播且
+  播放头随进度移动、`重放` 从头播；`复制`（选区或整段）→ 会话剪贴板，
+  `粘贴` 在播放头插入 / 有选区替换，`Delete`/`Backspace` 删除选区，`Esc`
+  取消选区；声音 tab 内 `Ctrl/Cmd+Z`（±Shift）与 `Ctrl/Cmd+C/V` 归声音编辑器，
+  不与积木撤销互抢；撤销/重做快照栈上限 12（与画板一致）。
+- **与官方的刻意偏差**：官方效果后自动播放并保留换算后的选区，这里保留
+  换算选区但不自动播放（避免误触发声）；官方无选区粘贴到末尾，这里按原型
+  交互粘贴到播放头（缺播放头时仍贴末尾）；机器人压缩器的电平检测为逐样本
+  （官方按 256 样本块），边界行为一致。
+
+![浏览器：声音编辑器布局（列表/工具条/波形/音量）](assets/ui-sound-editor-browser-2026-12-01.jpg)
+![浏览器：拖拽选区高亮](assets/ui-sound-selection-browser-2026-12-01.jpg)
+![真机：反向生效（Meow 前轻后响镜像），撤销按钮可用](assets/ui-sound-reverse-device-2026-12-01.jpg)
+![真机：强杀重启后重开，波形仍是反向结果（自动保存持久化）](assets/ui-sound-persist-device-2026-12-01.jpg)
+
 ## 未完成（按优先级）
 
 1. **积木拖拽手感**：浏览器 CDP 可拖动整段脚本并吸附/插入；真机 `uitest drag`
    在 ArkWeb 上 pointermove 坐标异常，需真机鼠标/触摸手工复验（画板笔迹
    `uitest uiInput drag` 已验证可用，见造型编辑器一节）。
-2. **声音编辑器**：声音页有真实解码波形、试听、音量/音高、淡入/淡出；反向/
-   机器人禁用，波形不可编辑。（造型页画板已完成，见上节。）
+2. **声音编辑器**：✅ 完成（见"声音编辑器"一节）——快/慢/响/轻/淡入/淡出/
+   反向/机器人已是破坏性编辑并持久化；后续可选：静音/回声效果（官方有
+   `mute`/`echo`，原型工具条未画）、Shift+Delete 反选删除。
 3. **云存储**：探索 / 登录 / 加入 Tesslo / 评论仍是云端能力，页面上按原型
    渲染但置灰禁用（见"作品库"一节）；本地"我的作品 / 作品详情"两页已完成。
 4. **克隆体数量覆盖层**：Scratch 默认没有，可选。
@@ -178,3 +216,11 @@
 - **造型编辑器**（2026-12-01）：浏览器 CDP 全流程（画笔/直线/矩形/椭圆/填充/
   吸管/文本“你好”/选区拖移/Delete/撤销两步重做一步/自动保存后舞台显示）+
   真机链路（画笔拖线 → 自动保存为造型 造型32 → 舞台显示，见上节截图）
+- **声音编辑器**（2026-12-01）：浏览器 CDP 18 项断言全过（波形渲染/拖选高亮/
+  复制→播放头→粘贴时长增加/Delete 删选区/反向波形镜像/机器人·快·慢·响·轻·
+  淡入·淡出各点一次波形变化/撤销两步重做一步/播放头与时间随播放移动）；
+  Rust 侧 `encode_wav` round-trip 与八效果单测、`tests/runtime-wasm.test.ts`
+  "反向→编码→再解码首样本等于原末样本"、`tests/sound-engine.test.ts` 选区/
+  剪贴板/撤销栈/md5 单测；真机链路（新建作品 → 声音 tab 反向 → 自动保存
+  （`project.json` 条目换新 md5ext WAV、`sampleCount`/`rate` 更新）→ 强杀
+  重启 → 重开仍是反向结果，见上节截图；验证作品测完已删，用户原有作品未动）
