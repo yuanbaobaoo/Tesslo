@@ -2721,7 +2721,7 @@ button.sidebar__sound {
     padding: 0.25rem 0.625rem;
     border: 0;
     border-radius: 0.25rem;
-    background: var(--t-blue-primary);
+    background: var(--t-motion-primary);
     color: #fff;
     font: inherit;
     font-size: 0.75rem;

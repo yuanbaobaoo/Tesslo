@@ -396,6 +396,9 @@ const shapeOf = (element: BlockElement): 'stack' | 'hat' | 'c-head' | 'c-foot' =
             <g
                 v-for="(element, index) in rendered"
                 :key="index"
+                :data-script="element.scriptId"
+                :data-block="element.blockId"
+                :data-kind="element.kind"
             >
                 <text
                     v-if="element.kind === 'text'"
