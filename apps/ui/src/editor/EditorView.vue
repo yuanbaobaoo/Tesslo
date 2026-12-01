@@ -414,6 +414,7 @@ const previewedSound = ref('');
 const previewSound = (md5ext: string, name: string): void => {
     player?.previewSound(md5ext, name);
     previewedSound.value = name;
+    void loadWaveform(md5ext);
 };
 
 /** 变量积木（每个变量一组）。 */
@@ -571,6 +572,56 @@ const CATEGORY_COLORS: Readonly<Record<string, string>> = {
 /** 分类栏与积木标题用色。 */
 const categoryColor = (name: string): string => CATEGORY_COLORS[name] ?? '#855cd6';
 
+/** 官方图标 URL（相对打包根）。 */
+const iconUrl = (name: string): string => new URL(`icons/${name}`, document.baseURI).href;
+
+/** 声音波形柱高（0–100）。 */
+const waveform = ref<number[]>([]);
+/** 已算过的波形缓存（md5ext → 柱高）。 */
+const waveformCache = new Map<string, number[]>();
+
+/** 生成占位波形，避免无音频解码能力时空白。 */
+const fallbackWaveform = (seed: string): number[] =>
+    Array.from({length: 80}, (_, index) => 18 + ((index * 37 + seed.length * 11) % 62));
+
+/**
+ * 读取声音并生成波形柱高。
+ *
+ * @param md5ext - 声音素材名。
+ */
+const loadWaveform = async (md5ext: string): Promise<void> => {
+    if (md5ext === '') {
+        waveform.value = [];
+        return;
+    }
+    const cached = waveformCache.get(md5ext);
+    if (cached !== undefined) {
+        waveform.value = cached;
+        return;
+    }
+    try {
+        const bytes = await props.assets.get(md5ext);
+        const context = new AudioContext();
+        const buffer = await context.decodeAudioData(bytes.slice(0));
+        await context.close();
+        const data = buffer.getChannelData(0);
+        const bars: number[] = [];
+        const bucket = Math.max(1, Math.floor(data.length / 80));
+        for (let index = 0; index < 80; index += 1) {
+            let peak = 0;
+            const start = index * bucket;
+            for (let cursor = start; cursor < Math.min(start + bucket, data.length); cursor += 1) {
+                peak = Math.max(peak, Math.abs(data[cursor] ?? 0));
+            }
+            bars.push(Math.max(8, Math.round(peak * 100)));
+        }
+        waveformCache.set(md5ext, bars);
+        waveform.value = bars;
+    } catch {
+        waveform.value = fallbackWaveform(md5ext);
+    }
+};
+
 /** 预览里是否已经有 Rust 布局的文字（C 形积木可能没有）。 */
 const previewHasText = (elements: readonly BlockElement[]): boolean =>
     elements.some(element => element.kind === 'text' || (element.kind === 'slot' && element.text !== ''));
@@ -628,6 +679,15 @@ watch(() => working.value.targets, () => {
 watch([selectedIndex, () => selected.value?.currentCostume, () => working.value.targets], () => {
     void refreshCostumePreview();
 }, {deep: true});
+
+watch([selectedIndex, soundItems], () => {
+    const first = soundItems.value[0];
+    if (first !== undefined) {
+        void loadWaveform(first.md5ext);
+    } else {
+        waveform.value = [];
+    }
+}, {deep: true, immediate: true});
 
 watch(selectedIndex, () => {
     selectedBlock.value = null;
@@ -2293,6 +2353,11 @@ const switchCostume = (event: Event): void => {
                         :class="['scratch-tab', {'scratch-tab--active': activeTab === 'code'}]"
                         @click="activeTab = 'code'"
                     >
+                        <img
+                            class="scratch-tab__icon"
+                            :src="iconUrl('code.svg')"
+                            alt=""
+                        >
                         代码
                     </button>
                     <button
@@ -2300,6 +2365,11 @@ const switchCostume = (event: Event): void => {
                         :class="['scratch-tab', {'scratch-tab--active': activeTab === 'costume'}]"
                         @click="activeTab = 'costume'"
                     >
+                        <img
+                            class="scratch-tab__icon"
+                            :src="iconUrl('costumes.svg')"
+                            alt=""
+                        >
                         {{ isStage ? '背景' : '造型' }}
                     </button>
                     <button
@@ -2307,6 +2377,11 @@ const switchCostume = (event: Event): void => {
                         :class="['scratch-tab', {'scratch-tab--active': activeTab === 'sound'}]"
                         @click="activeTab = 'sound'"
                     >
+                        <img
+                            class="scratch-tab__icon"
+                            :src="iconUrl('sounds.svg')"
+                            alt=""
+                        >
                         声音
                     </button>
                 </div>
@@ -2606,13 +2681,34 @@ const switchCostume = (event: Event): void => {
                             <span>{{ costume }}</span>
                         </button>
                     </aside>
-                    <div class="scratch-asset-canvas">
-                        <img
-                            v-if="costumePreview"
-                            :src="costumePreview"
-                            :alt="costumes[selected?.currentCostume ?? 0] ?? '造型'"
-                        >
-                        <p>画板编辑器接入中，当前可预览/切换造型。</p>
+                    <div class="scratch-paint-editor">
+                        <div class="scratch-paint-tools">
+                            <button type="button" class="scratch-paint-tool scratch-paint-tool--active" title="选择">◹</button>
+                            <button type="button" class="scratch-paint-tool" title="画笔" @click="openPaint">✎</button>
+                            <button type="button" class="scratch-paint-tool" title="直线" @click="openPaint">╱</button>
+                            <button type="button" class="scratch-paint-tool" title="矩形" @click="openPaint">▭</button>
+                            <button type="button" class="scratch-paint-tool" title="椭圆" @click="openPaint">◯</button>
+                            <button type="button" class="scratch-paint-tool" title="文字" @click="openPaint">T</button>
+                            <button type="button" class="scratch-paint-tool" title="橡皮" @click="openPaint">◧</button>
+                            <button type="button" class="scratch-paint-tool" title="填充" @click="openPaint">◆</button>
+                        </div>
+                        <div class="scratch-paint-canvas">
+                            <div class="scratch-paint-checker">
+                                <img
+                                    v-if="costumePreview"
+                                    :src="costumePreview"
+                                    :alt="costumes[selected?.currentCostume ?? 0] ?? '造型'"
+                                >
+                            </div>
+                            <button
+                                type="button"
+                                class="scratch-paint-open"
+                                @click="openPaint"
+                            >
+                                打开画板
+                            </button>
+                            <p>选择画板工具后在弹窗中编辑当前造型。</p>
+                        </div>
                     </div>
                 </div>
 
@@ -2648,9 +2744,55 @@ const switchCostume = (event: Event): void => {
                             还没有声音
                         </p>
                     </aside>
-                    <div class="scratch-asset-canvas">
-                        <p v-if="previewedSound">正在试听：{{ previewedSound }}</p>
-                        <p v-else>选择一个声音试听；声音编辑器接入中。</p>
+                    <div class="scratch-sound-editor">
+                        <div class="scratch-sound-toolbar">
+                            <button type="button">撤销</button>
+                            <button type="button">重做</button>
+                            <span class="scratch-sound-divider" />
+                            <button type="button">复制</button>
+                            <button type="button">粘贴</button>
+                            <span class="scratch-sound-divider" />
+                            <button type="button">快</button>
+                            <button type="button">慢</button>
+                            <button type="button">响</button>
+                            <button type="button">轻</button>
+                            <span class="scratch-sound-divider" />
+                            <button type="button">淡入</button>
+                            <button type="button">淡出</button>
+                            <button type="button">反向</button>
+                            <button type="button">机器人</button>
+                        </div>
+                        <div class="scratch-sound-name">
+                            <strong>{{ soundItems[0]?.name ?? '声音' }}</strong>
+                            <span>{{ previewedSound ? `已试听 ${previewedSound}` : '0:00 / 0:00' }}</span>
+                        </div>
+                        <div class="scratch-waveform">
+                            <div class="scratch-waveform__bars">
+                                <span
+                                    v-for="(height, index) in waveform"
+                                    :key="index"
+                                    :style="{ height: `${height}%` }"
+                                />
+                            </div>
+                            <div class="scratch-waveform__playhead" />
+                        </div>
+                        <div class="scratch-sound-bottom">
+                            <button
+                                v-if="soundItems[0]"
+                                type="button"
+                                class="scratch-sound-play"
+                                @click="previewSound(soundItems[0].md5ext, soundItems[0].name)"
+                            >
+                                ▶
+                            </button>
+                            <span>音量</span>
+                            <input
+                                type="range"
+                                min="0"
+                                max="100"
+                                value="100"
+                            >
+                        </div>
                     </div>
                 </div>
             </section>
@@ -2664,7 +2806,11 @@ const switchCostume = (event: Event): void => {
                             aria-label="绿旗"
                             @click="start"
                         >
-                            <span aria-hidden="true">⚑</span>
+                            <img
+                                class="scratch-flag__icon"
+                                :src="iconUrl('green-flag.svg')"
+                                alt=""
+                            >
                         </button>
                         <button
                             type="button"
@@ -2672,7 +2818,7 @@ const switchCostume = (event: Event): void => {
                             aria-label="停止"
                             @click="stop"
                         >
-                            <span aria-hidden="true">■</span>
+                            <span class="scratch-stop__glyph" />
                         </button>
                     </div>
                     <div class="scratch-stage-header__right">
@@ -2683,7 +2829,11 @@ const switchCostume = (event: Event): void => {
                             :aria-pressed="state.turbo"
                             @click="toggleTurbo"
                         >
-                            ⚡
+                            <img
+                                class="scratch-icon-button__icon"
+                                :src="iconUrl('turbo.svg')"
+                                alt=""
+                            >
                         </button>
                         <button
                             v-if="selectedBlock !== null && canInsertSelected"
@@ -2719,7 +2869,11 @@ const switchCostume = (event: Event): void => {
                             aria-label="全屏舞台"
                             @click="toggleFullscreen"
                         >
-                            ⛶
+                            <img
+                                class="scratch-icon-button__icon"
+                                :src="iconUrl('fullscreen.svg')"
+                                alt=""
+                            >
                         </button>
                     </div>
                 </div>

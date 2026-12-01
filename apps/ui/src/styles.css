@@ -2249,3 +2249,230 @@ button.sidebar__sound {
     font-weight: 700;
     pointer-events: none;
 }
+
+/* Scratch 3 实现：官方图标、造型/声音编辑器 */
+.scratch-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.scratch-tab__icon {
+    width: 15px;
+    height: 15px;
+    object-fit: contain;
+    opacity: 0.7;
+}
+
+.scratch-tab--active .scratch-tab__icon {
+    opacity: 1;
+}
+
+.scratch-flag,
+.scratch-stop {
+    padding: 6px;
+}
+
+.scratch-flag__icon,
+.scratch-icon-button__icon {
+    display: block;
+    width: 18px;
+    height: 18px;
+    object-fit: contain;
+}
+
+.scratch-stop__glyph {
+    display: block;
+    width: 12px;
+    height: 12px;
+    border-radius: 2px;
+    background: var(--t-red-primary);
+}
+
+.scratch-paint-editor {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+}
+
+.scratch-paint-tools {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 0 0 48px;
+    padding: 6px 0;
+    align-items: center;
+    border-right: 1px solid var(--t-ui-black-transparent);
+    background: var(--t-ui-white);
+}
+
+.scratch-paint-tool {
+    width: 34px;
+    height: 34px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--t-text-primary);
+    font-size: 15px;
+    cursor: pointer;
+}
+
+.scratch-paint-tool:hover,
+.scratch-paint-tool--active {
+    border-color: var(--t-ui-black-transparent);
+    background: var(--t-ui-secondary);
+}
+
+.scratch-paint-canvas {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    padding: 1rem;
+    color: var(--t-text-primary-transparent);
+    font-size: 0.75rem;
+}
+
+.scratch-paint-checker {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: min(520px, 82%);
+    aspect-ratio: 4 / 3;
+    border: 1px solid var(--t-ui-black-transparent);
+    background:
+        linear-gradient(45deg, #e8e8e8 25%, transparent 25%) 0 0 / 24px 24px,
+        linear-gradient(45deg, transparent 75%, #e8e8e8 75%) 0 0 / 24px 24px,
+        linear-gradient(45deg, transparent 75%, #e8e8e8 75%) -12px 12px / 24px 24px,
+        linear-gradient(45deg, #e8e8e8 25%, #fff 25%) -12px 12px / 24px 24px;
+}
+
+.scratch-paint-checker img {
+    width: 34%;
+    max-height: 72%;
+    object-fit: contain;
+}
+
+.scratch-paint-open {
+    padding: 0.375rem 0.75rem;
+    border: 1px solid var(--t-ui-black-transparent);
+    border-radius: 4px;
+    background: var(--t-ui-white);
+    color: var(--t-text-primary);
+    font: inherit;
+    font-size: 0.75rem;
+    cursor: pointer;
+}
+
+.scratch-sound-editor {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-width: 0;
+    padding: 0.5rem;
+}
+
+.scratch-sound-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    padding: 6px;
+    border-radius: 6px;
+    background: var(--t-ui-white);
+    box-shadow: 0 0 0 1px var(--t-ui-black-transparent);
+}
+
+.scratch-sound-toolbar button {
+    padding: 5px 8px;
+    border: 1px solid var(--t-ui-black-transparent);
+    border-radius: 4px;
+    background: var(--t-ui-white);
+    font: inherit;
+    font-size: 0.6875rem;
+    cursor: pointer;
+}
+
+.scratch-sound-divider {
+    width: 1px;
+    height: 20px;
+    margin: 0 4px;
+    background: var(--t-ui-black-transparent);
+}
+
+.scratch-sound-name {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 4px;
+    font-size: 0.75rem;
+}
+
+.scratch-sound-name span {
+    color: var(--t-text-primary-transparent);
+    font-size: 0.6875rem;
+}
+
+.scratch-waveform {
+    position: relative;
+    display: flex;
+    align-items: center;
+    flex: 1;
+    min-height: 200px;
+    overflow: hidden;
+    border: 1px solid var(--t-ui-black-transparent);
+    border-radius: 6px;
+    background: var(--t-ui-white);
+}
+
+.scratch-waveform__bars {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    width: 100%;
+    height: 70%;
+    padding: 0 20px;
+}
+
+.scratch-waveform__bars span {
+    flex: 1;
+    min-width: 2px;
+    border-radius: 2px;
+    background: var(--t-motion-primary);
+}
+
+.scratch-waveform__playhead {
+    position: absolute;
+    top: 8px;
+    bottom: 8px;
+    left: 42%;
+    width: 2px;
+    background: var(--t-red-primary);
+}
+
+.scratch-sound-bottom {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 6px;
+    font-size: 0.6875rem;
+}
+
+.scratch-sound-bottom input[type='range'] {
+    flex: 1;
+    max-width: 220px;
+}
+
+.scratch-sound-play {
+    width: 34px;
+    height: 34px;
+    border: 1px solid var(--t-ui-black-transparent);
+    border-radius: 50%;
+    background: var(--t-ui-white);
+    color: var(--t-motion-primary);
+    cursor: pointer;
+}
