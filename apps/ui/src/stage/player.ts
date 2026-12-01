@@ -316,6 +316,18 @@ export class Player {
     }
 
     /**
+     * 设置变量值（监视器滑杆）。
+     *
+     * @param id - 变量 ID。
+     * @param value - 新数值。
+     */
+    public setVariable(id: string, value: number): void {
+        this.session?.setVariable(id, value);
+        this.drawOnce();
+        this.emit('');
+    }
+
+    /**
      * 回答「询问并等待」。
      *
      * @param text - 回答文本。

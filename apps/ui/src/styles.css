@@ -2772,3 +2772,15 @@ button.sidebar__sound {
 .scratch-monitor-menu button:hover {
     background: var(--t-ui-secondary);
 }
+
+.scratch-monitor--slider {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+    min-width: 7rem;
+}
+
+.scratch-monitor--slider input[type='range'] {
+    width: 100%;
+    margin: 0;
+}

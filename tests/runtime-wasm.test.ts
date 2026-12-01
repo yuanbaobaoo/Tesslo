@@ -412,6 +412,25 @@ test('wasm 通路：原地补丁大小/显示且不重置步数', async () => {
     assert.equal(sprite.visible, false);
 });
 
+test('wasm 通路：监视器滑杆设置变量', async () => {
+    const project = JSON.stringify({
+        targets: [
+            {isStage: true, name: 'Stage', id: 'stage', blocks: {},
+             variables: {v: ['分数', 0]}, currentCostume: 0, volume: 100, layerOrder: 0},
+            {isStage: false, name: 'Sprite1', id: 'sprite1',
+             x: 0, y: 0, direction: 90, size: 100, visible: true,
+             currentCostume: 0, volume: 100, layerOrder: 1, blocks: {}}
+        ]
+    });
+    const session = await CoreSession.create(readFileSync(wasmPath));
+    session.loadProject(project);
+    assert.equal(session.setVariable('v', 42), true);
+    const stage = session.frame().targets.find(target => target.id === 'stage');
+    assert.ok(stage);
+    assert.equal(stage.variables['v'], '42');
+    assert.equal(session.setVariable('missing', 1), false);
+});
+
 test('wasm 通路：询问问题、回答后继续', async () => {
     const project = JSON.stringify({
         targets: [

@@ -651,6 +651,34 @@ pub unsafe extern "C" fn tesslo_patch_target(
     })
 }
 
+/// 设置变量值。
+///
+/// # Safety
+///
+/// 指针必须指向有效 wasm 线性内存。
+/// @returns 0 成功；3 未加载；4 未找到。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tesslo_set_variable(pointer: *const u8, length: usize, value: f64) -> i32 {
+    if pointer.is_null() {
+        return 4;
+    }
+    // SAFETY: 调用方保证区间在 wasm 线性内存内。
+    let id = std::str::from_utf8(unsafe { std::slice::from_raw_parts(pointer, length) });
+    let Ok(id) = id else {
+        return 4;
+    };
+    STATE.with(|state| match state.borrow_mut().runtime.as_mut() {
+        Some(runtime) => {
+            if runtime.set_variable_value(id, value) {
+                0
+            } else {
+                4
+            }
+        }
+        None => 3,
+    })
+}
+
 /// 原地更新角色旋转方式。
 ///
 /// # Safety

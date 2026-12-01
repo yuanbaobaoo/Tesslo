@@ -29,6 +29,8 @@ export interface CoreExports {
     tesslo_set_turbo(on: number): number;
     /** 回答「询问并等待」。 */
     tesslo_answer(pointer: number, length: number): number;
+    /** 设置变量值。 */
+    tesslo_set_variable(pointer: number, length: number, value: number): number;
     /** 读取当前问题（返回字节数）。 */
     tesslo_ask_question(): number;
     /** 当前问题字节地址。 */
@@ -654,6 +656,25 @@ export class CoreSession {
         if (code !== 0) {
             throw new CoreError(`绿旗失败（返回码 ${code}）`, code);
         }
+    }
+
+    /**
+     * 设置变量值（监视器滑杆）。
+     *
+     * @param id - 变量 ID。
+     * @param value - 新数值。
+     * @returns 是否成功。
+     */
+    public setVariable(id: string, value: number): boolean {
+        const bytes = new TextEncoder().encode(id);
+        const pointer = this.exports.tesslo_alloc(bytes.length);
+        if (pointer === 0) {
+            return false;
+        }
+        new Uint8Array(this.exports.memory.buffer, pointer, bytes.length).set(bytes);
+        const code = this.exports.tesslo_set_variable(pointer, bytes.length, value);
+        this.exports.tesslo_free(pointer, bytes.length);
+        return code === 0;
     }
 
     /**

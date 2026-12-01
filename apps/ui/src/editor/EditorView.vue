@@ -47,6 +47,8 @@ interface ProjectJson {
         y?: number;
         variable?: string;
         spriteName?: string | null;
+        sliderMin?: number;
+        sliderMax?: number;
     }>;
     [key: string]: unknown;
 }
@@ -214,6 +216,9 @@ const visibleMonitors = computed(() => {
                 id,
                 name,
                 value: live[id] ?? String(fallback ?? 0),
+                mode: monitor.mode ?? 'default',
+                min: monitor.sliderMin ?? 0,
+                max: monitor.sliderMax ?? 100,
                 left: `${((monitor.x ?? 5) / 480) * 100}%`,
                 top: `${((monitor.y ?? 5) / 360) * 100}%`
             };
@@ -229,7 +234,7 @@ const monitorMenuId = ref('');
  * @param id - 监视器 ID。
  * @param mode - default / large。
  */
-const setMonitorMode = (id: string, mode: 'default' | 'large'): void => {
+const setMonitorMode = (id: string, mode: 'default' | 'large' | 'slider'): void => {
     const monitor = (working.value.monitors ?? []).find(item => item.id === id);
     if (monitor === undefined) {
         return;
@@ -238,6 +243,30 @@ const setMonitorMode = (id: string, mode: 'default' | 'large'): void => {
     monitorMenuId.value = '';
     working.value = {...working.value};
     emit('update', JSON.stringify(working.value));
+};
+
+/**
+ * 拖动监视器滑杆。
+ *
+ * @param id - 变量 ID。
+ * @param event - 输入事件。
+ */
+const setMonitorValue = (id: string, event: Event): void => {
+    const value = Number((event.target as HTMLInputElement).value);
+    if (!Number.isFinite(value)) {
+        return;
+    }
+    player?.setVariable(id, value);
+    const project = cloneProject();
+    for (const target of project.targets) {
+        const entry = (target.variables ?? {})[id];
+        if (Array.isArray(entry)) {
+            entry[1] = value;
+            break;
+        }
+    }
+    working.value = project;
+    emit('update', JSON.stringify(project));
 };
 
 /** 隐藏监视器。 */
@@ -3449,14 +3478,25 @@ const switchCostume = (event: Event): void => {
                         <div
                             v-for="monitor in visibleMonitors"
                             :key="monitor.id"
-                            :class="['scratch-monitor', {'scratch-monitor--large': working.monitors?.find(item => item.id === monitor.id)?.mode === 'large'}]"
+                            :class="['scratch-monitor', `scratch-monitor--${monitor.mode}`]"
                             :style="{left: monitor.left, top: monitor.top}"
                             @pointerdown="startMonitorDrag($event, monitor.id)"
                             @dblclick.stop="setMonitorMode(monitor.id, working.monitors?.find(item => item.id === monitor.id)?.mode === 'large' ? 'default' : 'large')"
                             @contextmenu.prevent.stop="monitorMenuId = monitor.id"
                         >
-                            <span>{{ monitor.name }}</span>
-                            <b>{{ monitor.value }}</b>
+                            <span>
+                                {{ monitor.name }}
+                                <template v-if="monitor.mode === 'slider'">· {{ monitor.value }}</template>
+                            </span>
+                            <b v-if="monitor.mode !== 'slider'">{{ monitor.value }}</b>
+                            <input
+                                v-else
+                                type="range"
+                                :min="monitor.min"
+                                :max="monitor.max"
+                                :value="Number(monitor.value)"
+                                @input="setMonitorValue(monitor.id, $event)"
+                            >
                             <div
                                 v-if="monitorMenuId === monitor.id"
                                 class="scratch-monitor-menu"
@@ -3464,6 +3504,7 @@ const switchCostume = (event: Event): void => {
                             >
                                 <button type="button" @click="setMonitorMode(monitor.id, 'default')">默认</button>
                                 <button type="button" @click="setMonitorMode(monitor.id, 'large')">大字</button>
+                                <button type="button" @click="setMonitorMode(monitor.id, 'slider')">滑杆</button>
                                 <button type="button" @click="hideMonitor(monitor.id)">隐藏</button>
                             </div>
                         </div>

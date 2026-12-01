@@ -263,6 +263,20 @@ impl Runtime {
         true
     }
 
+    /// 设置变量值（监视器滑杆等宿主交互）。
+    ///
+    /// @param id - 变量 ID。
+    /// @param value - 新数值。
+    /// @returns 找到并更新时为 true。
+    pub fn set_variable_value(&mut self, id: &str, value: f64) -> bool {
+        for target in &mut self.targets {
+            if target.set_variable(id, crate::value::Value::Num(value)) {
+                return true;
+            }
+        }
+        false
+    }
+
     /// 原地更新角色旋转方式（不重启线程）。
     ///
     /// @param id - 目标 ID。
