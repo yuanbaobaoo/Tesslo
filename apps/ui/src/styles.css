@@ -2057,7 +2057,32 @@ button.sidebar__sound {
     font-size: 0.625rem;
 }
 
-@media (max-width: 1024px) {
+@media (max-width: 1200px) {
+    .scratch-editor__main {
+        grid-template-columns: 3.5rem 11.5rem minmax(0, 1fr);
+    }
+
+    .scratch-stage-column {
+        width: 25rem;
+        flex-basis: 25rem;
+        padding: 0 0.5rem 0.5rem;
+    }
+
+    .scratch-stage {
+        width: 23rem;
+        height: 17.25rem;
+    }
+
+    .scratch-menu-bar__title small {
+        display: none;
+    }
+
+    .scratch-sprite-info__grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 900px) {
     .scratch-body {
         flex-direction: column;
         overflow-y: auto;
@@ -2069,6 +2094,7 @@ button.sidebar__sound {
 
     .scratch-stage-column {
         width: 100%;
+        flex-basis: auto;
         border-left: 0;
     }
 
