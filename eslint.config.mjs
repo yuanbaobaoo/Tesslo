@@ -51,7 +51,8 @@ export default tseslint.config(
             '**/oh_modules/**',
             'packages/scratch-link/**',
             'apps/desktop/gen/**',
-            '.pnpm-store/**'
+            '.pnpm-store/**',
+            'docs/prototypes/**'
         ]
     },
     eslint.configs.recommended,
