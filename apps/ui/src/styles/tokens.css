@@ -25,6 +25,12 @@
     --t-red-primary: #ff661a;
     --t-error-primary: #ff8c1a;
 
+    /* 教程步骤卡配色（scratch-gui css/colors.css 的 extensions 系列） */
+    --t-extensions-primary: #0fbd8c;
+    --t-extensions-tertiary: #0b8e69;
+    --t-extensions-transparent: rgba(15, 189, 140, 0.35);
+    --t-ui-white-transparent: rgba(255, 255, 255, 0.25);
+
     /* —— 字号/字体（Scratch menu-bar 与 modal 同族） —— */
     --t-font-family: 'Helvetica Neue', Helvetica, Arial, 'PingFang SC',
         'HarmonyOS Sans SC', 'Microsoft YaHei', sans-serif;

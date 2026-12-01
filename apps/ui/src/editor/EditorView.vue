@@ -6,6 +6,9 @@ import type {BlockElement} from '@tesslo/runtime';
 import {Player, type PlayerState} from '../stage/player.ts';
 import BlockCanvas from './BlockCanvas.vue';
 import BlockPreview from './BlockPreview.vue';
+import TutorialCards from './TutorialCards.vue';
+import TutorialsLibrary from './TutorialsLibrary.vue';
+import {findTutorialDeck} from './tutorials/decks.ts';
 import {mimeOf, type AssetCache} from '../stage/assets.ts';
 import {
     libraryAssetUrl,
@@ -110,6 +113,18 @@ const library = ref<MediaLibrary | null>(null);
 const picker = ref<'sprite' | 'backdrop' | 'costume' | 'sound' | null>(null);
 // 素材搜索词
 const pickerQuery = ref('');
+// 教程库弹层是否打开
+const tutorialsOpen = ref(false);
+// 当前打开的教程 id；null 表示未打开步骤卡
+const activeDeckId = ref<string | null>(null);
+// 步骤卡当前步骤下标
+const activeStep = ref(0);
+// 步骤卡是否展开（收起时只留头部）
+const cardsExpanded = ref(true);
+// 当前步骤卡对应的教程
+const activeDeck = computed(() =>
+    activeDeckId.value === null ? undefined : findTutorialDeck(activeDeckId.value)
+);
 // 新角色/造型 ID 的自增序号
 let nextTarget = 0;
 // 新积木 ID 的自增序号
@@ -1404,6 +1419,15 @@ watch(() => props.paused, paused => {
 /** 撤销/重做快捷键（输入控件内不拦截）。 */
 const onEditorKey = (event: KeyboardEvent): void => {
     if (event.key === 'Escape') {
+        // Esc 逐层关闭：先步骤卡，再教程库弹层，最后各菜单/选择器
+        if (activeDeckId.value !== null) {
+            closeCards();
+            return;
+        }
+        if (tutorialsOpen.value) {
+            closeTutorials();
+            return;
+        }
         openMenu.value = null;
         spriteMenuOpen.value = false;
         spriteMenuIndex.value = null;
@@ -1797,6 +1821,53 @@ const openPicker = async (mode: 'sprite' | 'backdrop' | 'costume' | 'sound'): Pr
     } catch (cause) {
         failure.value = cause instanceof Error ? cause.message : String(cause);
     }
+};
+
+/** 打开教程库弹层。 */
+const openTutorials = (): void => {
+    tutorialsOpen.value = true;
+};
+
+/** 步骤卡“全部教程”：打开教程库并关闭步骤卡（对齐官方 onShowAll）。 */
+const showAll = (): void => {
+    closeCards();
+    openTutorials();
+};
+
+/**
+ * 从教程库选中教程：关闭弹层并打开步骤卡。
+ *
+ * @param deckId - 官方 deck id。
+ */
+const activateDeck = (deckId: string): void => {
+    tutorialsOpen.value = false;
+    activeDeckId.value = deckId;
+    activeStep.value = 0;
+    cardsExpanded.value = true;
+};
+
+/** 关闭教程库弹层（不影响已打开的步骤卡）。 */
+const closeTutorials = (): void => {
+    tutorialsOpen.value = false;
+};
+
+/** 关闭步骤卡。 */
+const closeCards = (): void => {
+    activeDeckId.value = null;
+};
+
+/** 步骤卡：下一步。 */
+const nextStep = (): void => {
+    const deck = activeDeck.value;
+    if (deck === undefined) {
+        return;
+    }
+    activeStep.value = Math.min(activeStep.value + 1, deck.steps.length - 1);
+};
+
+/** 步骤卡：上一步。 */
+const prevStep = (): void => {
+    activeStep.value = Math.max(activeStep.value - 1, 0);
 };
 
 /** 添加角色。 */
@@ -2907,9 +2978,9 @@ const switchCostume = (event: Event): void => {
                 <button
                     type="button"
                     class="scratch-menu-item"
-                    @click="emit('devices')"
+                    @click="openTutorials()"
                 >
-                    设备
+                    教程
                 </button>
             </div>
             <div class="scratch-menu-bar__title">
@@ -2923,6 +2994,13 @@ const switchCostume = (event: Event): void => {
                 <small v-if="props.savedLabel">{{ props.savedLabel }}</small>
             </div>
             <div class="scratch-menu-bar__right">
+                <button
+                    type="button"
+                    class="scratch-menu-item"
+                    @click="emit('devices')"
+                >
+                    设备
+                </button>
                 <button
                     type="button"
                     class="scratch-menu-item"
@@ -3751,6 +3829,14 @@ const switchCostume = (event: Event): void => {
                             <button
                                 type="button"
                                 class="scratch-round-button"
+                                title="添加角色"
+                                @click="openPicker('sprite')"
+                            >
+                                ＋
+                            </button>
+                            <button
+                                type="button"
+                                class="scratch-round-button"
                                 :title="isStage ? '添加背景' : '添加造型'"
                                 @click="openPicker(isStage ? 'backdrop' : 'costume')"
                             >
@@ -4021,5 +4107,24 @@ const switchCostume = (event: Event): void => {
                 />
             </div>
         </div>
+
+        <!-- 教程库弹层与步骤卡（fixed 定位，Esc 逐层关闭） -->
+        <TutorialsLibrary
+            v-if="tutorialsOpen"
+            @select="activateDeck"
+            @close="closeTutorials"
+        />
+        <TutorialCards
+            v-if="activeDeck"
+            :deck="activeDeck"
+            :step="activeStep"
+            :expanded="cardsExpanded"
+            @close="closeCards"
+            @shrink-expand="cardsExpanded = !cardsExpanded"
+            @show-all="showAll"
+            @next="nextStep"
+            @prev="prevStep"
+            @activate="activateDeck"
+        />
     </main>
 </template>
