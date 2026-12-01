@@ -11,6 +11,354 @@
 >   鸿蒙模拟器跑通（见"验证记录"）。
 > · 功能侧（Git、积木与代码）见 [P3-features.md](P3-features.md)。
 
+
+---
+
+# 交付交接（2026-12-01，暂停点）
+
+> 这一节是给接手 AI 的**现场交接**，优先级高于本文件下面的旧架构叙述。
+> 用户已明确暂停当前实现任务，要求把现场整理给另一个 AI 接手。
+> 接手前先读这一节，再按需读 `docs/plans/UI-scratch-parity.md` 和源码。
+
+## 0. 当前任务与用户原话
+
+**当前 objective（session goal）**：
+
+> 可以，现在这套 UI 开始实现
+
+这里的“这套 UI”指**已经审核通过的 Scratch 3 高保真原型对应到真实编辑器**，
+不是重新设计一套 Tesslo 风格 UI。目标是把 `apps/ui` 做成 Scratch 3
+（scratch-gui）的页面结构、视觉、交互；引擎/格式仍用 Tesslo 自研 Rust 栈。
+
+用户对本阶段的原话（务必按这个标准判断）：
+
+- “你完全是在自己搞啊，我说了，我们要复刻 scratch，你搞出来的交互 UI
+  怎么都和 scratch 不一样了？……原型页面你要抄 Scratch3 的啊”
+- “该对齐的，你给我对齐。”
+- “先暂停，我要求，先画 HTML 原型，我们把原型定好，再去做实际的页面开发。
+  你参考 scratch3 的所有 UI 页面，给我出一版原型出来，我审核”
+- “素材怎么都不显示？我要的是高保真原型，另外，素材资源能沿用的都应该
+  沿用scratch 的素材资源啊”
+- “这些按钮、图标、积木 样式明显与 scratch 不一致”
+- 原型审核后：“可以，现在这套 UI 开始实现”
+- 本次暂停：“我先暂停你的任务，你整理一下现场和任务说明以及前因后果放到
+  @docs/plans/P3-engine.md 里面，我要交付给另外的 AI 来做”
+
+**判断标准**：任何新页面/按钮/图标/积木，先找 scratch-gui 的对应实现或
+官方素材；不要凭感觉发明布局。用户会直接拿 Scratch3 截图对照。
+
+## 1. 前因后果（项目走到哪里了）
+
+1. 原始任务是 P3 引擎：
+   - Rust 自研运行引擎（`packages/core`），wasm32 给 WebView，
+     原生核心链接进 Tauri。
+   - `.sb3` / project.json / 官方 opcode / 扩展 ABI 兼容。
+   - Tauri + Vue 3 壳，鸿蒙模拟器完整验证，遵循 `.agent/coding-rules.md`。
+2. 引擎、格式、wasm、Tauri-OHOS 打包已在此前阶段落地；本阶段焦点是
+   **编辑器 UI**。
+3. 用户发现早期 UI 是自创工作台，不是 Scratch，强烈要求重做；于是先做了
+   **HTML 高保真原型**：
+   - `docs/prototypes/scratch3/index.html`（单文件，所有素材 data URI 内嵌）
+   - 源文件：`source.html` / `styles.css` / `app.js` / `assets/`
+   - 生成：`python3 docs/prototypes/scratch3/build_standalone.py`
+   - 页面：代码 / 造型 / 声音 / 全屏 / 角色库 / 背景库 / 项目页 / 作品库
+   - 官方素材：18 个角色、6 个背景、官方 UI 图标
+4. 原型经用户审核后，开始把原型逐块落到真实 `apps/ui`。
+5. 当前代码已经具备完整编辑器骨架、积木 SVG、舞台/角色面板、造型/声音
+   编辑器、变量监视器、询问输入、撤销/重做等；仍有若干 UI/交互没对齐，
+   见第 5 节。
+
+## 2. 仓库与运行架构（接手必读）
+
+工作区：`/Users/Shared/codes/personal/tesslo`
+
+- `apps/ui`：Vue 3 + TS + Vite，编辑器/播放器/作品库。
+- `apps/desktop`：Tauri 2 壳；鸿蒙生成工程在
+  `apps/desktop/gen/ohos`；包名 `com.tesslo.desktop`，ability
+  `EntryAbility`。
+- `packages/core`：Rust 运行时（模型/调度/编译/原语）。
+- `packages/core-wasm`：wasm C ABI 出口。
+- `packages/runtime`：TS 侧 wasm 封装（`CoreSession`、帧解析）。
+- `packages/blocks`：Rust 积木布局，输出 wasm 显示列表。
+- `packages/formats`：`.sb3` / `.tess` 容器。
+- `packages/platform-adapter`：桌面 host（项目库、素材、文件对话框）。
+- `apps/host` 已删除（旧 ArkTS 壳）；`vendor/scratch` 已删除，只作为 git
+  历史参考（tag `pre-d5-host-delete`）。
+- 本阶段 UI 主要文件：
+  - `apps/ui/src/editor/EditorView.vue`（主编辑器，体量很大）
+  - `apps/ui/src/editor/BlockCanvas.vue`
+  - `apps/ui/src/editor/BlockPreview.vue`
+  - `apps/ui/src/editor/block-shape.ts`
+  - `apps/ui/src/styles.css`
+  - `apps/ui/src/stage/player.ts`、`audio.ts`
+  - `apps/ui/src/App.vue`
+  - `apps/ui/public/icons/`、`apps/ui/public/library/`
+- 关键文档：
+  - `docs/plans/UI-scratch-parity.md`：Scratch 对齐清单 + 截图（有部分
+    旧描述已过时，以本交接和源码为准）
+  - `docs/plans/P3-engine.md`：本文件（旧架构 + 本交接）
+  - `docs/prototypes/scratch3/README.md`：原型说明
+  - 截图目录：`docs/plans/assets/`
+
+## 3. 本阶段已完成（按功能）
+
+> 提交号是历史锚点；当前 HEAD 见第 8 节。不要假设所有提交都包含在本机
+> 当前 HAP 里。
+
+### 3.1 布局 / 菜单 / 舞台
+- 紫色 3rem 顶栏：TESSLO、文件/编辑/设备、项目名、保存状态、历史/播放/
+  作品库。
+- 左积木区 + 右舞台列；代码/造型/声音三 tab。
+- 舞台 480×360、圆角、绿旗/停止/加速/全屏，官方图标。
+- 小舞台/大舞台切换；全屏模式；变量监视器叠在舞台上。
+- 响应式：>1200 完整两栏；900–1200 仍两栏并缩舞台/调色板；<900 纵向堆叠。
+- 作品名可就地重命名（`project_rename`）。
+
+### 3.2 积木
+- Rust 布局 → wasm → `BlockCanvas` SVG。
+- 栈块顶部凹槽、底部凸起；帽子圆顶；C 形头/底栏 + 左竖梁。
+- 调色板和画布共用 `block-shape.ts`。
+- 选中虚线框、插入/拆出/删除工具条。
+- 调色板新增“询问并等待”“回答”等。
+- 撤销/重做（菜单 + Ctrl/Cmd+Z、Shift+Ctrl/Cmd+Z），历史栈 + 重做栈。
+- `BlockCanvas` 的 `<g>` 带 `data-script` / `data-block` / `data-kind`，
+  用于排查 C 形几何（可保留）。
+- 已知：两段脚本重叠时视觉上像 C 头/底错位；DOM `getBBox` 已证明同一
+  C 头/底宽度一致（138/138、224.4/224.4）。不是路径宽度 bug。
+
+### 3.3 角色面板 / 角色
+- 角色信息：名字、显示、x/y、大小、方向、旋转方式、造型下拉。
+- 旋转方式：任意旋转/左右翻转/不旋转；实时 patch 引擎
+  `tesslo_patch_rotation_style`，写回工程。
+- 5 列角色卡片 + 缩略图（首个造型）。
+- 右下角浮动“＋”添加菜单（2×2）：素材库 / 绘制 / 上传 / 随机。
+  - 绘制：创建空白角色并打开画板。
+  - 上传：系统文件选择器，SVG/PNG/JPG，自动算旋转中心。
+  - 随机：素材库随机角色。
+- 角色卡片右键/长按：复制角色、删除角色。
+  - 复制深拷贝 blocks/variables/costumes/sounds，唯一名字、置顶、选中。
+  - 舞台卡片不弹菜单。
+- 模拟器已验证：长按菜单、复制出 `Sprite12`、删除恢复单角色。
+
+### 3.4 造型 / 声音
+- 造型 tab：造型列表、选中、复制、删除（最后一个禁用删除）、竖直画板
+  工具条、棋盘预览、打开画板弹窗。
+- 画板工具预选：画笔/矩形/椭圆/橡皮/填充；画板内对应工具激活。
+- 声音 tab：
+  - 列表选中、复制、删除。
+  - 真实 WAV 解码波形（失败回退占位）。
+  - 试听、音量、音高（快/慢 ±半音，响/轻 ±10）。
+  - 淡入/淡出：WebAudio `GainNode` 包络；为避开 AudioWorklet 无包络，
+    带 fade 的试听强制走 WebAudio 缓冲路径。
+  - 反向/机器人仍禁用。
+- 限制：画板仍是基础弹窗，不是完整 Scratch 画板；波形不可编辑。
+
+### 3.5 舞台覆盖层 / 询问
+- 变量监视器：
+  - 新建变量自动写 `monitors`，舞台显示“名字 + 橙色数值”。
+  - 实时读运行帧变量。
+  - 可拖动改坐标。
+  - 右键：默认 / 大字 / 滑杆 / 隐藏；双击默认/大字切换。
+  - 滑杆模式通过 `tesslo_set_variable` 写引擎变量，并同步工程初值。
+- 询问并等待：
+  - 引擎已有 `Ask` 指令；新增 wasm `tesslo_ask_question(_ptr/_len)`。
+  - `CoreSession.askQuestion()`、`Player.answer()`。
+  - 舞台底部显示问题/输入框/确认按钮；回答后线程继续。
+  - 修复确认按钮不可见：原 CSS `--t-blue-primary` 不存在，改
+    `--t-motion-primary`。
+  - 提交改为显式读取 input DOM 值 + 直接 click + 提交后强制
+    `session.tick(performance.now())`。
+  - **浏览器完整链路已验证**：询问 → 输入“小明” → 确认 → 线程继续 →
+    角色气泡显示“小明”。
+  - **模拟器只验证到**：问题/输入框/蓝色确认按钮显示；输入注入和点击
+    确认在 ArkWeb 上不稳定，未稳定完成提交链路。这是当前首要待修。
+
+### 3.6 其它
+- 变量/列表暂无列表监视器。
+- 已实现 Esc 关闭菜单/弹层、Ctrl/Cmd+S 保存快捷键（已提交
+  `fb4598c`；Esc 在浏览器验证，Ctrl+S 走同一 keydown 通路）。
+- 模拟器验证过：小舞台、角色添加四项、变量监视器、角色复制/删除、
+  询问覆盖层外观。
+
+## 4. 验证方式与证据
+
+### 浏览器（最常用）
+- 开发服务器：`pnpm --filter @tesslo/ui dev`，默认
+  `http://localhost:5173/`（当前机器上可能已有进程占用 5173）。
+- 无头 Chrome 截图：
+  ```bash
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
+    --headless --disable-gpu --hide-scrollbars \
+    --window-size=1568,1045 --virtual-time-budget=5000 \
+    --screenshot=/tmp/app.png http://localhost:5173/
+  ```
+- 复杂交互用 CDP：headless Chrome 开 `--remote-debugging-port=922x`，
+  用 `ws` + `Runtime.evaluate` / `Input.dispatchMouseEvent` 驱动。
+- 浏览器模式没有 Tauri host：作品库、文件对话框、持久化不可用；
+  只用于 UI/交互验证。
+
+### 鸿蒙模拟器
+- 设备 serial：`127.0.0.1:5555`。
+- HAP 构建：
+  ```bash
+  export OHOS_NDK_HOME=/Users/Shared/local/ohos/command-line-tools_26.0.0_Release/sdk/default/openharmony
+  pnpm build:ui
+  node scripts/build-desktop-ohos.mts
+  ```
+  产物：
+  `apps/desktop/gen/ohos/entry/build/default/outputs/default/entry-default-signed.hap`
+  （约 48 MB）。
+- 安装/启动：
+  ```bash
+  hdc -t 127.0.0.1:5555 install -r <hap>
+  hdc -t 127.0.0.1:5555 shell aa force-stop com.tesslo.desktop
+  hdc -t 127.0.0.1:5555 shell aa start -b com.tesslo.desktop -a EntryAbility
+  ```
+- 截图/拉回：
+  ```bash
+  hdc -t 127.0.0.1:5555 shell snapshot_display -f /data/local/tmp/shot.jpeg
+  hdc -t 127.0.0.1:5555 file recv /data/local/tmp/shot.jpeg /tmp/shot.jpeg
+  ```
+- 点击/长按/文本：
+  - `uitest uiInput click <x> <y>`（屏幕实际坐标，3120×2080；
+    截图预览 1568×1045，约 ×1.99）
+  - `uitest uiInput longClick <x> <y>`：可打开角色右键菜单
+  - `uitest uiInput drag <x1> <y1> <x2> <y2> <velocity>`：
+    在 ArkWeb 上不稳定
+  - `uinput -K -t <text>`：有时能往 input 写 ASCII；中文/焦点不稳定
+  - `uitest dumpLayout -p /data/local/tmp/layout.json` + `file recv`
+    用于找按钮/文本真实 bounds（最适合精确点击）
+- 已导入模拟器作品库的测试作品：`ask`（含询问→回答→说脚本）；
+  另外有 demo-import、touching-color 等旧 fixture。
+- HAP 当前版本可能滞后于 HEAD：本交接完成时最后一次 HAP 构建在
+  `98d7199` 附近，之后的 fade 路由/快捷键未保证进包。接手后先重建。
+
+## 5. 未完成 / 风险（按优先级）
+
+1. **模拟器询问提交链路**
+   - 现状：覆盖层和确认按钮已显示；浏览器端完整链路通过。
+   - 现象：`uitest inputText`/`uinput -K -t` 在 HAP 里不能稳定写入；
+     点击确认后覆盖层不消失。已把 form submit 改成 button click +
+     显式读值 + 强制 tick，但模拟器未复验成功。
+   - 下一步：用真实蓝牙键盘/鼠标或 `hdc shell uitest uiInput text` 在
+     输入框聚焦后注入；在 `submitAnswer` 里加临时状态日志（但不要提交
+     调试日志），确认 `answerInput.value`、`player.answer` 是否执行，
+     以及点击是否命中按钮（用 dumpLayout 真实 bounds）。
+2. **积木拖拽注入**
+   - 浏览器 CDP 从积木本体拖动已验证可移动整段脚本；之前“拖不动”是
+     坐标点在空白工作区。
+   - 模拟器 `uitest drag`/`uinput` 注入不稳定，需用正确坐标/真机复验。
+3. **克隆体数量覆盖层**未做；Scratch 默认没有该监视器，但可以作为
+   可选调试/扩展。
+4. **教程菜单 / 云存储 / 完整作品库页面**未做。
+   - 顶栏只有文件/编辑/设备；没有“教程”。
+   - 实际作品库是 Tesslo `LibraryView`，不是 Scratch 作品页；用户目前
+     主要关注编辑器，但若要求全站 Scratch 复刻，这是下一大块。
+5. **画板/声音编辑器仍是基础版**：画板是弹窗简易工具；声音波形不可
+   编辑，反向/机器人禁用；淡入淡出已做。
+6. **C 形积木视觉**：DOM 几何正确，重叠脚本会造成视觉错觉；若用户仍
+   指出，优先用 `data-script` 分组画整段轮廓，而不是改宽度。
+7. **响应式文档旧描述**：`UI-scratch-parity.md` 里仍有“<1024 纵向堆叠”
+   等旧句子，实际 900–1200 是两栏；接手时顺手清理。
+8. **HAP 未跟到最新 HEAD**：重建后再交付/验收。
+9. **无障碍焦点顺序**未逐页验证。
+10. **旧文档过期**：`UI-scratch-parity.md` 里“C 简化轮廓/声音折叠区”
+    等描述与本交接不一致，以本交接/源码为准。
+
+## 6. 接手后的第一批动作（建议顺序）
+
+```bash
+cd /Users/Shared/codes/personal/tesslo
+git status
+pnpm test          # typecheck + core fmt/clippy/test + wasm/gold
+pnpm lint
+pnpm --filter @tesslo/ui build
+```
+
+1. 确认 HEAD 是干净的（该交接已把 Esc/Ctrl+S 提交为 `fb4598c`）。
+2. 重建 HAP，安装到模拟器，复验最新 UI 没有回归。
+3. 攻询问提交：优先用真实键盘/鼠标；确认按钮点击链路；必要时在
+   `submitAnswer` / `Player.answer` 里临时加 `console.log`，通过
+   ArkWeb 调试或 `hilog` 看输出。
+4. 再决定是否做教程/克隆体/作品库页面；每做一块先对照
+   `docs/prototypes/scratch3/index.html` 和官方 scratch-gui 素材。
+
+## 7. 不要重犯的错误 / 交接须知
+
+- **不要重新设计 UI**：所有布局、颜色、图标、积木形状先查 Scratch3；
+  官方 SVG 图标在 `apps/ui/public/icons/`，官方素材库在
+  `apps/ui/public/library/`。
+- 原型 `docs/prototypes/scratch3/index.html` 是审核过的视觉基线；
+  实际页面必须与它一致，而不是另起一套“工作台”。
+- 不要引入 scratch-vm/scratch-gui 作为运行时依赖；它们只用于测试裁判/
+  素材参考。Rust core 是运行时。
+- 不要删除 `vendor/scratch` 的历史参考价值（仓库已删除，但 git tag
+  `pre-d5-host-delete` 可取）；需要官方图标时从 tag 取，不要手画。
+- 改颜色变量前先确认变量存在：曾因 `--t-blue-primary` 不存在导致确认
+  按钮透明不可见。
+- 提交前必须跑 `pnpm test`、`pnpm lint`；涉及 wasm ABI 改动要
+  `pnpm build:core-wasm && pnpm sync:core-wasm`，并跑
+  `tests/runtime-wasm.test.ts`。
+- HAP 构建/安装命令见第 4 节；不要用浏览器截图代替模拟器验收。
+- 用户偏好中文沟通；文档和 UI 文案保持中文。
+- 当前 session goal 已由用户暂停；接手 AI 应把它当成新任务上下文，
+  不要声称“全部完成”。
+
+## 8. 当前工作区状态（交接时快照）
+
+- 分支/提交：`master`，HEAD `fb4598c feat(editor): escape and save
+  shortcuts`（交接提交）。
+- 工作区在交接时应为干净（除本 P3-engine.md 交接提交本身）。
+- 交接前门槛：`pnpm test` ✅、`pnpm lint` ✅（2026-12-01，本机）。
+- 当前 HAP 的源码基线大约在 `98d7199`（sound fade preview），不含
+  `edc0cd2` 的 fade 路由和 `fb4598c` 的快捷键；需重建。
+- 接手 AI 仍应重新跑 `pnpm test` / `pnpm lint`，不能仅凭本记录假设绿。
+
+## 9. 关键提交时间线（本阶段）
+
+- `f1f5b02` sprite add menu（draw/upload/random）
+- `cbdd189` variable monitors
+- `80914da` docs: draw/upload verified
+- `eebcb01` rotation style live patch
+- `77c5726` tablet two-column layout
+- `84d5620` small/large stage toggle
+- `8c2208b` paint toolbar selects tool
+- `940da9f` draggable monitors
+- `00cff99` project title rename
+- `18af163` ask overlay
+- `b2a38f9` ask block layout fix
+- `3ab2876` ask submit explicit + forced tick
+- `87c57d0` undo/redo shortcuts
+- `65f1a7e` monitor modes
+- `455b587` monitor slider writes variables
+- `714d2fc` sprite duplicate/delete menu
+- `98d7199` sound fade preview
+- `edc0cd2` faded previews via WebAudio
+- `fb4598c` Esc/Ctrl+S shortcuts
+
+## 10. 关键截图索引
+
+全部在 `docs/plans/assets/`：
+
+- `ui-scratch-blocks-2026-12-01.jpg`：积木凹凸/C 形
+- `ui-scratch-rotation-2026-12-01.jpg`：旋转方式/角色面板
+- `ui-scratch-add-menu-2026-12-01.jpg`、`ui-scratch-random-sprite-...`
+- `ui-scratch-draw-sprite-...`、`ui-scratch-upload-sprite-...`
+- `ui-scratch-monitor-...`、`ui-scratch-monitor-slider-...`、
+  `ui-scratch-monitor-modes-...`
+- `ui-scratch-narrow-2026-12-01.png`：1024 两栏
+- `ui-scratch-small-stage-2026-12-01.jpg`
+- `ui-scratch-sprite-menu-...`、`ui-scratch-sprite-menu-emulator-...`、
+  `ui-scratch-sprite-duplicate-emulator-...`、
+  `ui-scratch-sprite-delete-emulator-...`
+- `ui-scratch-ask-block-...`、`ui-scratch-ask-e2e-...`、
+  `ui-scratch-ask-emulator-...`
+- `ui-scratch-rename-...`、`ui-scratch-delete-asset-...`、
+  `ui-scratch-sound-select-...`、`ui-scratch-sound-tools-...`、
+  `ui-scratch-sound-fade-...`
+
+---
+
 ## 目标
 
 1. **自研运行引擎（Rust）**：Tesslo 自己拥有"把 .sb3 跑起来"的全部
