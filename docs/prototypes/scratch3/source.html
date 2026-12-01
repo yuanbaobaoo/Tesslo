@@ -1,0 +1,536 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tesslo · Scratch 3 UI 原型</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="proto-bar">
+    <strong class="proto-bar__brand">Scratch 3 UI 原型</strong>
+    <nav class="proto-bar__nav" aria-label="原型页面">
+        <button type="button" data-view="code" class="is-active">编辑器 · 代码</button>
+        <button type="button" data-view="costume">编辑器 · 造型</button>
+        <button type="button" data-view="sound">编辑器 · 声音</button>
+        <button type="button" data-view="fullscreen">舞台全屏</button>
+        <button type="button" data-view="sprite-library">角色库</button>
+        <button type="button" data-view="backdrop-library">背景库</button>
+        <button type="button" data-view="project">作品详情</button>
+        <button type="button" data-view="projects">我的作品</button>
+    </nav>
+    <span class="proto-bar__hint">静态原型 · 点击可切换</span>
+</div>
+
+<main class="proto-viewport">
+    <!-- ============================ 编辑器 ============================ -->
+    <section class="screen screen--editor is-active" data-screen="editor">
+        <div class="scratch-app">
+            <header class="menu-bar">
+                <div class="menu-bar__left">
+                    <button type="button" class="brand">TESSLO</button>
+                    <div class="menu-wrap">
+                        <button type="button" class="menu-item js-file-menu">文件</button>
+                        <div class="menu-popup js-file-popup" hidden>
+                            <button type="button">保存</button>
+                            <button type="button">导出 .sb3</button>
+                            <button type="button">导出 HTML</button>
+                            <button type="button">作品库</button>
+                        </div>
+                    </div>
+                    <button type="button" class="menu-item">编辑</button>
+                    <button type="button" class="menu-item">教程</button>
+                </div>
+                <div class="menu-bar__title">
+                    <span>示例作品</span>
+                    <small>已自动保存 10:00:51</small>
+                </div>
+                <div class="menu-bar__right">
+                    <button type="button" class="menu-item">设备</button>
+                    <button type="button" class="menu-item">历史</button>
+                    <button type="button" class="menu-item menu-item--primary">播放</button>
+                    <button type="button" class="menu-item">作品库</button>
+                </div>
+            </header>
+
+            <div class="editor-body">
+                <div class="editor-main">
+                    <div class="tabs" role="tablist">
+                        <button type="button" class="tab is-active" data-tab="code" role="tab">
+                            <img class="tab-icon" src="assets/ui-code.svg" alt="">
+                            代码
+                        </button>
+                        <button type="button" class="tab" data-tab="costume" role="tab">
+                            <img class="tab-icon" src="assets/ui-costumes.svg" alt="">
+                            造型
+                        </button>
+                        <button type="button" class="tab" data-tab="sound" role="tab">
+                            <img class="tab-icon" src="assets/ui-sounds.svg" alt="">
+                            声音
+                        </button>
+                    </div>
+
+                    <div class="tab-body">
+                        <!-- ---------------- 代码 ---------------- -->
+                        <div class="tab-pane is-active" data-pane="code">
+                            <aside class="category-rail" aria-label="积木分类">
+                                <button type="button" class="category is-active" data-category="运动" style="--cat:#4c97ff"><span></span>运动</button>
+                                <button type="button" class="category" data-category="外观" style="--cat:#9966ff"><span></span>外观</button>
+                                <button type="button" class="category" data-category="声音" style="--cat:#cf63cf"><span></span>声音</button>
+                                <button type="button" class="category" data-category="事件" style="--cat:#ffbf00"><span></span>事件</button>
+                                <button type="button" class="category" data-category="控制" style="--cat:#ffab19"><span></span>控制</button>
+                                <button type="button" class="category" data-category="侦测" style="--cat:#5cb1d6"><span></span>侦测</button>
+                                <button type="button" class="category" data-category="运算" style="--cat:#59c059"><span></span>运算</button>
+                                <button type="button" class="category" data-category="变量" style="--cat:#ff8c1a"><span></span>变量</button>
+                                <button type="button" class="category" data-category="画笔" style="--cat:#0fbd8c"><span></span>画笔</button>
+                            </aside>
+
+                            <aside class="palette" id="palette">
+                                <section class="palette-group" data-group="运动">
+                                    <h3 style="--cat:#4c97ff">运动</h3>
+                                    <button type="button" class="pblock" style="--cat:#4c97ff">移动 <span class="num">10</span> 步</button>
+                                    <button type="button" class="pblock" style="--cat:#4c97ff">右转 <span class="num">15</span> 度</button>
+                                    <button type="button" class="pblock" style="--cat:#4c97ff">左转 <span class="num">15</span> 度</button>
+                                    <button type="button" class="pblock" style="--cat:#4c97ff">移到 x: <span class="num">0</span> y: <span class="num">0</span></button>
+                                    <button type="button" class="pblock" style="--cat:#4c97ff">面向 <span class="num">90</span> 方向</button>
+                                    <button type="button" class="pblock" style="--cat:#4c97ff">碰到边缘就反弹</button>
+                                </section>
+
+                                <section class="palette-group" data-group="外观">
+                                    <h3 style="--cat:#9966ff">外观</h3>
+                                    <button type="button" class="pblock" style="--cat:#9966ff">说 <span class="text-input">你好！</span></button>
+                                    <button type="button" class="pblock" style="--cat:#9966ff">说 <span class="text-input">你好！</span> <span class="num">2</span> 秒</button>
+                                    <button type="button" class="pblock" style="--cat:#9966ff">思考 <span class="text-input">嗯…</span></button>
+                                    <button type="button" class="pblock" style="--cat:#9966ff">显示</button>
+                                    <button type="button" class="pblock" style="--cat:#9966ff">隐藏</button>
+                                    <button type="button" class="pblock" style="--cat:#9966ff">下一个造型</button>
+                                </section>
+
+                                <section class="palette-group" data-group="声音">
+                                    <h3 style="--cat:#cf63cf">声音</h3>
+                                    <button type="button" class="pblock" style="--cat:#cf63cf">播放声音 <span class="dropdown">Meow</span> 等待播完</button>
+                                    <button type="button" class="pblock" style="--cat:#cf63cf">播放声音 <span class="dropdown">Meow</span></button>
+                                    <button type="button" class="pblock" style="--cat:#cf63cf">停止所有声音</button>
+                                </section>
+
+                                <section class="palette-group" data-group="事件">
+                                    <h3 style="--cat:#ffbf00">事件</h3>
+                                    <button type="button" class="pblock pblock--hat" style="--cat:#ffbf00">⚑ 当绿旗被点击</button>
+                                    <button type="button" class="pblock pblock--hat" style="--cat:#ffbf00">当角色被点击</button>
+                                    <button type="button" class="pblock pblock--hat" style="--cat:#ffbf00">当按下 <span class="dropdown">空格</span> 键</button>
+                                    <button type="button" class="pblock pblock--hat" style="--cat:#ffbf00">当收到 <span class="dropdown">消息1</span></button>
+                                </section>
+
+                                <section class="palette-group" data-group="控制">
+                                    <h3 style="--cat:#ffab19">控制</h3>
+                                    <button type="button" class="pblock" style="--cat:#ffab19">等待 <span class="num">1</span> 秒</button>
+                                    <button type="button" class="pblock" style="--cat:#ffab19">重复 <span class="num">10</span> 次</button>
+                                    <button type="button" class="pblock pblock--c" style="--cat:#ffab19">重复执行</button>
+                                    <button type="button" class="pblock pblock--c" style="--cat:#ffab19">如果 <span class="dropdown">那么</span></button>
+                                    <button type="button" class="pblock" style="--cat:#ffab19">等待直到 <span class="num">条件</span></button>
+                                    <button type="button" class="pblock pblock--c" style="--cat:#ffab19">重复执行直到 <span class="num">条件</span></button>
+                                </section>
+
+                                <section class="palette-group" data-group="侦测">
+                                    <h3 style="--cat:#5cb1d6">侦测</h3>
+                                    <button type="button" class="pblock" style="--cat:#5cb1d6">碰到 <span class="dropdown">边缘</span> ?</button>
+                                    <button type="button" class="pblock" style="--cat:#5cb1d6">询问 <span class="text-input">你叫什么名字？</span> 并等待</button>
+                                    <button type="button" class="pblock pblock--reporter" style="--cat:#5cb1d6"><span class="oval">回答</span></button>
+                                    <button type="button" class="pblock pblock--reporter" style="--cat:#5cb1d6">计时器</button>
+                                </section>
+
+                                <section class="palette-group" data-group="运算">
+                                    <h3 style="--cat:#59c059">运算</h3>
+                                    <button type="button" class="pblock pblock--reporter" style="--cat:#59c059"><span class="num">1</span> + <span class="num">1</span></button>
+                                    <button type="button" class="pblock pblock--reporter" style="--cat:#59c059"><span class="num">1</span> − <span class="num">1</span></button>
+                                    <button type="button" class="pblock pblock--reporter" style="--cat:#59c059"><span class="num">1</span> × <span class="num">1</span></button>
+                                    <button type="button" class="pblock pblock--reporter" style="--cat:#59c059">随机数 <span class="num">1</span> 到 <span class="num">10</span></button>
+                                    <button type="button" class="pblock pblock--reporter" style="--cat:#59c059"><span class="num">1</span> &gt; <span class="num">1</span></button>
+                                </section>
+
+                                <section class="palette-group" data-group="变量">
+                                    <h3 style="--cat:#ff8c1a">变量</h3>
+                                    <button type="button" class="make-variable">创建一个变量</button>
+                                    <button type="button" class="pblock" style="--cat:#ff8c1a">将 <span class="dropdown">我的变量</span> 设为 <span class="num">0</span></button>
+                                    <button type="button" class="pblock" style="--cat:#ff8c1a">将 <span class="dropdown">我的变量</span> 增加 <span class="num">1</span></button>
+                                    <button type="button" class="pblock" style="--cat:#ff8c1a">显示变量 <span class="dropdown">我的变量</span></button>
+                                </section>
+
+                                <section class="palette-group" data-group="画笔">
+                                    <h3 style="--cat:#0fbd8c">画笔</h3>
+                                    <button type="button" class="pblock" style="--cat:#0fbd8c">落笔</button>
+                                    <button type="button" class="pblock" style="--cat:#0fbd8c">抬笔</button>
+                                    <button type="button" class="pblock" style="--cat:#0fbd8c">将笔的颜色设为 <span class="color-swatch"></span></button>
+                                    <button type="button" class="pblock" style="--cat:#0fbd8c">将笔的粗细设为 <span class="num">3</span></button>
+                                    <button type="button" class="pblock" style="--cat:#0fbd8c">图章</button>
+                                </section>
+                            </aside>
+
+                            <div class="blocks-workspace">
+                                <div class="script" style="left:36px;top:28px">
+                                    <div class="block block--hat" style="--cat:#ffbf00">⚑ 当绿旗被点击</div>
+                                    <div class="block" style="--cat:#4c97ff">移动 <span class="num">10</span> 步</div>
+                                    <div class="block block--c" style="--cat:#ffab19">
+                                        <div class="block__head">重复 <span class="num">10</span> 次</div>
+                                        <div class="block__body">
+                                            <div class="block" style="--cat:#4c97ff">右转 <span class="num">15</span> 度</div>
+                                            <div class="block" style="--cat:#4c97ff">移动 <span class="num">10</span> 步</div>
+                                        </div>
+                                        <div class="block__foot"></div>
+                                    </div>
+                                </div>
+
+                                <div class="script" style="left:290px;top:28px">
+                                    <div class="block block--hat" style="--cat:#ffbf00">当角色被点击</div>
+                                    <div class="block" style="--cat:#9966ff">说 <span class="text-input">你好！</span> <span class="num">2</span> 秒</div>
+                                    <div class="block" style="--cat:#ffab19">等待 <span class="num">0.5</span> 秒</div>
+                                    <div class="block" style="--cat:#9966ff">下一个造型</div>
+                                </div>
+
+                                <div class="script" style="left:36px;top:330px">
+                                    <div class="block" style="--cat:#ff8c1a">将 <span class="dropdown">我的变量</span> 设为 <span class="num">0</span></div>
+                                </div>
+
+                                <div class="script-note">拖动积木到此处 · 原型仅展示布局</div>
+                            </div>
+                        </div>
+
+                        <!-- ---------------- 造型 ---------------- -->
+                        <div class="tab-pane" data-pane="costume">
+                            <div class="costume-layout">
+                                <aside class="asset-list">
+                                    <header><span>造型</span><button type="button" class="round-btn">＋</button></header>
+                                    <button type="button" class="asset-row is-active"><span>1</span><img src="assets/cat-a.svg" alt=""><span>Cat-a</span></button>
+                                    <button type="button" class="asset-row"><span>2</span><img src="assets/cat-b.svg" alt=""><span>Cat-b</span></button>
+                                    <div class="asset-list__foot">2 个造型</div>
+                                </aside>
+                                <div class="paint-editor">
+                                    <div class="paint-toolbar">
+                                        <button type="button" class="tool is-active" title="选择">◹</button>
+                                        <button type="button" class="tool" title="画笔">✎</button>
+                                        <button type="button" class="tool" title="直线">╱</button>
+                                        <button type="button" class="tool" title="矩形">▭</button>
+                                        <button type="button" class="tool" title="椭圆">◯</button>
+                                        <button type="button" class="tool" title="文字">T</button>
+                                        <button type="button" class="tool" title="橡皮">◧</button>
+                                        <button type="button" class="tool" title="填充">◆</button>
+                                    </div>
+                                    <div class="paint-canvas">
+                                        <div class="checker">
+                                            <img src="assets/cat-a.svg" alt="Cat-a 造型" class="paint-cat">
+                                        </div>
+                                        <div class="paint-props">
+                                            <label>颜色 <span class="swatch"></span></label>
+                                            <label>粗细 <input type="range" min="1" max="10" value="3"></label>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- ---------------- 声音 ---------------- -->
+                        <div class="tab-pane" data-pane="sound">
+                            <div class="sound-layout">
+                                <aside class="asset-list">
+                                    <header><span>声音</span><button type="button" class="round-btn">＋</button></header>
+                                    <button type="button" class="asset-row is-active"><span>♪</span><span>Meow</span><span class="muted">0:00</span></button>
+                                    <button type="button" class="asset-row"><span>♪</span><span>Pop</span><span class="muted">0:01</span></button>
+                                    <div class="asset-list__foot">2 个声音</div>
+                                </aside>
+                                <div class="sound-editor">
+                                    <div class="sound-toolbar">
+                                        <button type="button">撤销</button><button type="button">重做</button>
+                                        <span class="divider"></span>
+                                        <button type="button">复制</button><button type="button">粘贴</button>
+                                        <span class="divider"></span>
+                                        <button type="button">快</button><button type="button">慢</button>
+                                        <button type="button">响</button><button type="button">轻</button>
+                                        <span class="divider"></span>
+                                        <button type="button">淡入</button><button type="button">淡出</button>
+                                        <button type="button">反向</button><button type="button">机器人</button>
+                                    </div>
+                                    <div class="sound-name-row">
+                                        <strong>Meow</strong><span>0:00 / 0:00</span>
+                                    </div>
+                                    <div class="waveform" aria-label="声音波形">
+                                        <div class="waveform__bars" id="waveform"></div>
+                                        <div class="waveform__playhead"></div>
+                                    </div>
+                                    <div class="sound-bottom">
+                                        <button type="button" class="play-btn">▶</button>
+                                        <span>音量</span><input type="range" min="0" max="100" value="100">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <aside class="stage-column">
+                    <div class="stage-header">
+                        <div class="stage-header__left">
+                            <button type="button" class="flag-btn js-flag" title="绿旗"><img class="icon-img" src="assets/ui-green-flag.svg" alt="绿旗"></button>
+                            <button type="button" class="stop-btn js-stop" title="停止"><span class="stop-glyph"></span></button>
+                        </div>
+                        <div class="stage-header__right">
+                            <button type="button" class="icon-btn" title="加速"><img class="icon-img" src="assets/ui-turbo.svg" alt="加速"></button>
+                            <button type="button" class="icon-btn js-fullscreen" title="全屏"><img class="icon-img" src="assets/ui-fullscreen.svg" alt="全屏"></button>
+                        </div>
+                    </div>
+                    <div class="stage-wrap">
+                        <div class="stage" id="stage">
+                            <img src="assets/arctic.png" class="stage-bg" alt="背景 Arctic">
+                            <img src="assets/cat-a.svg" class="stage-cat js-cat" alt="Cat">
+                            <div class="monitor">我的变量 <b>0</b></div>
+                        </div>
+                    </div>
+
+                    <div class="sprite-pane">
+                        <div class="sprite-info">
+                            <div class="sprite-info__row">
+                                <label class="sprite-name">角色 <input class="js-sprite-name" value="Sprite1"></label>
+                                <label class="check"><input type="checkbox" checked> 显示</label>
+                            </div>
+                            <div class="sprite-info__grid sprite-motion">
+                                <label>X <input type="number" value="0"></label>
+                                <label>Y <input type="number" value="0"></label>
+                                <label>大小 <input type="number" value="100"></label>
+                                <label>方向 <input type="number" value="90"></label>
+                            </div>
+                            <div class="sprite-info__grid">
+                                <label class="wide">旋转 <select><option>任意旋转</option><option>左右翻转</option><option>不旋转</option></select></label>
+                                <label class="wide">造型 <select><option>Cat-a</option><option>Cat-b</option></select></label>
+                            </div>
+                        </div>
+                        <div class="sprite-pane__head">
+                            <span class="js-target-label">角色</span>
+                            <div class="sprite-actions">
+                                <button type="button" class="round-btn js-open-sprite">＋</button>
+                                <button type="button" class="round-btn">造型</button>
+                                <button type="button" class="round-btn">画</button>
+                            </div>
+                        </div>
+                        <div class="sprite-grid">
+                            <button type="button" class="sprite-card js-sprite" data-name="舞台" data-stage="1">
+                                <span class="sprite-thumb"><img src="assets/arctic.png" alt=""></span>
+                                <span>舞台</span>
+                            </button>
+                            <button type="button" class="sprite-card is-active js-sprite" data-name="Sprite1">
+                                <span class="sprite-thumb"><img src="assets/cat-a.svg" alt=""></span>
+                                <span>Sprite1</span>
+                            </button>
+                        </div>
+                        <button type="button" class="sprite-add js-open-sprite" title="添加角色">＋</button>
+                        <details class="sounds">
+                            <summary>声音 1</summary>
+                            <button type="button" class="sound-chip">Meow ▶</button>
+                        </details>
+                    </div>
+                </aside>
+            </div>
+        </div>
+
+        <!-- 文件菜单遮罩关闭 -->
+        <div class="menu-backdrop js-menu-backdrop" hidden></div>
+    </section>
+
+    <!-- ============================ 全屏舞台 ============================ -->
+    <section class="screen screen--fullscreen" data-screen="fullscreen">
+        <div class="fullscreen-stage">
+            <div class="fullscreen-controls">
+                <button type="button" class="js-fullscreen-exit">退出全屏</button>
+                <span>舞台全屏 · 绿旗 / 停止</span>
+                <div>
+                    <button type="button" class="flag-btn"><img class="icon-img" src="assets/ui-green-flag.svg" alt="绿旗"></button>
+                    <button type="button" class="stop-btn"><span class="stop-glyph"></span></button>
+                </div>
+            </div>
+            <div class="fullscreen-canvas">
+                <img src="assets/arctic.png" alt="背景">
+                <img src="assets/cat-a.svg" class="fullscreen-cat" alt="Cat">
+            </div>
+        </div>
+    </section>
+
+    <!-- ============================ 作品详情 ============================ -->
+    <section class="screen screen--site" data-screen="project">
+        <header class="site-nav">
+            <span class="brand brand--dark">TESSLO</span>
+            <nav><a href="#">探索</a><a href="#">创建</a><a href="#">关于</a></nav>
+            <div class="site-nav__right"><button type="button">登录</button><button type="button" class="btn-primary">加入 Tesslo</button></div>
+        </header>
+        <div class="project-page">
+            <div class="project-main">
+                <div class="project-stage">
+                    <img src="assets/arctic.png" alt="作品舞台">
+                    <img src="assets/cat-a.svg" class="project-cat" alt="Cat">
+                    <button type="button" class="green-flag-big"><img class="icon-img" src="assets/ui-green-flag.svg" alt="绿旗"></button>
+                    <button type="button" class="fullscreen-big"><img class="icon-img" src="assets/ui-fullscreen.svg" alt="全屏"></button>
+                </div>
+                <h1>示例作品</h1>
+                <div class="project-meta">
+                    <span class="avatar">T</span>
+                    <span>作者 <b>Tesslo</b></span>
+                    <span class="dot"></span>
+                    <span>3 天前</span>
+                </div>
+                <div class="project-tabs">
+                    <button type="button" class="is-active">说明</button>
+                    <button type="button">注释</button>
+                    <button type="button">改编</button>
+                </div>
+                <div class="project-instructions">
+                    <h2>操作说明</h2>
+                    <p>点击绿旗，小猫会移动并在雪地里留下脚印。按空格键让它说“你好！”。</p>
+                    <h2>关于</h2>
+                    <p>这是一个用于验证 Scratch 3 页面布局的静态原型。</p>
+                </div>
+            </div>
+            <aside class="project-side">
+                <div class="project-buttons">
+                    <button type="button">♥ 喜欢 <b>128</b></button>
+                    <button type="button">☆ 收藏 <b>32</b></button>
+                    <button type="button" class="btn-primary">改编</button>
+                </div>
+                <div class="project-stats">
+                    <div><b>1.2k</b><span>浏览</span></div>
+                    <div><b>128</b><span>喜欢</span></div>
+                    <div><b>32</b><span>收藏</span></div>
+                    <div><b>9</b><span>改编</span></div>
+                </div>
+                <div class="remix-box">
+                    <h3>改编树</h3>
+                    <div class="remix-row"><span class="avatar">T</span><span>示例作品</span></div>
+                    <div class="remix-row"><span class="avatar avatar--orange">K</span><span>雪地小猫</span></div>
+                </div>
+                <div class="comments">
+                    <h3>评论 <span>12</span></h3>
+                    <div class="comment"><span class="avatar">L</span><div><b>Lily</b><p>这个雪景颜色太棒了！</p></div></div>
+                    <div class="comment"><span class="avatar avatar--blue">M</span><div><b>Max</b><p>小猫的动画很可爱。</p></div></div>
+                    <div class="comment-input">写下你的评论…</div>
+                </div>
+            </aside>
+        </div>
+    </section>
+
+    <!-- ============================ 我的作品 ============================ -->
+    <section class="screen screen--site" data-screen="projects">
+        <header class="site-nav">
+            <span class="brand brand--dark">TESSLO</span>
+            <nav><a href="#">探索</a><a href="#">创建</a><a href="#">关于</a></nav>
+            <div class="site-nav__right"><button type="button">登录</button><button type="button" class="btn-primary">加入 Tesslo</button></div>
+        </header>
+        <div class="projects-page">
+            <header class="projects-head">
+                <h1>我的作品</h1>
+                <div class="projects-tools">
+                    <input type="search" placeholder="搜索作品">
+                    <select><option>最近更新</option><option>名称</option></select>
+                    <button type="button" class="btn-light">导入 .sb3/.tess</button>
+                    <button type="button" class="btn-primary">新建作品</button>
+                </div>
+            </header>
+            <div class="project-grid">
+                <article class="project-card">
+                    <div class="project-card__cover"><img src="assets/arctic.png" alt=""><img src="assets/cat-a.svg" class="cover-cat" alt=""></div>
+                    <h3>示例作品</h3>
+                    <p>2026-11-30 更新 · 2 个角色</p>
+                </article>
+                <article class="project-card">
+                    <div class="project-card__cover project-card__cover--blue"><img src="assets/cat-b.svg" class="cover-cat cover-cat--big" alt=""></div>
+                    <h3>雪地小猫</h3>
+                    <p>2026-11-30 更新 · 1 个角色</p>
+                </article>
+                <article class="project-card">
+                    <div class="project-card__cover project-card__cover--white"><img src="assets/robot.svg" class="cover-cat" alt=""></div>
+                    <h3>机器人散步</h3>
+                    <p>2026-11-29 更新 · 3 个角色</p>
+                </article>
+                <article class="project-card">
+                    <div class="project-card__cover project-card__cover--purple"><img src="assets/butterfly.svg" class="cover-cat" alt=""></div>
+                    <h3>蝴蝶飞飞</h3>
+                    <p>2026-11-29 更新 · 1 个角色</p>
+                </article>
+                <article class="project-card project-card--new">
+                    <div class="project-card__cover">＋</div>
+                    <h3>新建作品</h3>
+                    <p>从空白项目开始</p>
+                </article>
+            </div>
+        </div>
+    </section>
+
+    <!-- ============================ 角色库 ============================ -->
+    <div class="modal-layer" data-modal="sprite-library" hidden>
+        <div class="library-modal">
+            <header class="library-head">
+                <h2>选择一个角色</h2>
+                <div class="library-search"><input type="search" placeholder="搜索"></div>
+                <button type="button" class="modal-close js-close-modal">✕</button>
+            </header>
+            <div class="library-body">
+                <aside class="library-cats">
+                    <button type="button" class="is-active">全部</button>
+                    <button type="button">动物</button>
+                    <button type="button">奇幻</button>
+                    <button type="button">音乐</button>
+                    <button type="button">运动</button>
+                    <button type="button">食物</button>
+                    <button type="button">太空</button>
+                </aside>
+                <div class="library-grid">
+                    <button type="button" class="library-card"><img src="assets/cat-a.svg" alt=""><span>Cat</span></button>
+                    <button type="button" class="library-card"><img src="assets/dog1.svg" alt=""><span>Dog1</span></button>
+                    <button type="button" class="library-card"><img src="assets/dog2.svg" alt=""><span>Dog2</span></button>
+                    <button type="button" class="library-card"><img src="assets/ball.svg" alt=""><span>Ball</span></button>
+                    <button type="button" class="library-card"><img src="assets/apple.svg" alt=""><span>Apple</span></button>
+                    <button type="button" class="library-card"><img src="assets/butterfly.svg" alt=""><span>Butterfly 1</span></button>
+                    <button type="button" class="library-card"><img src="assets/dino.svg" alt=""><span>Dinosaur1</span></button>
+                    <button type="button" class="library-card"><img src="assets/ghost.svg" alt=""><span>Ghost</span></button>
+                    <button type="button" class="library-card"><img src="assets/robot.svg" alt=""><span>Robot</span></button>
+                    <button type="button" class="library-card"><img src="assets/abby.svg" alt=""><span>Abby</span></button>
+                    <button type="button" class="library-card"><img src="assets/basketball.svg" alt=""><span>Basketball</span></button>
+                    <button type="button" class="library-card"><img src="assets/duck.svg" alt=""><span>Duck</span></button>
+                    <button type="button" class="library-card"><img src="assets/penguin.svg" alt=""><span>Penguin</span></button>
+                    <button type="button" class="library-card"><img src="assets/unicorn.svg" alt=""><span>Unicorn</span></button>
+                    <button type="button" class="library-card"><img src="assets/star.svg" alt=""><span>Star</span></button>
+                    <button type="button" class="library-card"><img src="assets/heart.svg" alt=""><span>Heart</span></button>
+                    <button type="button" class="library-card"><img src="assets/cloud.svg" alt=""><span>Cloud</span></button>
+                </div>
+            </div>
+            <footer class="library-foot"><button type="button" class="btn-primary js-close-modal">取消</button></footer>
+        </div>
+    </div>
+
+    <!-- ============================ 背景库 ============================ -->
+    <div class="modal-layer" data-modal="backdrop-library" hidden>
+        <div class="library-modal library-modal--backdrops">
+            <header class="library-head">
+                <h2>选择一个背景</h2>
+                <div class="library-search"><input type="search" placeholder="搜索"></div>
+                <button type="button" class="modal-close js-close-modal">✕</button>
+            </header>
+            <div class="library-body">
+                <aside class="library-cats">
+                    <button type="button" class="is-active">全部</button>
+                    <button type="button">室内</button>
+                    <button type="button">室外</button>
+                    <button type="button">奇幻</button>
+                    <button type="button">太空</button>
+                </aside>
+                <div class="library-grid library-grid--backdrops">
+                    <button type="button" class="library-card"><img src="assets/arctic.png" alt=""><span>Arctic</span></button>
+                    <button type="button" class="library-card"><img src="assets/backdrop-bluesky.svg" alt=""><span>Blue Sky</span></button>
+                    <button type="button" class="library-card"><img src="assets/backdrop-basketball.svg" alt=""><span>Basketball 1</span></button>
+                    <button type="button" class="library-card"><img src="assets/backdrop-beach.png" alt=""><span>Beach Malibu</span></button>
+                    <button type="button" class="library-card"><img src="assets/backdrop-bedroom.png" alt=""><span>Bedroom 1</span></button>
+                </div>
+            </div>
+            <footer class="library-foot"><button type="button" class="btn-primary js-close-modal">取消</button></footer>
+        </div>
+    </div>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>
