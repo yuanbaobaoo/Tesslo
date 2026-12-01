@@ -217,6 +217,53 @@ const visibleMonitors = computed(() => {
         });
 });
 
+/** 监视器拖动状态。 */
+const monitorDrag = ref<{id: string; startX: number; startY: number; x: number; y: number} | null>(null);
+
+/**
+ * 开始拖动变量监视器。
+ *
+ * @param event - 指针事件。
+ * @param id - 监视器 ID。
+ */
+const startMonitorDrag = (event: PointerEvent, id: string): void => {
+    const monitor = (working.value.monitors ?? []).find(item => item.id === id);
+    if (monitor === undefined) {
+        return;
+    }
+    const rect = (event.currentTarget as HTMLElement).parentElement?.getBoundingClientRect()
+        ?? (event.currentTarget as HTMLElement).getBoundingClientRect();
+    monitorDrag.value = {
+        id,
+        startX: event.clientX,
+        startY: event.clientY,
+        x: monitor.x ?? 5,
+        y: monitor.y ?? 5
+    };
+    const move = (moveEvent: PointerEvent): void => {
+        const state = monitorDrag.value;
+        if (state === null) {
+            return;
+        }
+        const target = (working.value.monitors ?? []).find(item => item.id === state.id);
+        if (target === undefined) {
+            return;
+        }
+        target.x = Math.max(0, Math.min(440, state.x + ((moveEvent.clientX - state.startX) / rect.width) * 480));
+        target.y = Math.max(0, Math.min(320, state.y + ((moveEvent.clientY - state.startY) / rect.height) * 360));
+        working.value = {...working.value};
+    };
+    const up = (): void => {
+        monitorDrag.value = null;
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+        emit('update', JSON.stringify(working.value));
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up, {once: true});
+    event.preventDefault();
+};
+
 /** 角色卡片缩略图（目标 key → blob URL）。 */
 const spriteThumbs = ref<Record<string, string>>({});
 /** 已创建的 blob URL，卸载时释放。 */
@@ -3120,6 +3167,7 @@ const switchCostume = (event: Event): void => {
                             :key="monitor.id"
                             class="scratch-monitor"
                             :style="{left: monitor.left, top: monitor.top}"
+                            @pointerdown="startMonitorDrag($event, monitor.id)"
                         >
                             <span>{{ monitor.name }}</span>
                             <b>{{ monitor.value }}</b>

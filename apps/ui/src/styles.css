@@ -2608,3 +2608,9 @@ button.sidebar__sound {
     width: 25rem;
     flex-basis: 25rem;
 }
+
+.scratch-monitor {
+    pointer-events: auto;
+    cursor: move;
+    touch-action: none;
+}
