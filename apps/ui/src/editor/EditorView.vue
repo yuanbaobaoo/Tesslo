@@ -1403,6 +1403,20 @@ watch(() => props.paused, paused => {
 
 /** 撤销/重做快捷键（输入控件内不拦截）。 */
 const onEditorKey = (event: KeyboardEvent): void => {
+    if (event.key === 'Escape') {
+        openMenu.value = null;
+        spriteMenuOpen.value = false;
+        spriteMenuIndex.value = null;
+        monitorMenuId.value = '';
+        picker.value = null;
+        slotEditor.value = null;
+        return;
+    }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+        event.preventDefault();
+        save();
+        return;
+    }
     if ((event.ctrlKey || event.metaKey) === false || event.key.toLowerCase() !== 'z') {
         return;
     }
