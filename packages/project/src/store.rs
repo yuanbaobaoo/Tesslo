@@ -446,6 +446,10 @@ impl ProjectStore {
             return Err(ProjectError::NotFound(id.to_string()));
         };
         record.favorite = favorite;
+        // 摘要里的封面来自 tesslo.json，不能硬编码 None（与 list 同一约定）。
+        let thumbnail = read_json::<ProjectMeta>(&dir.join(META_FILE))
+            .ok()
+            .and_then(|meta| meta.thumbnail);
         let summary = ProjectSummary {
             id: record.id.clone(),
             name: record.name.clone(),
@@ -453,7 +457,7 @@ impl ProjectStore {
             location: "sandbox".to_string(),
             missing: !dir.join(PROJECT_FILE).is_file(),
             favorite,
-            thumbnail: None,
+            thumbnail,
             sprite_count: read_json::<Value>(&dir.join(PROJECT_FILE))
                 .ok()
                 .map(|project| count_sprites(&project)),

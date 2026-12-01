@@ -1488,6 +1488,13 @@ const save = (): void => {
     emit('save', player?.thumbnail() ?? null);
 };
 
+// 供父组件在自动保存时取舞台缩略图（与手动保存同一生成路径）
+defineExpose({
+    thumbnail(): string | null {
+        return player?.thumbnail() ?? null;
+    }
+});
+
 /** 深拷贝当前工程（working 是 Vue 代理，不能用 structuredClone）。 */
 const cloneProject = (): ProjectJson =>
     JSON.parse(JSON.stringify(working.value)) as ProjectJson;

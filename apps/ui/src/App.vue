@@ -76,6 +76,8 @@ const exportPath = ref('');
 const current = shallowRef<OpenProject | null>(null);
 // 切换作品时强制重建编辑器（释放播放器与音频上下文）
 const editorKey = ref(0);
+// 编辑器实例引用：自动保存时取舞台缩略图（与手动保存同一生成路径）
+const editorView = ref<InstanceType<typeof EditorView> | null>(null);
 
 /** 读取内置示例的 project.json。 */
 const demoProject = async (): Promise<Record<string, unknown>> => {
@@ -535,7 +537,12 @@ const updateProject = (projectJson: string): void => {
             return;
         }
         try {
-            await host.save(active.id, JSON.parse(active.projectJson) as Record<string, unknown>);
+            // 自动保存与手动保存一样带舞台缩略图，作品卡的封面才跟得上编辑内容
+            await host.save(
+                active.id,
+                JSON.parse(active.projectJson) as Record<string, unknown>,
+                editorView.value?.thumbnail() ?? null
+            );
             savedLabel.value = `已自动保存 ${new Date().toLocaleTimeString()}`;
         } catch (cause) {
             hostError.value = cause instanceof Error ? cause.message : String(cause);
@@ -724,6 +731,7 @@ onMounted(async () => {
     />
     <EditorView
         v-else-if="current !== null && !playing"
+        ref="editorView"
         :key="editorKey"
         :name="current.name"
         :project-json="current.projectJson"

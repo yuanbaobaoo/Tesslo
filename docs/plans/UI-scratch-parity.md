@@ -49,8 +49,10 @@
 
 - **我的作品**（`LibraryView.vue`）：`site-nav`（TESSLO / 探索 / 创建 / 关于 /
   登录 / 加入 Tesslo）+ 居中限宽标题与工具行（搜索、最近更新/名称排序、
-  导入 .sb3/.tess、蓝色"新建作品"）+ **3 列卡片网格**：封面（无缩略图时铺
-  中性底色，不自造插画）、标题、`YYYY-MM-DD 更新 · N 个角色`（角色数由宿主
+  导入 .sb3/.tess、蓝色"新建作品"）+ **3 列卡片网格**：封面（保存与自动保存
+  都会生成 160×120 舞台缩略图写进 `tesslo.json`，列表经 `project_list` 的
+  `thumbnail` 带回；无缩略图时铺中性底色，不自造插画）、标题、
+  `YYYY-MM-DD 更新 · N 个角色`（角色数由宿主
   `project_list` 从 `project.json` 的 targets 去舞台计算，字段可选，
   旧数据缺省时只显示日期）；末尾"新建作品 / 从空白项目开始"虚线卡（＋）。
   点卡片进入作品详情页。
@@ -82,6 +84,7 @@
      `#f2f5fa` 中性底色。
 
 ![真机：我的作品网格](assets/ui-library-projects-device-2026-12-01.jpg)
+![真机：自动保存后的封面缩略图](assets/ui-library-projects-thumb-device-2026-12-01.jpg)
 ![真机：作品详情（绿旗运行、喜欢/收藏已点亮）](assets/ui-library-project-device-2026-12-01.jpg)
 ![真机：卡片右键菜单](assets/ui-library-card-menu-device-2026-12-01.jpg)
 ![真机：关于弹层](assets/ui-library-about-device-2026-12-01.jpg)
