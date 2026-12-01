@@ -165,6 +165,10 @@ const targets = computed(() => working.value.targets.map((target, index) => ({
 
 /** 打开的菜单（文件/编辑）。 */
 const openMenu = ref<'file' | 'edit' | null>(null);
+/** 角色添加菜单。 */
+const spriteMenuOpen = ref(false);
+/** 上传角色文件输入。 */
+const spriteUploadInput = ref<HTMLInputElement | null>(null);
 
 /**
  * 切换菜单。
@@ -1472,6 +1476,140 @@ const openPicker = async (mode: 'sprite' | 'backdrop' | 'costume' | 'sound'): Pr
 };
 
 /** 添加角色。 */
+/** 读取图片尺寸（上传角色用）。 */
+const imageSize = async (bytes: ArrayBuffer, mime: string): Promise<{width: number; height: number}> => {
+    const url = URL.createObjectURL(new Blob([bytes], {type: mime}));
+    try {
+        return await new Promise((resolve, reject) => {
+            const image = new Image();
+            image.addEventListener('load', () => resolve({
+                width: image.naturalWidth || 32,
+                height: image.naturalHeight || 32
+            }));
+            image.addEventListener('error', () => reject(new Error('图片读取失败')));
+            image.src = url;
+        });
+    } finally {
+        URL.revokeObjectURL(url);
+    }
+};
+
+/** 追加一个单造型角色。 */
+const pushSprite = (
+    project: ProjectJson,
+    name: string,
+    costume: Record<string, unknown>
+): void => {
+    const layer = project.targets.reduce(
+        (max, target) => Math.max(max, Number(target.layerOrder ?? 0)),
+        0
+    ) + 1;
+    project.targets.push({
+        isStage: false,
+        id: `sprite-${Date.now().toString(36)}-${nextTarget}`,
+        name: uniqueName(project, name),
+        variables: {},
+        lists: {},
+        broadcasts: {},
+        blocks: {},
+        comments: {},
+        currentCostume: 0,
+        costumes: [costume],
+        sounds: [],
+        volume: 100,
+        layerOrder: layer,
+        x: 0,
+        y: 0,
+        direction: 90,
+        size: 100,
+        visible: true,
+        draggable: false,
+        rotationStyle: 'all around'
+    });
+    nextTarget += 1;
+};
+
+/** 新建空白角色并打开画板。 */
+const addBlankSprite = async (): Promise<void> => {
+    spriteMenuOpen.value = false;
+    const random = new Uint8Array(16);
+    crypto.getRandomValues(random);
+    const name = `${Array.from(random, byte => byte.toString(16).padStart(2, '0')).join('')}.svg`;
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2"><rect width="2" height="2" fill="#ffffff"/></svg>';
+    const bytes = new TextEncoder().encode(svg).buffer;
+    const project = cloneProject();
+    pushSprite(project, '角色', {
+        name: '造型1',
+        md5ext: name,
+        dataFormat: 'svg',
+        bitmapResolution: 1,
+        rotationCenterX: 1,
+        rotationCenterY: 1
+    });
+    try {
+        props.assets.put(name, bytes);
+        await props.writeAsset?.(name, bytes);
+        selectedIndex.value = project.targets.length - 1;
+        commit(project);
+        await nextTick();
+        openPaint();
+    } catch (cause) {
+        failure.value = cause instanceof Error ? cause.message : String(cause);
+    }
+};
+
+/** 随机添加一个素材库角色。 */
+const addRandomSprite = async (): Promise<void> => {
+    spriteMenuOpen.value = false;
+    try {
+        const libraryData = library.value ?? await loadMediaLibrary();
+        library.value = libraryData;
+        const sprite = libraryData.sprites[Math.floor(Math.random() * libraryData.sprites.length)];
+        if (sprite !== undefined) {
+            await addSprite(sprite);
+        }
+    } catch (cause) {
+        failure.value = cause instanceof Error ? cause.message : String(cause);
+    }
+};
+
+/** 从本地上传一个角色。 */
+const uploadSprite = async (event: Event): Promise<void> => {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (file === undefined) {
+        return;
+    }
+    spriteMenuOpen.value = false;
+    const extension = file.name.toLowerCase().endsWith('.svg') ? '.svg'
+        : file.name.toLowerCase().endsWith('.jpg') || file.name.toLowerCase().endsWith('.jpeg') ? '.jpg'
+            : '.png';
+    const mime = extension === '.svg' ? 'image/svg+xml' : extension === '.jpg' ? 'image/jpeg' : 'image/png';
+    try {
+        const bytes = await file.arrayBuffer();
+        const size = await imageSize(bytes, mime);
+        const random = new Uint8Array(16);
+        crypto.getRandomValues(random);
+        const name = `${Array.from(random, byte => byte.toString(16).padStart(2, '0')).join('')}${extension}`;
+        const project = cloneProject();
+        pushSprite(project, file.name.replace(/\.[^.]+$/, '') || '角色', {
+            name: file.name,
+            md5ext: name,
+            dataFormat: extension.slice(1),
+            bitmapResolution: 1,
+            rotationCenterX: size.width / 2,
+            rotationCenterY: size.height / 2
+        });
+        props.assets.put(name, bytes);
+        await props.writeAsset?.(name, bytes);
+        selectedIndex.value = project.targets.length - 1;
+        commit(project);
+    } catch (cause) {
+        failure.value = cause instanceof Error ? cause.message : String(cause);
+    }
+};
+
 const addSprite = async (sprite: LibrarySprite): Promise<void> => {
     const project = cloneProject();
     const costumes = sprite.costumes.map(costume => ({...costume}));
@@ -3036,14 +3174,54 @@ const switchCostume = (event: Event): void => {
                     <div class="scratch-sprite-pane__head">
                         <span>{{ isStage ? '舞台' : '角色' }}</span>
                         <div class="scratch-sprite-pane__actions">
-                            <button
-                                type="button"
-                                class="scratch-round-button"
-                                title="添加角色"
-                                @click="openPicker('sprite')"
-                            >
-                                +
-                            </button>
+                            <div class="scratch-add-wrap">
+                                <button
+                                    type="button"
+                                    class="scratch-round-button"
+                                    title="添加角色"
+                                    :aria-expanded="spriteMenuOpen"
+                                    @click.stop="spriteMenuOpen = !spriteMenuOpen"
+                                >
+                                    +
+                                </button>
+                                <div
+                                    v-if="spriteMenuOpen"
+                                    class="scratch-add-menu"
+                                    @click.stop
+                                >
+                                    <button
+                                        type="button"
+                                        @click="spriteMenuOpen = false; openPicker('sprite')"
+                                    >
+                                        从素材库选择
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="addBlankSprite"
+                                    >
+                                        绘制
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="spriteUploadInput?.click()"
+                                    >
+                                        上传角色
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="addRandomSprite"
+                                    >
+                                        随机
+                                    </button>
+                                </div>
+                                <input
+                                    ref="spriteUploadInput"
+                                    type="file"
+                                    accept=".svg,.png,.jpg,.jpeg,image/svg+xml,image/png,image/jpeg"
+                                    hidden
+                                    @change="uploadSprite"
+                                >
+                            </div>
                             <button
                                 type="button"
                                 class="scratch-round-button"

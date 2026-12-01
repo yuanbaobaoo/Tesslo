@@ -2505,3 +2505,38 @@ button.sidebar__sound {
     flex: 1;
     min-width: 0;
 }
+
+.scratch-add-wrap {
+    position: relative;
+}
+
+.scratch-add-menu {
+    position: absolute;
+    bottom: 2rem;
+    right: 0;
+    z-index: 20;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 15rem;
+    padding: 0.25rem;
+    border: 1px solid var(--t-ui-black-transparent);
+    border-radius: 0.375rem;
+    background: var(--t-ui-white);
+    box-shadow: var(--t-shadow-pop);
+}
+
+.scratch-add-menu button {
+    padding: 0.5rem 0.625rem;
+    border: 0;
+    border-radius: 0.25rem;
+    background: transparent;
+    color: var(--t-text-primary);
+    font: inherit;
+    font-size: 0.75rem;
+    text-align: left;
+    cursor: pointer;
+}
+
+.scratch-add-menu button:hover {
+    background: var(--t-ui-secondary);
+}
