@@ -321,8 +321,14 @@ export class Player {
      * @param text - 回答文本。
      */
     public answer(text: string): void {
-        this.session?.setAnswer(text);
+        if (this.session === null) {
+            return;
+        }
+        this.session.setAnswer(text);
+        // 强制推进一拍，保证询问线程立即恢复（即使循环计时器暂停）。
+        this.session.tick(performance.now());
         this.drawOnce();
+        this.emit('');
     }
 
     /** 生成舞台缩略图（PNG data URL）。 */

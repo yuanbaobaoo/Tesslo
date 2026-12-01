@@ -228,6 +228,14 @@ const monitorDrag = ref<{id: string; startX: number; startY: number; x: number; 
  * @param event - 指针事件。
  * @param id - 监视器 ID。
  */
+/** 提交询问回答：优先读 DOM 当前值，避免 IME 与 v-model 不同步。 */
+const submitAnswer = (): void => {
+    const value = answerInput.value?.value ?? answerText.value;
+    player?.answer(value);
+    answerText.value = '';
+    answerInput.value?.focus();
+};
+
 const startMonitorDrag = (event: PointerEvent, id: string): void => {
     const monitor = (working.value.monitors ?? []).find(item => item.id === id);
     if (monitor === undefined) {
@@ -274,6 +282,8 @@ const thumbUrls = new Set<string>();
 const stageFullscreen = ref(false);
 /** 询问回答输入。 */
 const answerText = ref('');
+/** 询问输入框引用。 */
+const answerInput = ref<HTMLInputElement | null>(null);
 /** 小舞台模式。 */
 const stageSmall = ref(false);
 /** 当前造型预览 URL。 */
@@ -3343,16 +3353,18 @@ const switchCostume = (event: Event): void => {
                     <form
                         v-if="state.ask"
                         class="scratch-ask"
-                        @submit.prevent="player?.answer(answerText); answerText = ''"
+                        @submit.prevent="submitAnswer"
                     >
                         <p>{{ state.ask }}</p>
                         <div>
                             <input
+                                ref="answerInput"
                                 v-model="answerText"
                                 autofocus
                                 aria-label="回答"
+                                @keydown.enter.prevent="submitAnswer"
                             >
-                            <button type="submit">确认</button>
+                            <button type="button" @click="submitAnswer">确认</button>
                         </div>
                     </form>
                     <div class="scratch-monitors">
