@@ -2614,3 +2614,29 @@ button.sidebar__sound {
     cursor: move;
     touch-action: none;
 }
+
+.scratch-asset-row {
+    display: flex;
+    align-items: stretch;
+    gap: 4px;
+}
+
+.scratch-asset-row .scratch-asset-item {
+    flex: 1;
+    min-width: 0;
+}
+
+.scratch-asset-delete {
+    width: 1.75rem;
+    border: 1px solid var(--t-ui-black-transparent);
+    border-radius: 0.25rem;
+    background: var(--t-ui-white);
+    color: var(--t-text-primary);
+    font-size: 0.875rem;
+    cursor: pointer;
+}
+
+.scratch-asset-delete:disabled {
+    opacity: 0.35;
+    cursor: default;
+}

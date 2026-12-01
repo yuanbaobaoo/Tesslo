@@ -2468,6 +2468,46 @@ const selectCostume = (index: number): void => {
     }, 'costume', index);
 };
 
+/**
+ * 删除一个造型。
+ *
+ * @param index - 造型下标。
+ */
+const deleteCostume = (index: number): void => {
+    const project = cloneProject();
+    const target = project.targets[selectedIndex.value];
+    const list = [...(target?.costumes ?? [])];
+    if (target === undefined || list.length <= 1) {
+        return;
+    }
+    list.splice(index, 1);
+    target.costumes = list;
+    const current = target.currentCostume ?? 0;
+    target.currentCostume = Math.min(current >= index ? current - 1 : current, list.length - 1);
+    commit(project);
+};
+
+/**
+ * 删除一个声音。
+ *
+ * @param index - 声音下标。
+ */
+const deleteSound = (index: number): void => {
+    const project = cloneProject();
+    const target = project.targets[selectedIndex.value];
+    const list = [...(target?.sounds ?? [])];
+    if (target === undefined) {
+        return;
+    }
+    const removed = list[index] as {name?: string} | undefined;
+    list.splice(index, 1);
+    target.sounds = list;
+    if (previewedSound.value === removed?.name) {
+        previewedSound.value = '';
+    }
+    commit(project);
+};
+
 /** 旋转方式。 */
 const setRotationStyle = (event: Event): void => {
     const style = (event.target as HTMLSelectElement).value;
@@ -2931,16 +2971,29 @@ const switchCostume = (event: Event): void => {
                                 ＋
                             </button>
                         </header>
-                        <button
+                        <div
                             v-for="(costume, index) in costumes"
                             :key="`${costume}-${index}`"
-                            type="button"
-                            :class="['scratch-asset-item', {'scratch-asset-item--active': index === (selected?.currentCostume ?? 0)}]"
-                            @click="selectCostume(index)"
+                            class="scratch-asset-row"
                         >
-                            <span>{{ index + 1 }}</span>
-                            <span>{{ costume }}</span>
-                        </button>
+                            <button
+                                type="button"
+                                :class="['scratch-asset-item', {'scratch-asset-item--active': index === (selected?.currentCostume ?? 0)}]"
+                                @click="selectCostume(index)"
+                            >
+                                <span>{{ index + 1 }}</span>
+                                <span>{{ costume }}</span>
+                            </button>
+                            <button
+                                type="button"
+                                class="scratch-asset-delete"
+                                :disabled="costumes.length <= 1"
+                                title="删除造型"
+                                @click="deleteCostume(index)"
+                            >
+                                ×
+                            </button>
+                        </div>
                     </aside>
                     <div class="scratch-paint-editor">
                         <div class="scratch-paint-tools">
@@ -2988,16 +3041,28 @@ const switchCostume = (event: Event): void => {
                                 ＋
                             </button>
                         </header>
-                        <button
+                        <div
                             v-for="(sound, index) in soundItems"
                             :key="`${sound.name}-${index}`"
-                            type="button"
-                            class="scratch-asset-item"
-                            @click="previewSound(sound.md5ext, sound.name)"
+                            class="scratch-asset-row"
                         >
-                            <span>♪</span>
-                            <span>{{ sound.name }}</span>
-                        </button>
+                            <button
+                                type="button"
+                                class="scratch-asset-item"
+                                @click="previewSound(sound.md5ext, sound.name)"
+                            >
+                                <span>♪</span>
+                                <span>{{ sound.name }}</span>
+                            </button>
+                            <button
+                                type="button"
+                                class="scratch-asset-delete"
+                                title="删除声音"
+                                @click="deleteSound(index)"
+                            >
+                                ×
+                            </button>
+                        </div>
                         <p
                             v-if="soundItems.length === 0"
                             class="scratch-asset-empty"
