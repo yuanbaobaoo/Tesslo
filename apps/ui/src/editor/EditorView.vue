@@ -28,6 +28,7 @@ interface TargetJson {
     direction?: number;
     size?: number;
     visible?: boolean;
+    rotationStyle?: string;
     currentCostume?: number;
     costumes?: ReadonlyArray<{name?: string}>;
     sounds?: ReadonlyArray<{name?: string; md5ext?: string}>;
@@ -2234,6 +2235,24 @@ const selectCostume = (index: number): void => {
     }, 'costume', index);
 };
 
+/** 旋转方式。 */
+const setRotationStyle = (event: Event): void => {
+    const style = (event.target as HTMLSelectElement).value;
+    const project = cloneProject();
+    const target = project.targets[selectedIndex.value];
+    if (target === undefined) {
+        return;
+    }
+    target.rotationStyle = style;
+    history.value = [...history.value.slice(-49), JSON.stringify(working.value)];
+    working.value = project;
+    emit('update', JSON.stringify(project));
+    const id = target.id ?? target.name;
+    if (id !== undefined) {
+        player?.patchRotationStyle(id, style);
+    }
+};
+
 const switchCostume = (event: Event): void => {
     const index = Number((event.target as HTMLSelectElement).value);
     if (!Number.isInteger(index)) {
@@ -2975,21 +2994,43 @@ const switchCostume = (event: Event): void => {
                                 >
                             </label>
                         </div>
-                        <label class="scratch-sprite-info__costume">
-                            <span>{{ isStage ? '背景' : '造型' }}</span>
-                            <select
-                                :value="String(selected.currentCostume ?? 0)"
-                                @change="switchCostume"
+                        <div class="scratch-sprite-info__row">
+                            <label
+                                v-if="!isStage"
+                                class="scratch-sprite-info__pose"
                             >
-                                <option
-                                    v-for="(costume, index) in costumes"
-                                    :key="`${costume}-${index}`"
-                                    :value="String(index)"
+                                <span>旋转</span>
+                                <select
+                                    :value="selected.rotationStyle ?? 'all around'"
+                                    @change="setRotationStyle"
                                 >
-                                    {{ costume }}
-                                </option>
-                            </select>
-                        </label>
+                                    <option value="all around">
+                                        任意旋转
+                                    </option>
+                                    <option value="left-right">
+                                        左右翻转
+                                    </option>
+                                    <option value="don't rotate">
+                                        不旋转
+                                    </option>
+                                </select>
+                            </label>
+                            <label class="scratch-sprite-info__costume">
+                                <span>{{ isStage ? '背景' : '造型' }}</span>
+                                <select
+                                    :value="String(selected.currentCostume ?? 0)"
+                                    @change="switchCostume"
+                                >
+                                    <option
+                                        v-for="(costume, index) in costumes"
+                                        :key="`${costume}-${index}`"
+                                        :value="String(index)"
+                                    >
+                                        {{ costume }}
+                                    </option>
+                                </select>
+                            </label>
+                        </div>
                     </div>
 
                     <div class="scratch-sprite-pane__head">
@@ -3062,40 +3103,6 @@ const switchCostume = (event: Event): void => {
                     >
                         ＋
                     </button>
-
-                    <details
-                        v-if="!isStage && sounds.length > 0"
-                        class="scratch-sounds"
-                    >
-                        <summary>声音 {{ sounds.length }}</summary>
-                        <div class="scratch-sounds__list">
-                            <button
-                                v-for="(sound, index) in soundItems"
-                                :key="`${sound.name}-${index}`"
-                                type="button"
-                                class="scratch-sounds__item"
-                                @click="previewSound(sound.md5ext, sound.name)"
-                            >
-                                {{ sound.name }} ▶
-                            </button>
-                            <span
-                                v-if="previewedSound"
-                                class="scratch-sounds__hint"
-                            >已试听 {{ previewedSound }}</span>
-                        </div>
-                    </details>
-
-                    <details class="scratch-stats">
-                        <summary>运行状态</summary>
-                        <dl>
-                            <div><dt>步数</dt><dd>{{ state.steps }}</dd></div>
-                            <div><dt>线程</dt><dd>{{ state.threads }}</dd></div>
-                            <div><dt>声音</dt><dd>{{ state.soundsPlayed }}</dd></div>
-                            <div><dt>渲染</dt><dd>{{ state.renderer === '' ? '—' : state.renderer }}</dd></div>
-                            <div><dt>笔画</dt><dd>{{ state.penStrokes }}</dd></div>
-                            <div><dt>扩展</dt><dd>{{ (working.extensions ?? []).join(' / ') || '无' }}</dd></div>
-                        </dl>
-                    </details>
 
                     <p
                         v-if="failure"

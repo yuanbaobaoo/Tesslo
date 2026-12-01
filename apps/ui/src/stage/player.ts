@@ -381,6 +381,17 @@ export class Player {
         this.drawOnce();
     }
 
+    /**
+     * 原地更新旋转方式。
+     *
+     * @param id - 目标 ID。
+     * @param style - 旋转方式。
+     */
+    public patchRotationStyle(id: string, style: string): void {
+        this.session?.patchRotationStyle(id, style);
+        this.drawOnce();
+    }
+
     /** 标记一次绘制操作的起点。 */
     public paintMark(): void {
         this.session?.paintMark();

@@ -263,6 +263,27 @@ impl Runtime {
         true
     }
 
+    /// 原地更新角色旋转方式（不重启线程）。
+    ///
+    /// @param id - 目标 ID。
+    /// @param style - `all around` / `left-right` / `don't rotate`。
+    /// @returns 找到并更新时为 true。
+    pub fn set_target_rotation_style(&mut self, id: &str, style: &str) -> bool {
+        let Some(target) = self.targets.iter_mut().find(|target| target.id == id) else {
+            return false;
+        };
+        if target.is_stage {
+            return false;
+        }
+        match style {
+            "all around" | "left-right" | "don't rotate" => {
+                target.set_rotation_style(style);
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// 构造运行时。
     ///
     /// @param project - 已解析的项目。

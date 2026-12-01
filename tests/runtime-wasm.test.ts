@@ -412,6 +412,23 @@ test('wasm 通路：原地补丁大小/显示且不重置步数', async () => {
     assert.equal(sprite.visible, false);
 });
 
+test('wasm 通路：原地切换旋转方式且不重置步数', async () => {
+    const session = await CoreSession.create(readFileSync(wasmPath));
+    session.loadProject(PROJECT);
+    session.registerSkin('abc.svg', {
+        id: 7, width: 100, height: 100, rotationX: 50, rotationY: 50, resolution: 1
+    });
+    session.greenFlag();
+    session.tick(0);
+    const before = session.frame();
+    assert.equal(session.patchRotationStyle('sprite1', "don't rotate"), true);
+    const sprite = session.frame().targets.find(target => target.id === 'sprite1');
+    assert.ok(sprite);
+    assert.equal(sprite.rotationStyle, "don't rotate");
+    assert.equal(sprite.steps, before.targets.find(target => target.id === 'sprite1')?.steps);
+    assert.equal(session.patchRotationStyle('sprite1', 'invalid'), false);
+});
+
 test('wasm 通路：原地切换造型且不重置步数', async () => {
     const project = JSON.parse(PROJECT) as {
         targets: Array<{costumes?: Array<Record<string, unknown>>}>;

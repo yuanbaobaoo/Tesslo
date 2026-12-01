@@ -649,6 +649,42 @@ pub unsafe extern "C" fn tesslo_patch_target(
     })
 }
 
+/// 原地更新角色旋转方式。
+///
+/// # Safety
+///
+/// 四段指针都必须指向有效 wasm 线性内存。
+/// @returns 0 成功；3 未加载；4 未找到/取值非法。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tesslo_patch_rotation_style(
+    pointer: *const u8,
+    length: usize,
+    style_pointer: *const u8,
+    style_length: usize,
+) -> i32 {
+    if pointer.is_null() || style_pointer.is_null() {
+        return 4;
+    }
+    // SAFETY: 调用方保证区间均在 wasm 线性内存内。
+    let id = std::str::from_utf8(unsafe { std::slice::from_raw_parts(pointer, length) });
+    // SAFETY: 同上。
+    let style =
+        std::str::from_utf8(unsafe { std::slice::from_raw_parts(style_pointer, style_length) });
+    let (Ok(id), Ok(style)) = (id, style) else {
+        return 4;
+    };
+    STATE.with(|state| match state.borrow_mut().runtime.as_mut() {
+        Some(runtime) => {
+            if runtime.set_target_rotation_style(id, style) {
+                0
+            } else {
+                4
+            }
+        }
+        None => 3,
+    })
+}
+
 /// 注入鼠标状态（舞台坐标）。
 ///
 /// @param x - 舞台 X。

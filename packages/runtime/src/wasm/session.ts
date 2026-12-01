@@ -112,6 +112,13 @@ export interface CoreExports {
         fieldLength: number,
         value: number
     ): number;
+    /** 原地更新角色旋转方式。 */
+    tesslo_patch_rotation_style(
+        pointer: number,
+        length: number,
+        stylePointer: number,
+        styleLength: number
+    ): number;
     /** 撤销一步（0 成功）。 */
     tesslo_paint_undo(): number;
     /** 画板像素地址。 */
@@ -462,6 +469,34 @@ export class CoreSession {
         );
         this.exports.tesslo_free(idPointer, idBytes.length);
         this.exports.tesslo_free(fieldPointer, fieldBytes.length);
+        return code === 0;
+    }
+
+    /**
+     * 原地更新角色旋转方式，不重载工程。
+     *
+     * @param id - 目标 ID。
+     * @param style - all around / left-right / don't rotate。
+     * @returns 是否成功。
+     */
+    public patchRotationStyle(id: string, style: string): boolean {
+        const idBytes = new TextEncoder().encode(id);
+        const styleBytes = new TextEncoder().encode(style);
+        const idPointer = this.exports.tesslo_alloc(idBytes.length);
+        const stylePointer = this.exports.tesslo_alloc(styleBytes.length);
+        if (idPointer === 0 || stylePointer === 0) {
+            return false;
+        }
+        new Uint8Array(this.exports.memory.buffer, idPointer, idBytes.length).set(idBytes);
+        new Uint8Array(this.exports.memory.buffer, stylePointer, styleBytes.length).set(styleBytes);
+        const code = this.exports.tesslo_patch_rotation_style(
+            idPointer,
+            idBytes.length,
+            stylePointer,
+            styleBytes.length
+        );
+        this.exports.tesslo_free(idPointer, idBytes.length);
+        this.exports.tesslo_free(stylePointer, styleBytes.length);
         return code === 0;
     }
 

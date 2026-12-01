@@ -2476,3 +2476,32 @@ button.sidebar__sound {
     color: var(--t-motion-primary);
     cursor: pointer;
 }
+
+.scratch-sprite-info__wide {
+    grid-column: span 2;
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+}
+
+.scratch-sprite-info__wide select {
+    flex: 1;
+}
+
+.scratch-sprite-info__pose {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 0.375rem;
+    min-width: 0;
+}
+
+.scratch-sprite-info__pose select {
+    flex: 1;
+    min-width: 0;
+}
+
+.scratch-sprite-info__costume {
+    flex: 1;
+    min-width: 0;
+}
