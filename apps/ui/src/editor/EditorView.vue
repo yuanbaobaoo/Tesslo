@@ -901,7 +901,7 @@ const editableCostume = (): {md5ext: string; overwrite: boolean; mime: string} |
 };
 
 /** 打开画板；当前造型是 PNG 时回填像素。 */
-const openPaint = async (): Promise<void> => {
+const openPaint = async (tool: 'brush' | 'eraser' | 'rect' | 'ellipse' | 'fill' = 'brush'): Promise<void> => {
     const editable = editableCostume();
     paintEditing.value = editable?.overwrite === true;
     try {
@@ -910,7 +910,7 @@ const openPaint = async (): Promise<void> => {
         console.error('paint open failed', cause);
     }
     paintOpen.value = true;
-    paintTool.value = 'brush';
+    paintTool.value = tool;
     paintStatus.value = '';
     paintLast = null;
     await nextTick();
@@ -2897,14 +2897,14 @@ const switchCostume = (event: Event): void => {
                     </aside>
                     <div class="scratch-paint-editor">
                         <div class="scratch-paint-tools">
-                            <button type="button" class="scratch-paint-tool scratch-paint-tool--active" title="选择">◹</button>
-                            <button type="button" class="scratch-paint-tool" title="画笔" @click="openPaint">✎</button>
-                            <button type="button" class="scratch-paint-tool" title="直线" @click="openPaint">╱</button>
-                            <button type="button" class="scratch-paint-tool" title="矩形" @click="openPaint">▭</button>
-                            <button type="button" class="scratch-paint-tool" title="椭圆" @click="openPaint">◯</button>
-                            <button type="button" class="scratch-paint-tool" title="文字" @click="openPaint">T</button>
-                            <button type="button" class="scratch-paint-tool" title="橡皮" @click="openPaint">◧</button>
-                            <button type="button" class="scratch-paint-tool" title="填充" @click="openPaint">◆</button>
+                            <button type="button" class="scratch-paint-tool" title="选择">◹</button>
+                            <button type="button" :class="['scratch-paint-tool', {'scratch-paint-tool--active': paintTool === 'brush'}]" title="画笔" @click="openPaint('brush')">✎</button>
+                            <button type="button" class="scratch-paint-tool" title="直线" @click="openPaint('brush')">╱</button>
+                            <button type="button" :class="['scratch-paint-tool', {'scratch-paint-tool--active': paintTool === 'rect'}]" title="矩形" @click="openPaint('rect')">▭</button>
+                            <button type="button" :class="['scratch-paint-tool', {'scratch-paint-tool--active': paintTool === 'ellipse'}]" title="椭圆" @click="openPaint('ellipse')">◯</button>
+                            <button type="button" class="scratch-paint-tool" title="文字" @click="openPaint('brush')">T</button>
+                            <button type="button" :class="['scratch-paint-tool', {'scratch-paint-tool--active': paintTool === 'eraser'}]" title="橡皮" @click="openPaint('eraser')">◧</button>
+                            <button type="button" :class="['scratch-paint-tool', {'scratch-paint-tool--active': paintTool === 'fill'}]" title="填充" @click="openPaint('fill')">◆</button>
                         </div>
                         <div class="scratch-paint-canvas">
                             <div class="scratch-paint-checker">
@@ -2917,7 +2917,7 @@ const switchCostume = (event: Event): void => {
                             <button
                                 type="button"
                                 class="scratch-paint-open"
-                                @click="openPaint"
+                                @click="openPaint()"
                             >
                                 打开画板
                             </button>
@@ -3306,7 +3306,7 @@ const switchCostume = (event: Event): void => {
                                 type="button"
                                 class="scratch-round-button"
                                 title="画板"
-                                @click="openPaint"
+                                @click="openPaint()"
                             >
                                 画
                             </button>
