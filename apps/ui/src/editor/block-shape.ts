@@ -2,7 +2,7 @@
 // 工作区与调色板预览共用，保证形状一致。
 
 /** 积木轮廓类型。 */
-export type BlockShape = 'stack' | 'hat' | 'c-head' | 'c-foot';
+export type BlockShape = 'stack' | 'hat' | 'c-head' | 'c-foot' | 'c-open-foot';
 
 const RADIUS = 4;
 const NOTCH_X = 12;
@@ -48,6 +48,12 @@ export const blockPath = (x: number, y: number, w: number, h: number, shape: Blo
     if (shape === 'c-foot') {
         return `M ${x} ${y} H ${right} V ${bottom - RADIUS} Q ${right} ${bottom} ${right - RADIUS} ${bottom} ` +
             `${notchBottom(x, y, h)} H ${x + RADIUS} Q ${x} ${bottom} ${x} ${bottom - RADIUS} Z`;
+    }
+    if (shape === 'c-open-foot') {
+        // 开放 C 形（重复执行）的竖梁收尾：方角顶部接头部，底部圆角收尾，
+        // 无凹槽、无下凸（Scratch 的 forever 没有 nextStatement）。
+        return `M ${x} ${y} H ${right} V ${bottom - RADIUS} Q ${right} ${bottom} ${right - RADIUS} ${bottom} ` +
+            `H ${x + RADIUS} Q ${x} ${bottom} ${x} ${bottom - RADIUS} Z`;
     }
     return `M ${x + RADIUS} ${y} ${notchTop(x, y)} H ${right - RADIUS} Q ${right} ${y} ${right} ${y + RADIUS} ` +
         `V ${bottom - RADIUS} Q ${right} ${bottom} ${right - RADIUS} ${bottom} ${notchBottom(x, y, h)} H ${x + RADIUS} ` +

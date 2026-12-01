@@ -915,6 +915,7 @@ fn encode_block_element(out: &mut Vec<u8>, element: &Element) {
         ElementKind::Slot => 2,
         ElementKind::NextConnector => 3,
         ElementKind::SubstackConnector => 4,
+        ElementKind::COpenFoot => 5,
     };
     push_u32(out, kind);
     push_f64(out, element.x);

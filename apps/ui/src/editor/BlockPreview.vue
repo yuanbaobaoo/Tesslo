@@ -4,7 +4,7 @@ import {computed} from 'vue';
 
 import type {BlockElement} from '@tesslo/runtime';
 
-import {blockPath} from './block-shape';
+import {blockPath, type BlockShape} from './block-shape';
 
 const props = defineProps<{
     elements: readonly BlockElement[];
@@ -64,14 +64,25 @@ const bars = computed<readonly Bar[]>(() => {
     return result;
 });
 
-const isC = (element: BlockElement): boolean => props.elements
-    .some(item => item.kind === 'block' && item.blockId === element.blockId && item !== element);
-
-const shapeOf = (element: BlockElement): 'stack' | 'hat' | 'c-head' | 'c-foot' => {
-    if (isC(element)) {
-        const siblings = props.elements
-            .filter(item => item.kind === 'block' && item.blockId === element.blockId)
-            .sort((left, right) => left.y - right.y);
+/**
+ * 取积木轮廓类型。
+ *
+ * @param element - 积木元素。
+ * @returns 轮廓。
+ */
+const shapeOf = (element: BlockElement): BlockShape => {
+    // 开放 C 形（重复执行）的竖梁收尾：底部圆角、无凹槽。
+    if (element.kind === 'c-open-foot') {
+        return 'c-open-foot';
+    }
+    // 同一积木画了多段（头 + 底栏 / 头 + 竖梁收尾）即为 C 形。
+    const siblings = props.elements
+        .filter(item =>
+            (item.kind === 'block' || item.kind === 'c-open-foot')
+            && item.blockId === element.blockId
+        )
+        .sort((left, right) => left.y - right.y);
+    if (siblings.length >= 2) {
         return siblings[0] === element ? 'c-head' : 'c-foot';
     }
     return props.hat === true ? 'hat' : 'stack';

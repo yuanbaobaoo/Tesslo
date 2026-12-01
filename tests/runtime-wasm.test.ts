@@ -303,6 +303,69 @@ test('wasm 通路：说…秒气泡写进帧（sb3 TEXT 与编辑器 MESSAGE 两
     }
 });
 
+test('wasm 通路：重复执行是开放 C 形（无底栏），重复执行 10 次仍有底栏', async () => {
+    const makeProject = (opcode: string): string => JSON.stringify({
+        targets: [
+            {
+                isStage: true, name: 'Stage', id: 'stage', blocks: {},
+                currentCostume: 0, volume: 100, layerOrder: 0
+            },
+            {
+                isStage: false, name: 'Sprite1', id: 'sprite1',
+                x: 0, y: 0, direction: 90, size: 100, visible: true,
+                currentCostume: 0, volume: 100, layerOrder: 1,
+                costumes: [{name: 'c1', md5ext: 'a.svg', rotationCenterX: 0, rotationCenterY: 0}],
+                blocks: {
+                    loop: {
+                        opcode, next: null, parent: null, topLevel: true,
+                        x: 0, y: 0,
+                        inputs: {TIMES: [1, [4, '10']], SUBSTACK: [2, 'move']},
+                        fields: {}
+                    },
+                    move: {
+                        opcode: 'motion_movesteps', next: null, parent: 'loop',
+                        inputs: {STEPS: [1, [4, '5']]}, fields: {}
+                    }
+                }
+            }
+        ]
+    });
+    const session = await CoreSession.create(readFileSync(wasmPath));
+    const FOOTER_HEIGHT = 16; // C_FOOTER（packages/blocks）
+    const BEAM_WIDTH = 16; // BEAM_WIDTH（packages/blocks）
+    for (const [opcode, hasFooter] of [['control_forever', false], ['control_repeat', true]] as const) {
+        const spriteBlocks: unknown = (JSON.parse(makeProject(opcode)) as {
+            targets: Array<{blocks?: unknown}>;
+        }).targets[1]?.blocks;
+        const elements = session.layoutBlocks(JSON.stringify(spriteBlocks));
+        const footers = elements.filter(
+            element => element.kind === 'block' && element.h === FOOTER_HEIGHT && element.blockId === 'loop'
+        );
+        assert.equal(
+            footers.length > 0, hasFooter,
+            `${opcode} 的底栏应为 ${hasFooter ? '有' : '无'}`
+        );
+        const beam = elements.find(element => element.kind === 'c-open-foot');
+        if (opcode === 'control_forever') {
+            assert.ok(beam, '重复执行应有竖梁收尾元素');
+            assert.equal(beam.w, BEAM_WIDTH, '竖梁收尾宽度应等于竖梁宽');
+            assert.equal(beam.y, 40, '竖梁收尾应从头部底下开始');
+            assert.ok(
+                !elements.some(
+                    element => element.kind === 'next-connector' && element.blockId === 'loop'
+                ),
+                '重复执行底部不应有连接点'
+            );
+        } else {
+            assert.equal(beam, undefined, '重复执行 10 次不应有竖梁收尾元素');
+        }
+        // 两种 C 形块的循环体子块定位一致。
+        const body = elements.find(element => element.kind === 'block' && element.y === 40);
+        assert.ok(body, '循环体子块缺失');
+        assert.equal(body.x, BEAM_WIDTH, '循环体子块应缩进竖梁宽');
+    }
+});
+
 test('wasm 通路：调色板同款“说…秒”（TEXT）能出槽位且气泡进帧', async () => {
     // 与 EditorView.vue 调色板定义一致：文本输入名是官方的 TEXT。
     const project = JSON.stringify({
@@ -353,7 +416,6 @@ test('wasm 通路：调色板同款“说…秒”（TEXT）能出槽位且气�
     const sprite = session.frame().targets.find(target => target.id === 'sprite1');
     assert.equal(sprite?.say, '你好！', 'TEXT 输入的气泡文本应当进帧');
 });
-
 
 test('扩展宿主：wasm 导入回调把未知 opcode 交给 JS', async () => {
     const project = JSON.stringify({

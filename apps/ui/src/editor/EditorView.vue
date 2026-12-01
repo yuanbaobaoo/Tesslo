@@ -2137,7 +2137,9 @@ const addBlock = (entry: PaletteEntry): void => {
     }
     // 当前画布最低点再往下放，避免新积木压在已有脚本上。
     const bottom = blockElements.value.reduce(
-        (max, element) => element.kind === 'block' ? Math.max(max, element.y + element.h) : max,
+        (max, element) => element.kind === 'block' || element.kind === 'c-open-foot'
+            ? Math.max(max, element.y + element.h)
+            : max,
         0
     );
     nextY = Math.max(nextY, bottom + 40);

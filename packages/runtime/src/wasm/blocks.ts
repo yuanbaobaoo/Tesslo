@@ -3,14 +3,14 @@
 // 布局（小端）：
 // ```text
 // u32 count
-// 每条：u32 kind(0 积木 / 1 文本 / 2 槽位)
+// 每条：u32 kind(0 积木 / 1 文本 / 2 槽位 / 3 尾部连接 / 4 嘴部连接 / 5 开放 C 收尾)
 //       + f64 x / y / w / h + u32 fill + u32 textColor + f64 fontSize + str text
 // ```
 
 /** 一条积木显示元素。 */
 export interface BlockElement {
     /** 类别。 */
-    readonly kind: 'block' | 'text' | 'slot' | 'next-connector' | 'substack-connector';
+    readonly kind: 'block' | 'text' | 'slot' | 'next-connector' | 'substack-connector' | 'c-open-foot';
     /** 左上角 X。 */
     readonly x: number;
     /** 左上角 Y。 */
@@ -86,7 +86,7 @@ export const decodeBlockLayout = (bytes: Uint8Array): BlockElement[] => {
     const elements: BlockElement[] = [];
     for (let index = 0; index < count; index += 1) {
         const code = readU32();
-        const kinds = ['block', 'text', 'slot', 'next-connector', 'substack-connector'] as const;
+        const kinds = ['block', 'text', 'slot', 'next-connector', 'substack-connector', 'c-open-foot'] as const;
         elements.push({
             kind: kinds[code] ?? 'block',
             x: readF64(),

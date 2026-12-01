@@ -6,7 +6,7 @@ import {computed, ref} from 'vue';
 
 import type {BlockElement} from '@tesslo/runtime';
 
-import {blockPath} from './block-shape';
+import {blockPath, type BlockShape} from './block-shape';
 
 const props = defineProps<{
     elements: readonly BlockElement[];
@@ -133,13 +133,17 @@ const nearestConnector = (x: number, y: number, scriptId: string): ConnectorTarg
     return best;
 };
 
+/** 积木本体元素（含开放 C 形的竖梁收尾）。 */
+const isBlockBody = (element: BlockElement): boolean =>
+    element.kind === 'block' || element.kind === 'c-open-foot';
+
 /** 当前选中积木的外框。 */
 const selectedBounds = computed(() => {
     const id = props.selectedBlockId;
     if (id === undefined || id === '') {
         return null;
     }
-    const blocks = props.elements.filter(element => element.kind === 'block' && element.blockId === id);
+    const blocks = props.elements.filter(element => isBlockBody(element) && element.blockId === id);
     if (blocks.length === 0) {
         return null;
     }
@@ -187,7 +191,7 @@ const pointOf = (event: PointerEvent): {x: number; y: number} => {
 /** 命中一个积木元素。 */
 const hitTest = (x: number, y: number): BlockElement | undefined =>
     [...props.elements].reverse().find(element =>
-        element.kind === 'block'
+        isBlockBody(element)
         && element.scriptId !== ''
         && x >= element.x
         && x <= element.x + element.w
@@ -346,22 +350,25 @@ const decorations = computed<readonly Decoration[]>(() => {
     return bars;
 });
 
-/** 该 blockId 是否为 C 形（用于选择头/底栏轮廓）。 */
-const cBlocks = computed<ReadonlySet<string>>(() => new Set(decorations.value.length > 0
-    ? props.elements.filter(element => element.kind === 'block').map(element => element.blockId)
-    : []));
-
 /**
  * 取积木轮廓类型。
  *
  * @param element - 积木元素。
  * @returns 轮廓。
  */
-const shapeOf = (element: BlockElement): 'stack' | 'hat' | 'c-head' | 'c-foot' => {
-    if (cBlocks.value.has(element.blockId)) {
-        const siblings = props.elements
-            .filter(item => item.kind === 'block' && item.blockId === element.blockId)
-            .sort((left, right) => left.y - right.y);
+const shapeOf = (element: BlockElement): BlockShape => {
+    // 开放 C 形（重复执行）的竖梁收尾：底部圆角、无凹槽。
+    if (element.kind === 'c-open-foot') {
+        return 'c-open-foot';
+    }
+    // 同一积木画了多段（头 + 底栏 / 头 + 竖梁收尾）即为 C 形。
+    const siblings = props.elements
+        .filter(item =>
+            (item.kind === 'block' || item.kind === 'c-open-foot')
+            && item.blockId === element.blockId
+        )
+        .sort((left, right) => left.y - right.y);
+    if (siblings.length >= 2) {
         return siblings[0] === element ? 'c-head' : 'c-foot';
     }
     return props.hatBlockIds?.has(element.blockId) === true ? 'hat' : 'stack';

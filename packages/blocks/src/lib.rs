@@ -14,6 +14,8 @@ use serde_json::Value;
 const ROW_HEIGHT: f64 = 40.0;
 /// C 形块底栏高度。
 const C_FOOTER: f64 = 16.0;
+/// C 形块左竖梁宽（循环体的缩进距离）。
+const BEAM_WIDTH: f64 = 16.0;
 /// 左右内边距。
 const PADDING: f64 = 12.0;
 /// 槽位水平间距。
@@ -46,6 +48,8 @@ pub enum ElementKind {
     NextConnector,
     /// C 形块嘴部的连接点（空循环体时）。
     SubstackConnector,
+    /// 开放 C 形块的竖梁收尾（左竖梁延伸到循环体底部，圆角收尾）。
+    COpenFoot,
 }
 
 /// 一条显示元素。
@@ -90,8 +94,11 @@ enum Shape {
     Hat,
     /// 普通堆叠块。
     Stack,
-    /// C 形块（带 SUBSTACK）。
+    /// C 形块（带 SUBSTACK，有全宽底栏 + 底部凸起）。
     C,
+    /// 开放 C 形块（只有 SUBSTACK、没有 next：如 `control_forever`。
+    /// 左竖梁延伸到循环体底部圆角收尾，无底栏、无底部凸起）。
+    COpen,
     /// 报告器（只作为槽位内文本显示）。
     Reporter,
 }
@@ -152,7 +159,7 @@ fn spec_of(opcode: &str) -> Spec {
         ),
         "sound_play" => ("播放声音 {}", &["SOUND_MENU"][..], Shape::Stack, 0xCF63CFFF),
         "control_wait" => ("等待 {} 秒", &["DURATION"][..], Shape::Stack, 0xFFAB19FF),
-        "control_forever" => ("重复执行", &[][..], Shape::C, 0xFFAB19FF),
+        "control_forever" => ("重复执行", &[][..], Shape::COpen, 0xFFAB19FF),
         "control_repeat" => ("重复执行 {} 次", &["TIMES"][..], Shape::C, 0xFFAB19FF),
         "control_repeat_until" => ("重复执行直到 {}", &["CONDITION"][..], Shape::C, 0xFFAB19FF),
         "control_if" => ("如果 {} 那么", &["CONDITION"][..], Shape::C, 0xFFAB19FF),
@@ -583,14 +590,22 @@ fn layout_block(
     let slots_width: f64 = slots.iter().map(|slot| slot.width + SLOT_GAP).sum();
     let mut width = (PADDING * 2.0 + text_part_width + slots_width).max(80.0);
     let is_c = spec.shape == Shape::C;
+    let is_c_open = spec.shape == Shape::COpen;
+    // 开放 C 形（重复执行）同样排循环体，只是不画全宽底栏。
+    let has_substack = is_c || is_c_open;
     // 空循环体也要画底栏，否则 C 形块看起来是断的。
     let footer = if is_c { C_FOOTER } else { 0.0 };
     // 先排循环体，拿到高度再画底栏。
-    let body_height = if is_c {
+    let body_height = if has_substack {
         let body = match block.inputs.get("SUBSTACK") {
-            Some(InputValue::Block(child)) => {
-                layout_stack(child, blocks, x + 16.0, y + ROW_HEIGHT, out, script_id)
-            }
+            Some(InputValue::Block(child)) => layout_stack(
+                child,
+                blocks,
+                x + BEAM_WIDTH,
+                y + ROW_HEIGHT,
+                out,
+                script_id,
+            ),
             _ => 0.0,
         };
         if body <= 0.0 { EMPTY_BODY } else { body }
@@ -598,7 +613,7 @@ fn layout_block(
         0.0
     };
     // C 形块的头部/底栏要覆盖循环体宽度，否则循环体伸出框外。
-    if is_c {
+    if has_substack {
         let body_right = out
             .iter()
             .filter(|element| {
@@ -695,29 +710,50 @@ fn layout_block(
             input_type: 0,
             input_block_id: String::new(),
         });
-        // 空循环体：嘴部可以接一段脚本。
-        if !block.inputs.contains_key("SUBSTACK") {
-            out.push(Element {
-                kind: ElementKind::SubstackConnector,
-                x: x + 16.0,
-                y: y + ROW_HEIGHT,
-                w: 0.0,
-                h: 0.0,
-                fill: 0,
-                text_color: 0,
-                font_size: 0.0,
-                text: id.to_string(),
-                script_id: script_id.to_string(),
-                block_id: id.to_string(),
-                input: String::new(),
-                input_kind: String::new(),
-                input_type: 0,
-                input_block_id: String::new(),
-            });
-        }
     }
-    // 脚本末尾：可以再接一段（拖到此处 = 追加）。
-    if block.next.is_none() {
+    if is_c_open {
+        // 开放 C 形：左竖梁延伸到循环体底部，圆角收尾（无底栏、无底部凸起）。
+        out.push(Element {
+            kind: ElementKind::COpenFoot,
+            x,
+            y: y + ROW_HEIGHT,
+            w: BEAM_WIDTH,
+            h: body_height,
+            fill: spec.color,
+            text_color: 0,
+            font_size: FONT_SIZE,
+            text: String::new(),
+            script_id: script_id.to_string(),
+            block_id: id.to_string(),
+            input: String::new(),
+            input_kind: String::new(),
+            input_type: 0,
+            input_block_id: String::new(),
+        });
+    }
+    if has_substack && !block.inputs.contains_key("SUBSTACK") {
+        // 空循环体：嘴部可以接一段脚本。
+        out.push(Element {
+            kind: ElementKind::SubstackConnector,
+            x: x + BEAM_WIDTH,
+            y: y + ROW_HEIGHT,
+            w: 0.0,
+            h: 0.0,
+            fill: 0,
+            text_color: 0,
+            font_size: 0.0,
+            text: id.to_string(),
+            script_id: script_id.to_string(),
+            block_id: id.to_string(),
+            input: String::new(),
+            input_kind: String::new(),
+            input_type: 0,
+            input_block_id: String::new(),
+        });
+    }
+    // 脚本末尾：可以再接一段（拖到此处 = 追加）。开放 C 形没有
+    // nextStatement，底部不能接脚本，所以不产出尾部连接点。
+    if block.next.is_none() && !is_c_open {
         out.push(Element {
             kind: ElementKind::NextConnector,
             x,
@@ -808,10 +844,11 @@ mod tests {
     #[test]
     fn lays_out_nested_c_block() {
         let blocks = json!({
-            "hat": {"opcode": "event_whenflagclicked", "next": "forever", "topLevel": true,
+            "hat": {"opcode": "event_whenflagclicked", "next": "repeat", "topLevel": true,
                      "x": 0, "y": 0, "inputs": {}, "fields": {}},
-            "forever": {"opcode": "control_forever", "next": null,
-                         "inputs": {"SUBSTACK": [2, "move"]}, "fields": {}},
+            "repeat": {"opcode": "control_repeat", "next": null,
+                        "inputs": {"TIMES": [1, [4, "10"]], "SUBSTACK": [2, "move"]},
+                        "fields": {}},
             "move": {"opcode": "motion_movesteps", "next": null,
                       "inputs": {"STEPS": [1, [4, "5"]]}, "fields": {}}
         });
@@ -836,6 +873,77 @@ mod tests {
     }
 
     #[test]
+    fn forever_is_open_c_without_footer() {
+        let blocks = json!({
+            "forever": {"opcode": "control_forever", "next": null, "topLevel": true,
+                         "x": 0, "y": 0,
+                         "inputs": {"SUBSTACK": [2, "move"]}, "fields": {}},
+            "move": {"opcode": "motion_movesteps", "next": null,
+                      "inputs": {"STEPS": [1, [4, "5"]]}, "fields": {}}
+        });
+        let elements = layout(&blocks).expect("布局");
+        // 没有全宽底栏：不存在高度为 C_FOOTER 的块元素。
+        assert!(
+            !elements
+                .iter()
+                .any(|element| element.kind == ElementKind::Block && element.h == C_FOOTER),
+            "重复执行不该有全宽底栏"
+        );
+        // 竖梁收尾：宽度等于竖梁宽，从头部底下延伸到循环体底部。
+        let foot = elements
+            .iter()
+            .find(|element| element.kind == ElementKind::COpenFoot)
+            .expect("开放 C 形竖梁收尾");
+        assert_eq!(foot.w, BEAM_WIDTH);
+        assert_eq!(foot.y, ROW_HEIGHT);
+        assert_eq!(foot.h, ROW_HEIGHT, "竖梁应盖住一层循环体");
+        // 重复执行没有 nextStatement：它自己底部没有连接点
+        // （循环体末块仍可以继续接脚本）。
+        assert!(
+            !elements
+                .iter()
+                .any(|element| element.kind == ElementKind::NextConnector
+                    && element.block_id == "forever"),
+            "重复执行底部不该有接口"
+        );
+    }
+
+    #[test]
+    fn forever_and_repeat_place_body_alike() {
+        let make_blocks = |opcode: &str| {
+            json!({
+                "top": {"opcode": opcode, "next": null, "topLevel": true,
+                         "x": 0, "y": 0,
+                         "inputs": {"TIMES": [1, [4, "10"]], "SUBSTACK": [2, "move"]},
+                         "fields": {}},
+                "move": {"opcode": "motion_movesteps", "next": null,
+                          "inputs": {"STEPS": [1, [4, "5"]]}, "fields": {}}
+            })
+        };
+        let forever = layout(&make_blocks("control_forever")).expect("布局");
+        let repeat = layout(&make_blocks("control_repeat")).expect("布局");
+        fn body_of(elements: &[Element]) -> &Element {
+            elements
+                .iter()
+                .find(|element| element.kind == ElementKind::Block && element.y == ROW_HEIGHT)
+                .expect("循环体子块")
+        }
+        // 两种 C 形块的循环体子块定位一致。
+        assert_eq!(body_of(&forever).x, body_of(&repeat).x);
+        assert_eq!(body_of(&forever).y, body_of(&repeat).y);
+        // 重复执行仍有全宽底栏，宽度与头部一致。
+        let footer = repeat
+            .iter()
+            .find(|element| element.kind == ElementKind::Block && element.h == C_FOOTER)
+            .expect("重复执行应有底栏");
+        let head = repeat
+            .iter()
+            .find(|element| element.kind == ElementKind::Block && element.y == 0.0)
+            .expect("头部");
+        assert_eq!(footer.w, head.w);
+    }
+
+    #[test]
     fn menu_shadow_contributes_its_field_text() {
         let blocks = json!({
             "hat": {"opcode": "event_whenflagclicked", "next": "play", "topLevel": true,
@@ -855,25 +963,82 @@ mod tests {
     }
 
     #[test]
-    fn empty_c_block_exposes_mouth_and_tail_connectors() {
+    fn say_for_secs_reads_official_and_legacy_text_names() {
+        // 官方 sb3 用 TEXT，旧 Tesslo 工程是 MESSAGE：两种输入名都要能定位到槽位。
+        for input_name in ["TEXT", "MESSAGE"] {
+            let blocks = json!({
+                "hat": {"opcode": "event_whenflagclicked", "next": "say", "topLevel": true,
+                         "x": 0, "y": 0, "inputs": {}, "fields": {}},
+                "say": {"opcode": "looks_sayforsecs", "next": null,
+                         "inputs": {(input_name): [1, [10, "你好"]],
+                                    "SECS": [1, [4, "2"]]},
+                         "fields": {}}
+            });
+            let elements = layout(&blocks).expect("布局");
+            let slots: Vec<(&str, &str)> = elements
+                .iter()
+                .filter(|element| element.kind == ElementKind::Slot && element.block_id == "say")
+                .map(|element| (element.input.as_str(), element.text.as_str()))
+                .collect();
+            assert_eq!(
+                slots,
+                vec![("TEXT", "你好"), ("SECS", "2")],
+                "{input_name} 输入名应当都能定位到槽位"
+            );
+        }
+    }
+
+    #[test]
+    fn empty_forever_keeps_mouth_but_no_footer_or_tail() {
         let blocks = json!({
             "forever": {"opcode": "control_forever", "next": null, "topLevel": true,
                          "x": 40, "y": 60, "inputs": {}, "fields": {}}
+        });
+        let elements = layout(&blocks).expect("布局");
+        // 空循环体仍留嘴部，可以接一段脚本。
+        let mouth = elements
+            .iter()
+            .find(|element| element.kind == ElementKind::SubstackConnector)
+            .expect("嘴部连接点");
+        assert_eq!(mouth.x, 40.0 + BEAM_WIDTH);
+        assert_eq!(mouth.y, 100.0);
+        assert_eq!(mouth.text, "forever");
+        // 竖梁只到空循环体底部，没有底栏，也没有尾部连接点。
+        let foot = elements
+            .iter()
+            .find(|element| element.kind == ElementKind::COpenFoot)
+            .expect("开放 C 形竖梁收尾");
+        assert_eq!(foot.h, EMPTY_BODY);
+        assert!(foot.y + foot.h < 60.0 + ROW_HEIGHT + EMPTY_BODY + C_FOOTER);
+        assert!(
+            !elements
+                .iter()
+                .any(|element| element.kind == ElementKind::NextConnector),
+            "重复执行底部不该有接口"
+        );
+    }
+
+    #[test]
+    fn empty_repeat_exposes_mouth_and_tail_connectors() {
+        let blocks = json!({
+            "repeat": {"opcode": "control_repeat", "next": null, "topLevel": true,
+                        "x": 40, "y": 60,
+                        "inputs": {"TIMES": [1, [4, "10"]]}, "fields": {}}
         });
         let elements = layout(&blocks).expect("布局");
         let mouth = elements
             .iter()
             .find(|element| element.kind == ElementKind::SubstackConnector)
             .expect("嘴部连接点");
-        assert_eq!(mouth.x, 56.0);
+        assert_eq!(mouth.x, 40.0 + BEAM_WIDTH);
         assert_eq!(mouth.y, 100.0);
-        assert_eq!(mouth.text, "forever");
+        assert_eq!(mouth.text, "repeat");
         let tail = elements
             .iter()
             .find(|element| element.kind == ElementKind::NextConnector)
             .expect("尾部连接点");
         assert_eq!(tail.y, 60.0 + 40.0 + EMPTY_BODY + C_FOOTER);
-        assert_eq!(tail.text, "forever");
+        assert_eq!(tail.text, "repeat");
     }
 
     #[test]
