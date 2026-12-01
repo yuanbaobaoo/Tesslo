@@ -31,11 +31,9 @@ def main() -> None:
     html = (ROOT / 'source.html').read_text(encoding='utf-8')
     css = (ROOT / 'styles.css').read_text(encoding='utf-8')
     js = (ROOT / 'app.js').read_text(encoding='utf-8')
-    shapes = (ROOT / 'shapes.js').read_text(encoding='utf-8')
 
     html = html.replace('<link rel="stylesheet" href="styles.css">', f'<style>\n{css}\n</style>')
     html = html.replace('<script src="app.js"></script>', f'<script>\n{js}\n</script>')
-    html = html.replace('<script src="shapes.js"></script>', f'<script>\n{shapes}\n</script>')
 
     def embed(match: re.Match[str]) -> str:
         name = match.group(1)
