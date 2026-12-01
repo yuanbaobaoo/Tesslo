@@ -2910,7 +2910,14 @@ const switchCostume = (event: Event): void => {
     <main class="scratch-shell">
         <header class="scratch-menu-bar">
             <div class="scratch-menu-bar__left">
-                <span class="scratch-logo">TESSLO</span>
+                <button
+                    type="button"
+                    class="scratch-logo"
+                    aria-label="回到我的作品"
+                    @click="emit('back')"
+                >
+                    TESSLO
+                </button>
                 <div class="scratch-menu-dropdown">
                     <button
                         type="button"

@@ -4,9 +4,11 @@ import {onMounted, ref, shallowRef} from 'vue';
 import {buildSb3} from '@tesslo/formats';
 import {
     desktopProjects,
+    hostInfo,
     isTauriHost,
     type DesktopProjectMeta,
     type DesktopProjectSnapshot,
+    type HostInfo,
     type LinkDevice,
     type DesktopProjectSummary
 } from '@tesslo/platform-adapter';
@@ -50,6 +52,9 @@ const deviceConnectStatus = ref('');
 // 历史版本
 const historyOpen = ref(false);
 const historyItems = shallowRef<readonly DesktopProjectSnapshot[]>([]);
+// 关于弹层
+const aboutOpen = ref(false);
+const aboutInfo = ref<HostInfo | null>(null);
 // 当前视图
 const view = ref<'library' | 'editor'>('editor');
 // 作品库列表
@@ -64,8 +69,6 @@ const hostError = ref('');
 const savedLabel = ref('');
 // 最近一次导出路径
 const exportPath = ref('');
-// 作品库根（诊断展示）
-const storagePath = ref('');
 // 当前作品；null 表示还没打开
 const current = shallowRef<OpenProject | null>(null);
 // 切换作品时强制重建编辑器（释放播放器与音频上下文）
@@ -129,7 +132,6 @@ const refresh = async (): Promise<void> => {
     failure.value = '';
     try {
         projects.value = await host.list();
-        storagePath.value = await host.storageRoot();
     } catch (cause) {
         failure.value = cause instanceof Error ? cause.message : String(cause);
     } finally {
@@ -324,16 +326,6 @@ const restoreSnapshot = async (snapshot: string): Promise<void> => {
     } catch (cause) {
         hostError.value = cause instanceof Error ? cause.message : String(cause);
     }
-};
-
-/**
- * 从作品库直接播放。
- *
- * @param id - 项目 ID。
- */
-const playProject = async (id: string): Promise<void> => {
-    await open(id);
-    playing.value = true;
 };
 
 /** 删除作品。 */
@@ -548,16 +540,51 @@ const updateProject = (projectJson: string): void => {
     }, 1500);
 };
 
-/** 回到作品库。 */
+/** 回到作品库（我的作品）。 */
 const toLibrary = (): void => {
     view.value = 'library';
     void refresh();
 };
 
-/** 从作品库回到当前作品。 */
-const backToEditor = (): void => {
-    if (current.value !== null) {
-        view.value = 'editor';
+/**
+ * 复制作品（卡片菜单；宿主会把副本登记为源作品的改编）。
+ *
+ * @param id - 项目 ID。
+ */
+const duplicate = async (id: string): Promise<void> => {
+    if (host === null) {
+        return;
+    }
+    failure.value = '';
+    try {
+        const source = projects.value.find(project => project.id === id);
+        await host.duplicate(id, `${source?.name ?? '作品'} 副本`);
+        await refresh();
+    } catch (cause) {
+        failure.value = cause instanceof Error ? cause.message : String(cause);
+    }
+};
+
+/** 新建作品默认名：按时间生成（触摸端打字不便）。 */
+const defaultProjectName = (): string =>
+    `未命名作品 ${new Date().toLocaleString('zh-CN', {hour12: false})}`;
+
+/** 工具行 / 顶栏"创建"：直接新建并打开。 */
+const createDefault = async (): Promise<void> => {
+    await create(defaultProjectName());
+};
+
+/** 打开关于弹层（应用名 / 版本 / 宿主信息）。 */
+const openAbout = async (): Promise<void> => {
+    aboutOpen.value = true;
+    aboutInfo.value = null;
+    if (host === null) {
+        return;
+    }
+    try {
+        aboutInfo.value = await hostInfo();
+    } catch {
+        // 宿主信息读不到时弹层只显示应用名。
     }
 };
 
@@ -635,15 +662,13 @@ onMounted(async () => {
         :items="projects"
         :loading="loading"
         :failure="failure"
-        :can-back="current !== null"
-        :storage-path="storagePath"
-        @create="create"
+        @create="createDefault"
         @import="importSb3"
-        @play="playProject"
-        @open="open"
+        @duplicate="duplicate"
         @remove="remove"
         @favorite="favorite"
-        @back="backToEditor"
+        @home="refresh"
+        @about="openAbout"
     />
     <EditorView
         v-else-if="current !== null && !playing"
@@ -716,6 +741,40 @@ onMounted(async () => {
                     </span>
                 </li>
             </ul>
+        </div>
+    </div>
+    <div
+        v-if="aboutOpen"
+        class="history-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="关于 Tesslo"
+    >
+        <div class="history-modal__panel">
+            <header class="history-modal__head">
+                <h2>关于 Tesslo</h2>
+                <button
+                    type="button"
+                    class="history-modal__close"
+                    aria-label="关闭"
+                    @click="aboutOpen = false"
+                >
+                    ✕
+                </button>
+            </header>
+            <p class="history-modal__hint">
+                Tesslo 是一个兼容 Scratch 3 的积木编辑器（HarmonyOS 版）。
+            </p>
+            <p
+                v-if="aboutInfo !== null"
+                class="history-modal__hint"
+            >
+                宿主：{{ aboutInfo.name }} · 版本 {{ aboutInfo.version }} · 壳协议
+                {{ aboutInfo.protocol }}
+            </p>
+            <p class="history-modal__hint">
+                Powered by Scratch。本应用与 Scratch 项目无隶属关系。
+            </p>
         </div>
     </div>
     <div

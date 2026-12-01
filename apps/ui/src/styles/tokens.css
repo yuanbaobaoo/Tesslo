@@ -25,6 +25,12 @@
     --t-red-primary: #ff661a;
     --t-error-primary: #ff8c1a;
 
+    /* 站点页（我的作品 / 作品详情，原型 docs/prototypes/scratch3）：
+       页面底色与占位封面底色为原型值；旗标绿对应 scratch-gui 的 ui-green */
+    --t-site-bg: #f7f9fc;
+    --t-site-cover-neutral: #f2f5fa;
+    --t-flag-green: #4cbf56;
+
     /* 教程步骤卡配色（scratch-gui css/colors.css 的 extensions 系列） */
     --t-extensions-primary: #0fbd8c;
     --t-extensions-tertiary: #0b8e69;

@@ -3,39 +3,53 @@ import {computed, ref} from 'vue';
 
 import type {DesktopProjectSummary} from '@tesslo/platform-adapter';
 
+import SiteNav from './SiteNav.vue';
+
+import './library.css';
+
 // 项目列表与加载状态由父组件传入；本组件只负责呈现与发出意图
 const props = defineProps<{
     items: readonly DesktopProjectSummary[];
     loading: boolean;
     failure: string;
-    canBack: boolean;
-    storagePath: string;
 }>();
 
 const emit = defineEmits<{
-    create: [name: string];
-    play: [id: string];
+    create: [];
+    detail: [id: string];
     import: [file: File];
-    open: [id: string];
+    duplicate: [id: string];
     remove: [id: string];
     favorite: [id: string, favorite: boolean];
-    back: [];
+    home: [];
+    about: [];
 }>();
 
-// 新建表单是否展开
-const creating = ref(false);
-// 等待二次确认删除的项目 ID
-const pendingDelete = ref<string | null>(null);
-// 新项目名
-const draft = ref('');
-// 导入文件选择器
-const fileInput = ref<HTMLInputElement | null>(null);
-// 只显示收藏
-const onlyFavorites = ref(false);
 // 搜索词
 const query = ref('');
 // 排序：最近更新 / 名称
 const sortMode = ref<'recent' | 'name'>('recent');
+// 只显示收藏
+const onlyFavorites = ref(false);
+// 导入文件选择器
+const fileInput = ref<HTMLInputElement | null>(null);
+// 右键/长按菜单针对的项目 ID
+const menuId = ref<string | null>(null);
+// 菜单弹出位置（视口坐标）
+const menuPos = ref({x: 0, y: 0});
+// 等待二次确认删除的项目 ID
+const pendingDelete = ref<string | null>(null);
+// 长按定时器句柄
+let pressTimer: number | null = null;
+// 长按起点（判定是否移动）
+let pressStart = {x: 0, y: 0};
+// 长按弹菜单后放开手指，不当作点卡片进详情
+let suppressClick = false;
+
+// 长按判定时长（毫秒）
+const LONG_PRESS_MS = 550;
+// 长按期间允许的移动半径（像素）
+const LONG_PRESS_SLOP = 10;
 
 /** 过滤 + 排序后的作品。 */
 const visibleItems = computed(() => {
@@ -48,17 +62,23 @@ const visibleItems = computed(() => {
         : right.updatedAt.localeCompare(left.updatedAt));
 });
 
-/** 提交新建。 */
-const submitCreate = (): void => {
-    // 触摸端打字不便：空名字时给一个按时间生成的默认名。
-    const stamp = new Date().toLocaleString('zh-CN', {hour12: false});
-    const name = draft.value.trim() || `未命名作品 ${stamp}`;
-    emit('create', name);
-    creating.value = false;
-    draft.value = '';
+/**
+ * 卡片副标题：`YYYY-MM-DD 更新 · N 个角色`；角色数未知时只显示日期。
+ *
+ * @param item - 项目摘要。
+ * @returns 副标题文本。
+ */
+const subtitle = (item: DesktopProjectSummary): string => {
+    const time = new Date(item.updatedAt);
+    const date = Number.isNaN(time.getTime())
+        ? item.updatedAt.slice(0, 10)
+        : `${time.getFullYear()}-${String(time.getMonth() + 1).padStart(2, '0')}-${String(time.getDate()).padStart(2, '0')}`;
+    return item.spriteCount === undefined || item.spriteCount === null
+        ? `${date} 更新`
+        : `${date} 更新 · ${item.spriteCount} 个角色`;
 };
 
-/** 触发 .sb3 导入。 */
+/** 触发 .sb3/.tess 导入。 */
 const pickImport = (): void => {
     fileInput.value?.click();
 };
@@ -73,81 +93,160 @@ const onImportFile = (event: Event): void => {
     input.value = '';
 };
 
-/** 取消新建。 */
-const cancelCreate = (): void => {
-    creating.value = false;
-    draft.value = '';
+/**
+ * 打开卡片菜单（右键 / 长按共用）。
+ *
+ * @param x - 视口 x 坐标。
+ * @param y - 视口 y 坐标。
+ * @param id - 项目 ID。
+ */
+const openMenuAt = (x: number, y: number, id: string): void => {
+    menuId.value = id;
+    pendingDelete.value = null;
+    menuPos.value = {x, y};
 };
 
 /**
- * 删除前二次确认：第一次点变成"确认删除"，第二次才真正删除。
+ * 右键打开卡片菜单。
  *
+ * @param event - 鼠标事件。
  * @param id - 项目 ID。
  */
-const confirmRemove = (id: string): void => {
-    if (pendingDelete.value === id) {
-        pendingDelete.value = null;
-        emit('remove', id);
+const onContextMenu = (event: MouseEvent, id: string): void => {
+    openMenuAt(event.clientX, event.clientY, id);
+};
+
+/**
+ * 指针按下：启动长按计时（触摸端无右键）。
+ *
+ * @param event - 指针事件。
+ * @param id - 项目 ID。
+ */
+const startPress = (event: PointerEvent, id: string): void => {
+    if (pressTimer !== null) {
+        window.clearTimeout(pressTimer);
+    }
+    pressStart = {x: event.clientX, y: event.clientY};
+    suppressClick = false;
+    pressTimer = window.setTimeout(() => {
+        pressTimer = null;
+        suppressClick = true;
+        openMenuAt(pressStart.x, pressStart.y, id);
+    }, LONG_PRESS_MS);
+};
+
+/**
+ * 指针移动：超出判定半径就取消长按（让位给滚动）。
+ *
+ * @param event - 指针事件。
+ */
+const movePress = (event: PointerEvent): void => {
+    if (pressTimer === null) {
         return;
     }
-    pendingDelete.value = id;
+    const moved = Math.abs(event.clientX - pressStart.x)
+        + Math.abs(event.clientY - pressStart.y);
+    if (moved > LONG_PRESS_SLOP) {
+        window.clearTimeout(pressTimer);
+        pressTimer = null;
+    }
+};
+
+/** 指针抬起 / 取消：结束长按计时。 */
+const endPress = (): void => {
+    if (pressTimer !== null) {
+        window.clearTimeout(pressTimer);
+        pressTimer = null;
+    }
+};
+
+/** 卡片被点开：长按弹出的菜单吞掉这一次点击。 */
+const onCardClick = (id: string): void => {
+    if (suppressClick) {
+        suppressClick = false;
+        return;
+    }
+    emit('detail', id);
+};
+
+/** 关闭卡片菜单（两步删除的确认状态一并复位）。 */
+const closeMenu = (): void => {
+    menuId.value = null;
+    pendingDelete.value = null;
+};
+
+/** 菜单：复制作品（改编链接由宿主 duplicate 登记）。 */
+const duplicateFromMenu = (): void => {
+    if (menuId.value === null) {
+        return;
+    }
+    emit('duplicate', menuId.value);
+    closeMenu();
+};
+
+/**
+ * 菜单：删除作品需要两步确认，第一次点只进入确认状态。
+ */
+const removeOrConfirmFromMenu = (): void => {
+    if (menuId.value === null) {
+        return;
+    }
+    if (pendingDelete.value === menuId.value) {
+        emit('remove', menuId.value);
+        closeMenu();
+        return;
+    }
+    pendingDelete.value = menuId.value;
 };
 </script>
 
 <template>
-    <section class="library">
-        <header class="library__bar">
-            <h1 class="tesslo-wordmark">
-                TESSLO
-            </h1>
-            <button
-                v-if="props.canBack"
-                type="button"
-                class="library__back"
-                @click="emit('back')"
-            >
-                返回编辑器
-            </button>
-        </header>
-
-        <div class="library__body">
-            <div class="library__head">
-                <h2>我的作品</h2>
-                <div class="library__head-actions">
+    <section class="site-page">
+        <SiteNav
+            @home="emit('home')"
+            @create="emit('create')"
+            @about="emit('about')"
+        />
+        <div class="projects-page">
+            <header class="projects-head">
+                <h1>我的作品</h1>
+                <div class="projects-tools">
                     <input
                         v-model="query"
-                        class="library__search"
                         type="search"
                         placeholder="搜索作品"
                         aria-label="搜索作品"
                     >
                     <select
                         v-model="sortMode"
-                        class="library__sort"
                         aria-label="排序"
                     >
-                        <option value="recent">最近更新</option>
-                        <option value="name">名称</option>
+                        <option value="recent">
+                            最近更新
+                        </option>
+                        <option value="name">
+                            名称
+                        </option>
                     </select>
                     <button
                         type="button"
-                        class="library__ghost"
+                        class="site-fav-toggle"
                         :aria-pressed="onlyFavorites"
                         @click="onlyFavorites = !onlyFavorites"
                     >
-                        {{ onlyFavorites ? '显示全部' : '只看收藏' }}
+                        只看收藏
                     </button>
                     <button
                         type="button"
-                        class="library__ghost"
+                        class="site-btn-light"
                         @click="pickImport"
                     >
                         导入 .sb3/.tess
                     </button>
                     <button
                         type="button"
-                        class="library__primary"
-                        @click="creating = true"
+                        class="site-btn-primary"
+                        @click="emit('create')"
                     >
                         新建作品
                     </button>
@@ -155,60 +254,27 @@ const confirmRemove = (id: string): void => {
                         ref="fileInput"
                         type="file"
                         accept=".sb3,.tess,application/zip"
-                        class="library__file"
+                        class="site-import-input"
                         @change="onImportFile"
                     >
                 </div>
-            </div>
-
-            <form
-                v-if="creating"
-                class="library__create"
-                @submit.prevent="submitCreate"
-            >
-                <input
-                    v-model="draft"
-                    type="text"
-                    maxlength="120"
-                    placeholder="作品名字"
-                    aria-label="作品名字"
-                >
-                <button
-                    type="submit"
-                    class="library__primary"
-                >
-                    创建
-                </button>
-                <button
-                    type="button"
-                    class="library__ghost"
-                    @click="cancelCreate"
-                >
-                    取消
-                </button>
-            </form>
+            </header>
 
             <p
-                v-if="failure"
-                class="library__error"
+                v-if="props.failure"
+                class="projects-message projects-message--error"
             >
-                {{ failure }}
+                {{ props.failure }}
             </p>
             <p
-                v-if="props.storagePath"
-                class="library__storage"
-            >
-                作品库：{{ props.storagePath }}
-            </p>
-            <p
-                v-if="loading"
-                class="library__hint"
+                v-if="props.loading"
+                class="projects-message"
             >
                 正在读取作品库…
             </p>
             <p
                 v-else-if="visibleItems.length === 0"
-                class="library__hint"
+                class="projects-message"
             >
                 {{ onlyFavorites ? '还没有收藏的作品。' : '还没有作品。新建一个开始吧。' }}
             </p>
@@ -218,55 +284,82 @@ const confirmRemove = (id: string): void => {
                     v-for="item in visibleItems"
                     :key="item.id"
                     class="project-card"
+                    @contextmenu.prevent="onContextMenu($event, item.id)"
+                    @pointerdown="startPress($event, item.id)"
+                    @pointermove="movePress($event)"
+                    @pointerup="endPress"
+                    @pointercancel="endPress"
                 >
                     <button
                         type="button"
                         class="project-card__open"
-                        @click="emit('open', item.id)"
+                        @click="onCardClick(item.id)"
                     >
-                        <img
-                            v-if="item.thumbnail"
-                            class="project-card__thumb"
-                            :src="item.thumbnail"
-                            alt=""
-                        >
-                        <span class="project-card__name">{{ item.name }}</span>
                         <span
-                            v-if="item.missing"
-                            class="project-card__missing"
+                            class="project-card__cover"
+                            :class="{'project-card__cover--neutral': !item.thumbnail}"
                         >
-                            文件缺失
+                            <img
+                                v-if="item.thumbnail"
+                                :src="item.thumbnail"
+                                alt=""
+                            >
                         </span>
-                        <span class="project-card__time">{{ item.updatedAt }}</span>
+                        <h3>{{ item.name }}</h3>
+                        <p>
+                            {{ subtitle(item) }}<span
+                                v-if="item.missing"
+                                class="project-card__missing"
+                            > · 文件缺失</span>
+                        </p>
                     </button>
-                    <div class="project-card__actions">
-                        <button
-                            type="button"
-                            class="project-card__action"
-                            aria-label="播放"
-                            @click="emit('play', item.id)"
-                        >
-                            ▶
-                        </button>
-                        <button
-                            type="button"
-                            class="project-card__action"
-                            :aria-label="item.favorite ? '取消收藏' : '收藏'"
-                            @click="emit('favorite', item.id, !item.favorite)"
-                        >
-                            {{ item.favorite ? '★' : '☆' }}
-                        </button>
-                        <button
-                            type="button"
-                            class="project-card__action"
-                            :aria-label="pendingDelete === item.id ? '确认删除' : '删除'"
-                            @click="confirmRemove(item.id)"
-                        >
-                            {{ pendingDelete === item.id ? '确认' : '✕' }}
-                        </button>
-                    </div>
+                    <button
+                        type="button"
+                        class="project-card__fav"
+                        :aria-pressed="item.favorite"
+                        :aria-label="item.favorite ? '取消收藏' : '收藏'"
+                        @click.stop="emit('favorite', item.id, !item.favorite)"
+                    >
+                        {{ item.favorite ? '★' : '☆' }}
+                    </button>
+                </li>
+                <li class="project-card project-card--new">
+                    <button
+                        type="button"
+                        class="project-card__open"
+                        @click="emit('create')"
+                    >
+                        <span class="project-card__cover">＋</span>
+                        <h3>新建作品</h3>
+                        <p>从空白项目开始</p>
+                    </button>
                 </li>
             </ul>
+        </div>
+
+        <div
+            v-if="menuId !== null"
+            class="scratch-context-backdrop"
+            @pointerdown="closeMenu"
+        />
+        <div
+            v-if="menuId !== null"
+            class="scratch-context-menu"
+            :style="{left: `${menuPos.x}px`, top: `${menuPos.y}px`}"
+            @click.stop
+        >
+            <button
+                type="button"
+                @click="duplicateFromMenu"
+            >
+                复制作品
+            </button>
+            <button
+                type="button"
+                @click="removeOrConfirmFromMenu"
+            >
+                {{ pendingDelete === menuId ? '确认删除' : '删除作品' }}
+            </button>
         </div>
     </section>
 </template>
