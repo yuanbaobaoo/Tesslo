@@ -167,7 +167,8 @@ export class AudioPlayer {
             if (buffer === null) {
                 return;
             }
-            if (this.worklet !== null) {
+            // 试听淡入/淡出走 WebAudio 包络；worklet 混音暂不接收包络。
+            if (this.worklet !== null && command.fade === undefined) {
                 if (!this.workletLoaded.has(command.md5ext)) {
                     const channels: Float32Array[] = [];
                     for (let channel = 0; channel < buffer.numberOfChannels; channel += 1) {
