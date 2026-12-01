@@ -578,6 +578,33 @@ test('wasm 画板：画线并取像素', async () => {
     assert.deepEqual([...(cleared?.data.slice(index, index + 4) ?? [])], [0, 0, 0, 0]);
 });
 
+test('wasm 画板：吸管读像素', async () => {
+    const session = await CoreSession.create(readFileSync(wasmPath));
+    assert.equal(session.paintNew(8, 8), true);
+    session.paintRect(0, 0, 2, 1, 0x00ff00ff);
+    assert.equal(session.paintPixel(1, 0), 0x00ff00ff, '命中绿色像素');
+    assert.equal(session.paintPixel(5, 5), 0, '透明像素返回 0');
+    assert.equal(session.paintPixel(99, 99), 0, '越界返回 0');
+});
+
+test('wasm 画板：选区平移与擦除', async () => {
+    const session = await CoreSession.create(readFileSync(wasmPath));
+    assert.equal(session.paintNew(8, 8), true);
+    session.paintRect(0, 0, 2, 1, 0xff0000ff);
+    session.paintMark();
+    session.paintMoveRegion(0, 0, 2, 1, 4, 3);
+    assert.equal(session.paintPixel(0, 0), 0, '原位应清空');
+    assert.equal(session.paintPixel(4, 3), 0xff0000ff, '像素应平移到新位置');
+    // 拖拽开始只 mark 一次，撤销应整体回到移动前。
+    assert.equal(session.paintUndo(), true, '撤销选区移动');
+    assert.equal(session.paintPixel(0, 0), 0xff0000ff, '撤销后像素回到原位');
+    session.paintMark();
+    session.paintEraseRegion(0, 0, 2, 1);
+    assert.equal(session.paintPixel(0, 0), 0, '区域应被擦除');
+    assert.equal(session.paintUndo(), true, '撤销擦除');
+    assert.equal(session.paintPixel(0, 0), 0xff0000ff, '撤销后像素恢复');
+});
+
 test('wasm 通路：原地补丁角色位置且不重置步数', async () => {
     const session = await CoreSession.create(readFileSync(wasmPath));
     session.loadProject(PROJECT);

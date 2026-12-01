@@ -1415,6 +1415,60 @@ pub extern "C" fn tesslo_paint_pixels() -> *const u8 {
     })
 }
 
+/// 读一个像素（吸管取色）。
+///
+/// @param x - 像素 X。
+/// @param y - 像素 Y。
+/// @returns 0xRRGGBBAA；越界或无画板返回 0（透明）。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_paint_pixel(x: u32, y: u32) -> u32 {
+    PAINT_CANVAS.with(|slot| {
+        slot.borrow().as_ref().map_or(0, |canvas| {
+            let [r, g, b, a] = canvas.pixel(x, y);
+            (u32::from(r) << 24) | (u32::from(g) << 16) | (u32::from(b) << 8) | u32::from(a)
+        })
+    })
+}
+
+/// 平移一块矩形区域（选区移动；UI 在拖拽开始时先调 mark）。
+///
+/// @param x - 区域 X。
+/// @param y - 区域 Y。
+/// @param width - 区域宽。
+/// @param height - 区域高。
+/// @param dx - 平移 X（整数像素）。
+/// @param dy - 平移 Y（整数像素）。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_paint_move_region(
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+    dx: i32,
+    dy: i32,
+) {
+    PAINT_CANVAS.with(|slot| {
+        if let Some(canvas) = slot.borrow_mut().as_mut() {
+            canvas.move_region(x, y, width, height, dx, dy);
+        }
+    });
+}
+
+/// 清空一块矩形区域（选区删除）。
+///
+/// @param x - 区域 X。
+/// @param y - 区域 Y。
+/// @param width - 区域宽。
+/// @param height - 区域高。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_paint_erase_region(x: i32, y: i32, width: i32, height: i32) {
+    PAINT_CANVAS.with(|slot| {
+        if let Some(canvas) = slot.borrow_mut().as_mut() {
+            canvas.erase_region(x, y, width, height);
+        }
+    });
+}
+
 /// 画板宽度。
 #[unsafe(no_mangle)]
 pub extern "C" fn tesslo_paint_width() -> u32 {
@@ -1462,6 +1516,21 @@ mod paint_tests {
         let pixels = unsafe { std::slice::from_raw_parts(pointer, 16 * 16 * 4) };
         let index = (8 * 16 + 8) * 4;
         assert_eq!(&pixels[index..index + 4], &[255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn paint_abi_pixel_and_region_ops() {
+        tesslo_paint_new(8, 8);
+        tesslo_paint_rect(0.0, 0.0, 2.0, 1.0, 0xff0000ff);
+        assert_eq!(tesslo_paint_pixel(1, 0), 0xff0000ff, "吸管读红色像素");
+        assert_eq!(tesslo_paint_pixel(7, 7), 0, "透明像素与越界都返回 0");
+        tesslo_paint_pixel(99, 99);
+        tesslo_paint_mark();
+        tesslo_paint_move_region(0, 0, 2, 1, 4, 3);
+        assert_eq!(tesslo_paint_pixel(0, 0), 0, "原位已清空");
+        assert_eq!(tesslo_paint_pixel(4, 3), 0xff0000ff, "像素已平移");
+        tesslo_paint_erase_region(3, 2, 3, 2);
+        assert_eq!(tesslo_paint_pixel(4, 3), 0, "区域已擦除");
     }
 }
 

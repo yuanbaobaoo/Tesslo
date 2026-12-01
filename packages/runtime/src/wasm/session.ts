@@ -131,6 +131,12 @@ export interface CoreExports {
     tesslo_paint_undo(): number;
     /** 画板像素地址。 */
     tesslo_paint_pixels(): number;
+    /** 读一个像素（0xRRGGBBAA；越界返回 0）。 */
+    tesslo_paint_pixel(x: number, y: number): number;
+    /** 平移一块矩形区域。 */
+    tesslo_paint_move_region(x: number, y: number, width: number, height: number, dx: number, dy: number): void;
+    /** 清空一块矩形区域。 */
+    tesslo_paint_erase_region(x: number, y: number, width: number, height: number): void;
     /** SVG 栅格化。 */
     tesslo_svg_rasterize(pointer: number, length: number, width: number, height: number): number;
     /** 栅格化宽度。 */
@@ -516,6 +522,44 @@ export class CoreSession {
     /** 撤销一步。 */
     public paintUndo(): boolean {
         return this.exports.tesslo_paint_undo() === 0;
+    }
+
+    /**
+     * 读一个像素（吸管取色）。
+     *
+     * @param x - 像素 X。
+     * @param y - 像素 Y。
+     * @returns 0xRRGGBBAA；越界返回 0（透明）。
+     */
+    public paintPixel(x: number, y: number): number {
+        // wasm 出口按 i32 传回，高位颜色会变负数，这里转回无符号。
+        return this.exports.tesslo_paint_pixel(x, y) >>> 0;
+    }
+
+    /**
+     * 平移一块矩形区域（选区移动）。
+     *
+     * @param x - 区域 X。
+     * @param y - 区域 Y。
+     * @param width - 区域宽。
+     * @param height - 区域高。
+     * @param dx - 平移 X。
+     * @param dy - 平移 Y。
+     */
+    public paintMoveRegion(x: number, y: number, width: number, height: number, dx: number, dy: number): void {
+        this.exports.tesslo_paint_move_region(x, y, width, height, dx, dy);
+    }
+
+    /**
+     * 清空一块矩形区域（选区删除）。
+     *
+     * @param x - 区域 X。
+     * @param y - 区域 Y。
+     * @param width - 区域宽。
+     * @param height - 区域高。
+     */
+    public paintEraseRegion(x: number, y: number, width: number, height: number): void {
+        this.exports.tesslo_paint_erase_region(x, y, width, height);
     }
 
     /** 油漆桶。 */
