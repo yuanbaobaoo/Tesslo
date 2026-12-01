@@ -1219,6 +1219,12 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
 
     ![模拟器：只看收藏](assets/p3-ohos-favorites-filter-2026-12-01.jpg)
 
+- **Scratch 3 界面布局复刻（2026-12-01）**：按 scratch-gui 的
+  `gui.css/stage.css/stage-header.css/sprite-selector.css` 重排编辑器：
+  3rem 紫色菜单栏、左侧代码/造型/声音 tab + 分类栏/调色板/工作区、
+  右侧 480×360 舞台 + 角色信息/角色卡片/添加按钮，移除“舞台/积木”
+  视图切换；舞台支持全屏。细节清单见 `docs/plans/UI-scratch-parity.md`。
+
 - **D3 起步：Rust Link 协议核心（2026-12-01）**：新增
   `packages/link-engine`（Rust）：
   - JSON-RPC 2.0 请求/响应与错误码

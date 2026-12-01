@@ -5,7 +5,7 @@ import type {BlockElement} from '@tesslo/runtime';
 
 import {Player, type PlayerState} from '../stage/player.ts';
 import BlockCanvas from './BlockCanvas.vue';
-import type {AssetCache} from '../stage/assets.ts';
+import {mimeOf, type AssetCache} from '../stage/assets.ts';
 import {
     libraryAssetUrl,
     loadLibraryAsset,
@@ -100,7 +100,6 @@ let nextTarget = 0;
 // 新积木 ID 的自增序号
 let nextBlock = 0;
 // 左侧视图：舞台 / 积木
-const view = ref<'stage' | 'blocks'>('stage');
 // 当前目标的积木显示列表
 const blockElements = ref<readonly BlockElement[]>([]);
 // 当前选中的积木（点击积木设置）
@@ -159,6 +158,49 @@ const targets = computed(() => working.value.targets.map((target, index) => ({
     isStage: target.isStage === true,
     visible: target.visible !== false
 })));
+
+/** 角色卡片缩略图（目标 key → blob URL）。 */
+const spriteThumbs = ref<Record<string, string>>({});
+/** 已创建的 blob URL，卸载时释放。 */
+const thumbUrls = new Set<string>();
+/** 舞台全屏。 */
+const stageFullscreen = ref(false);
+
+/**
+ * 为每个目标的首个造型生成缩略图。
+ */
+const refreshSpriteThumbs = async (): Promise<void> => {
+    for (const target of targets.value) {
+        if (spriteThumbs.value[target.key] !== undefined) {
+            continue;
+        }
+        const source = working.value.targets[target.index];
+        const costume = (source?.costumes ?? [])[source?.currentCostume ?? 0]
+            ?? (source?.costumes ?? [])[0];
+        const md5ext = (costume as {md5ext?: unknown} | undefined)?.md5ext;
+        if (typeof md5ext !== 'string') {
+            continue;
+        }
+        try {
+            const bytes = await props.assets.get(md5ext);
+            const url = URL.createObjectURL(new Blob([bytes], {type: mimeOf(md5ext)}));
+            thumbUrls.add(url);
+            spriteThumbs.value = {...spriteThumbs.value, [target.key]: url};
+        } catch {
+            // 素材尚未加载时保持占位
+        }
+    }
+};
+
+const toggleFullscreen = (): void => {
+    stageFullscreen.value = !stageFullscreen.value;
+};
+
+const onStageKey = (event: KeyboardEvent): void => {
+    if (event.key === 'Escape') {
+        stageFullscreen.value = false;
+    }
+};
 
 /** 角色列表选择。 */
 const selectSprite = (index: number): void => {
@@ -412,8 +454,35 @@ const palette = computed<readonly PaletteGroup[]>(() => [
     }
 ]);
 
-/** 当前分类下的积木。 */
-const activePalette = computed(() => palette.value.filter(group => group.name === activeGroup.value));
+/** 分类颜色（Scratch 分类色）。 */
+const CATEGORY_COLORS: Readonly<Record<string, string>> = {
+    运动: '#4c97ff',
+    外观: '#9966ff',
+    声音: '#cf63cf',
+    事件: '#ffbf00',
+    控制: '#ffab19',
+    侦测: '#5cb1d6',
+    运算: '#59c059',
+    变量: '#ff8c1a',
+    画笔: '#0fbd8c'
+};
+
+/** 分类栏与积木标题用色。 */
+const categoryColor = (name: string): string => CATEGORY_COLORS[name] ?? '#855cd6';
+
+/** 积木调色板滚动容器。 */
+const paletteScroll = ref<HTMLElement | null>(null);
+
+/**
+ * 跳到分类。
+ *
+ * @param name - 分类名。
+ */
+const jumpToGroup = (name: string): void => {
+    activeGroup.value = name;
+    const target = paletteScroll.value?.querySelector(`[data-group="${name}"]`);
+    target?.scrollIntoView({block: 'start'});
+};
 
 /** 新建一个全局变量（自动命名，避免模拟器上打字）。 */
 const addVariable = (): void => {
@@ -439,23 +508,18 @@ const addVariable = (): void => {
 /** 当前目标的积木 JSON（布局输入）。 */
 const selectedBlocksJson = computed(() => JSON.stringify(selected.value?.blocks ?? {}));
 
-/** 刷新积木显示列表（只在积木视图需要）。 */
+/** 刷新积木显示列表。 */
 const refreshBlocks = (): void => {
-    if (view.value === 'blocks') {
-        blockElements.value = player?.layoutBlocks(selectedBlocksJson.value) ?? [];
-    }
+    blockElements.value = player?.layoutBlocks(selectedBlocksJson.value) ?? [];
 };
 
-watch(view, () => {
-    slotEditor.value = null;
-    reporterEditor.value = null;
-    pendingReporter.value = null;
-    pendingInsert.value = null;
-});
-
-watch([view, selectedBlocksJson], refreshBlocks);
+watch(selectedBlocksJson, refreshBlocks);
 
 // 切换目标时清掉积木选择。
+watch(() => working.value.targets, () => {
+    void refreshSpriteThumbs();
+}, {deep: true});
+
 watch(selectedIndex, () => {
     selectedBlock.value = null;
     slotEditor.value = null;
@@ -848,6 +912,8 @@ const savePaint = async (): Promise<void> => {
 };
 
 onMounted(async () => {
+    window.addEventListener('keydown', onStageKey);
+    void refreshSpriteThumbs();
     const firstSprite = working.value.targets.findIndex(target => target.isStage !== true);
     selectedIndex.value = firstSprite >= 0 ? firstSprite : 0;
     const element = canvas.value;
@@ -1990,61 +2056,68 @@ const switchCostume = (event: Event): void => {
 </script>
 
 <template>
-    <main class="shell">
-        <header class="shell__bar">
-            <h1 class="tesslo-wordmark">
-                TESSLO
-            </h1>
-            <div class="shell__actions">
+    <main class="scratch-shell">
+        <header class="scratch-menu-bar">
+            <div class="scratch-menu-bar__left">
+                <span class="scratch-logo">TESSLO</span>
                 <button
                     type="button"
-                    class="shell__button"
-                    @click="emit('play')"
+                    class="scratch-menu-item"
+                    @click="save"
                 >
-                    播放
+                    保存
                 </button>
                 <button
                     type="button"
-                    class="shell__button"
+                    class="scratch-menu-item"
+                    @click="emit('export')"
+                >
+                    导出
+                </button>
+                <button
+                    type="button"
+                    class="scratch-menu-item"
                     @click="emit('exportHtml')"
                 >
                     HTML
                 </button>
                 <button
                     type="button"
-                    class="shell__button"
+                    class="scratch-menu-item"
+                    @click="undo"
+                >
+                    撤销
+                </button>
+            </div>
+            <div class="scratch-menu-bar__title">
+                <span>{{ props.name }}</span>
+                <small v-if="props.savedLabel">{{ props.savedLabel }}</small>
+            </div>
+            <div class="scratch-menu-bar__right">
+                <button
+                    type="button"
+                    class="scratch-menu-item"
                     @click="emit('history')"
                 >
                     历史
                 </button>
                 <button
                     type="button"
-                    class="shell__button"
+                    class="scratch-menu-item"
                     @click="emit('devices')"
                 >
                     设备
                 </button>
-                <span class="shell__project">{{ props.name }}</span>
                 <button
-                    v-if="props.canSave"
                     type="button"
-                    class="shell__button"
-                    @click="save"
+                    class="scratch-menu-item scratch-menu-item--accent"
+                    @click="emit('play')"
                 >
-                    保存
+                    播放
                 </button>
                 <button
-                    v-if="props.canSave"
                     type="button"
-                    class="shell__button"
-                    @click="emit('export')"
-                >
-                    导出
-                </button>
-                <button
-                    v-if="props.canSave"
-                    type="button"
-                    class="shell__button"
+                    class="scratch-menu-item"
                     @click="emit('back')"
                 >
                     作品库
@@ -2052,283 +2125,360 @@ const switchCostume = (event: Event): void => {
             </div>
         </header>
 
-        <section class="workspace">
-            <div class="stage-panel">
-                <div class="stage-toolbar">
-                    <div class="view-switch">
+        <div class="scratch-body">
+            <section class="scratch-editor">
+                <div class="scratch-tabs">
+                    <button
+                        type="button"
+                        class="scratch-tab scratch-tab--active"
+                    >
+                        代码
+                    </button>
+                    <button
+                        type="button"
+                        class="scratch-tab"
+                        @click="openPicker(isStage ? 'backdrop' : 'costume')"
+                    >
+                        造型
+                    </button>
+                    <button
+                        type="button"
+                        class="scratch-tab"
+                        @click="openPicker('sound')"
+                    >
+                        声音
+                    </button>
+                </div>
+
+                <div class="scratch-editor__main">
+                    <nav
+                        class="scratch-categories"
+                        aria-label="积木分类"
+                    >
                         <button
+                            v-for="group in palette"
+                            :key="group.name"
                             type="button"
-                            :class="['view-switch__button', {'view-switch__button--active': view === 'stage'}]"
-                            @click="view = 'stage'"
+                            :class="['scratch-category', {'scratch-category--active': group.name === activeGroup}]"
+                            :style="{ '--category-color': categoryColor(group.name) }"
+                            @click="jumpToGroup(group.name)"
                         >
-                            舞台
+                            <span class="scratch-category__dot" />
+                            <span>{{ group.name }}</span>
                         </button>
-                        <button
-                            type="button"
-                            :class="['view-switch__button', {'view-switch__button--active': view === 'blocks'}]"
-                            @click="view = 'blocks'"
-                        >
-                            积木
-                        </button>
-                    </div>
-                    <button
-                        type="button"
-                        class="stage-toolbar__flag"
-                        aria-label="绿旗"
-                        @click="start"
-                    >
-                        <span aria-hidden="true">⚑</span>
-                    </button>
-                    <button
-                        type="button"
-                        class="stage-toolbar__stop"
-                        aria-label="停止"
-                        @click="stop"
-                    >
-                        <span aria-hidden="true">■</span>
-                    </button>
-                    <button
-                        type="button"
-                        class="stage-toolbar__text"
-                        aria-label="加速模式"
-                        :aria-pressed="state.turbo"
-                        @click="toggleTurbo"
-                    >
-                        ⚡
-                    </button>
-                    <button
-                        type="button"
-                        class="stage-toolbar__text"
-                        :disabled="history.length === 0"
-                        @click="undo"
-                    >
-                        撤销
-                    </button>
-                    <button
-                        v-if="selectedBlock !== null && canInsertSelected"
-                        type="button"
-                        class="stage-toolbar__text"
-                        @click="startInsert"
-                    >
-                        插入到…
-                    </button>
-                    <button
-                        v-if="selectedBlock !== null"
-                        type="button"
-                        class="stage-toolbar__text"
-                        @click="detachSelected"
-                    >
-                        拆出
-                    </button>
-                    <button
-                        v-if="selectedBlock !== null"
-                        type="button"
-                        class="stage-toolbar__text stage-toolbar__text--danger"
-                        @click="deleteSelected"
-                    >
-                        删除
-                    </button>
-                    <span class="stage-toolbar__status">
-                        {{ state.running ? '运行中' : '已停止' }}
-                    </span>
-                    <span
-                        v-if="state.renderer !== ''"
-                        class="stage-toolbar__status"
-                    >
-                        {{ state.renderer }}
-                    </span>
-                    <span class="stage-toolbar__status">
-                        笔画 {{ state.penStrokes }} · {{ state.penLast }}
-                    </span>
-                    <span class="stage-toolbar__status">
-                        Rust 解码 {{ state.rustDecoded }} · 音频 {{ state.audioWorklet ? (state.audioRustMixer ? 'worklet+rs' : 'worklet') : 'web' }}
-                    </span>
-                    <span
-                        v-if="props.savedLabel"
-                        class="stage-toolbar__status"
-                    >
-                        {{ props.savedLabel }}
-                    </span>
-                </div>
-                <div
-                    v-if="pendingInsert !== null"
-                    class="reporter-hint"
-                >
-                    <span>点击目标积木：把选中的脚本插到它前面</span>
-                    <button
-                        type="button"
-                        class="slot-editor__button"
-                        @click="pendingInsert = null"
-                    >
-                        取消
-                    </button>
-                </div>
-                <div
-                    v-if="pendingReporter !== null"
-                    class="reporter-hint"
-                >
-                    <span>点击一个输入槽插入“{{ pendingReporter.label }}”</span>
-                    <button
-                        type="button"
-                        class="slot-editor__button"
-                        @click="pendingReporter = null"
-                    >
-                        取消
-                    </button>
-                </div>
-                <div
-                    v-if="selectedBlock !== null && selectedSlots.length > 0"
-                    class="slot-picker"
-                >
-                    <span class="slot-editor__label">编辑输入：</span>
-                    <button
-                        v-for="element in selectedSlots"
-                        :key="element.input"
-                        type="button"
-                        class="slot-editor__button"
-                        @click="openSlotFromElement(element)"
-                    >
-                        {{ INPUT_LABELS[element.input] ?? element.input }}{{ element.text === '' ? '' : `：${element.text}` }}
-                    </button>
-                </div>
-                <div
-                    v-if="reporterEditor !== null"
-                    class="slot-editor"
-                >
-                    <span class="slot-editor__label">报告器：{{ reporterEditor.label }}</span>
+                    </nav>
+
                     <div
-                        v-for="row in reporterRows"
-                        :key="row.name"
-                        class="reporter-editor__row"
+                        ref="paletteScroll"
+                        class="scratch-palette"
                     >
-                        <span>{{ row.label }}</span>
-                        <button
-                            v-if="row.type === 4"
-                            type="button"
-                            class="slot-editor__button"
-                            @click="adjustReporter(row.name, -1, row.type)"
+                        <section
+                            v-for="group in palette"
+                            :key="group.name"
+                            class="scratch-palette__group"
+                            :data-group="group.name"
                         >
-                            −1
+                            <h3 :style="{ color: categoryColor(group.name) }">
+                                {{ group.name }}
+                            </h3>
+                            <button
+                                v-if="group.action === 'variable'"
+                                type="button"
+                                class="scratch-palette__add"
+                                @click="addVariable"
+                            >
+                                创建变量
+                            </button>
+                            <p
+                                v-if="group.hint"
+                                class="scratch-palette__hint"
+                            >
+                                {{ group.hint }}
+                            </p>
+                            <button
+                                v-for="entry in group.entries"
+                                :key="entry.opcode"
+                                type="button"
+                                class="scratch-block"
+                                :style="{ backgroundColor: entry.color }"
+                                @click="addBlock(entry)"
+                            >
+                                {{ entry.label }}
+                            </button>
+                        </section>
+                    </div>
+
+                    <div class="scratch-workspace">
+                        <div
+                            v-if="pendingInsert !== null"
+                            class="scratch-hint"
+                        >
+                            <span>点击目标积木：把选中的脚本插到它前面</span>
+                            <button
+                                type="button"
+                                class="scratch-hint__action"
+                                @click="pendingInsert = null"
+                            >
+                                取消
+                            </button>
+                        </div>
+                        <div
+                            v-if="pendingReporter !== null"
+                            class="scratch-hint"
+                        >
+                            <span>点击一个输入槽插入“{{ pendingReporter.label }}”</span>
+                            <button
+                                type="button"
+                                class="scratch-hint__action"
+                                @click="pendingReporter = null"
+                            >
+                                取消
+                            </button>
+                        </div>
+                        <div
+                            v-if="selectedBlock !== null && selectedSlots.length > 0"
+                            class="scratch-hint"
+                        >
+                            <span>编辑输入：</span>
+                            <button
+                                v-for="element in selectedSlots"
+                                :key="element.input"
+                                type="button"
+                                class="scratch-hint__action"
+                                @click="openSlotFromElement(element)"
+                            >
+                                {{ INPUT_LABELS[element.input] ?? element.input }}{{ element.text === '' ? '' : `：${element.text}` }}
+                            </button>
+                        </div>
+                        <div
+                            v-if="reporterEditor !== null"
+                            class="scratch-popover"
+                        >
+                            <span class="scratch-popover__title">报告器：{{ reporterEditor.label }}</span>
+                            <div
+                                v-for="row in reporterRows"
+                                :key="row.name"
+                                class="scratch-popover__row"
+                            >
+                                <span>{{ row.label }}</span>
+                                <button
+                                    v-if="row.type === 4"
+                                    type="button"
+                                    class="scratch-hint__action"
+                                    @click="adjustReporter(row.name, -1, row.type)"
+                                >
+                                    −1
+                                </button>
+                                <input
+                                    class="scratch-popover__input"
+                                    type="text"
+                                    :value="row.value"
+                                    @change="applyReporterValue(row.name, $event, row.type)"
+                                >
+                                <button
+                                    v-if="row.type === 4"
+                                    type="button"
+                                    class="scratch-hint__action"
+                                    @click="adjustReporter(row.name, 1, row.type)"
+                                >
+                                    +1
+                                </button>
+                            </div>
+                            <span
+                                v-if="reporterRows.length === 0"
+                                class="scratch-popover__hint"
+                            >
+                                该报告器没有可编辑参数
+                            </span>
+                            <div class="scratch-popover__actions">
+                                <button
+                                    type="button"
+                                    class="scratch-hint__action"
+                                    @click="removeReporter"
+                                >
+                                    取出
+                                </button>
+                                <button
+                                    type="button"
+                                    class="scratch-hint__action"
+                                    @click="reporterEditor = null"
+                                >
+                                    关闭
+                                </button>
+                            </div>
+                        </div>
+                        <div
+                            v-if="slotEditor !== null"
+                            class="scratch-popover"
+                        >
+                            <span class="scratch-popover__title">输入 {{ slotEditor.input }}</span>
+                            <template v-if="slotEditor.kind === 'menu'">
+                                <select
+                                    class="scratch-popover__input"
+                                    :value="slotEditor.text"
+                                    @change="chooseSlotOption"
+                                >
+                                    <option
+                                        v-for="option in slotOptions"
+                                        :key="option"
+                                        :value="option"
+                                    >
+                                        {{ option }}
+                                    </option>
+                                </select>
+                                <span
+                                    v-if="slotOptions.length === 0"
+                                    class="scratch-popover__hint"
+                                >
+                                    没有可选项
+                                </span>
+                            </template>
+                            <template v-else-if="slotEditor.kind === 'literal'">
+                                <div class="scratch-popover__row">
+                                    <button
+                                        v-if="slotEditor.inputType === 4"
+                                        type="button"
+                                        class="scratch-hint__action"
+                                        @click="adjustSlot(-10)"
+                                    >
+                                        −10
+                                    </button>
+                                    <button
+                                        v-if="slotEditor.inputType === 4"
+                                        type="button"
+                                        class="scratch-hint__action"
+                                        @click="adjustSlot(-1)"
+                                    >
+                                        −1
+                                    </button>
+                                    <input
+                                        class="scratch-popover__input"
+                                        type="text"
+                                        :value="slotEditor.text"
+                                        @change="applySlotText"
+                                    >
+                                    <button
+                                        v-if="slotEditor.inputType === 4"
+                                        type="button"
+                                        class="scratch-hint__action"
+                                        @click="adjustSlot(1)"
+                                    >
+                                        +1
+                                    </button>
+                                    <button
+                                        v-if="slotEditor.inputType === 4"
+                                        type="button"
+                                        class="scratch-hint__action"
+                                        @click="adjustSlot(10)"
+                                    >
+                                        +10
+                                    </button>
+                                </div>
+                            </template>
+                            <span
+                                v-else
+                                class="scratch-popover__hint"
+                            >
+                                报告器输入暂不支持编辑
+                            </span>
+                            <div class="scratch-popover__actions">
+                                <button
+                                    type="button"
+                                    class="scratch-hint__action"
+                                    @click="slotEditor = null"
+                                >
+                                    关闭
+                                </button>
+                            </div>
+                        </div>
+
+                        <BlockCanvas
+                            :elements="blockElements"
+                            :selected-block-id="selectedBlockId"
+                            @move-script="moveScript"
+                            @insert-script="insertScript"
+                            @select-block="selectBlock"
+                            @select-slot="selectSlot"
+                            @clear-selection="selectedBlock = null"
+                        />
+                    </div>
+                </div>
+            </section>
+
+            <section class="scratch-stage-column">
+                <div class="scratch-stage-header">
+                    <div class="scratch-stage-header__left">
+                        <button
+                            type="button"
+                            class="scratch-flag"
+                            aria-label="绿旗"
+                            @click="start"
+                        >
+                            <span aria-hidden="true">⚑</span>
                         </button>
-                        <input
-                            class="slot-editor__input"
-                            type="text"
-                            :value="row.value"
-                            @change="applyReporterValue(row.name, $event, row.type)"
-                        >
                         <button
-                            v-if="row.type === 4"
                             type="button"
-                            class="slot-editor__button"
-                            @click="adjustReporter(row.name, 1, row.type)"
+                            class="scratch-stop"
+                            aria-label="停止"
+                            @click="stop"
                         >
-                            +1
+                            <span aria-hidden="true">■</span>
+                        </button>
+                        <span class="scratch-stage-header__state">
+                            {{ state.running ? '运行中' : '已停止' }}
+                        </span>
+                    </div>
+                    <div class="scratch-stage-header__right">
+                        <button
+                            type="button"
+                            class="scratch-icon-button"
+                            aria-label="加速模式"
+                            :aria-pressed="state.turbo"
+                            @click="toggleTurbo"
+                        >
+                            ⚡
+                        </button>
+                        <button
+                            v-if="selectedBlock !== null && canInsertSelected"
+                            type="button"
+                            class="scratch-icon-button"
+                            title="插入到…"
+                            @click="startInsert"
+                        >
+                            ↳
+                        </button>
+                        <button
+                            v-if="selectedBlock !== null"
+                            type="button"
+                            class="scratch-icon-button"
+                            title="拆出"
+                            @click="detachSelected"
+                        >
+                            ⤴
+                        </button>
+                        <button
+                            v-if="selectedBlock !== null"
+                            type="button"
+                            class="scratch-icon-button scratch-icon-button--danger"
+                            title="删除"
+                            @click="deleteSelected"
+                        >
+                            ✕
+                        </button>
+                        <button
+                            type="button"
+                            class="scratch-icon-button"
+                            :aria-pressed="stageFullscreen"
+                            aria-label="全屏舞台"
+                            @click="toggleFullscreen"
+                        >
+                            ⛶
                         </button>
                     </div>
-                    <span
-                        v-if="reporterRows.length === 0"
-                        class="slot-editor__hint"
-                    >
-                        该报告器没有可编辑参数
-                    </span>
-                    <button
-                        type="button"
-                        class="slot-editor__button"
-                        @click="removeReporter"
-                    >
-                        取出
-                    </button>
-                    <button
-                        type="button"
-                        class="slot-editor__button"
-                        @click="reporterEditor = null"
-                    >
-                        关闭
-                    </button>
                 </div>
+
                 <div
-                    v-if="slotEditor !== null"
-                    class="slot-editor"
-                >
-                    <span class="slot-editor__label">输入 {{ slotEditor.input }}</span>
-                    <template v-if="slotEditor.kind === 'menu'">
-                        <select
-                            class="slot-editor__input"
-                            :value="slotEditor.text"
-                            @change="chooseSlotOption"
-                        >
-                            <option
-                                v-for="option in slotOptions"
-                                :key="option"
-                                :value="option"
-                            >
-                                {{ option }}
-                            </option>
-                        </select>
-                        <span
-                            v-if="slotOptions.length === 0"
-                            class="slot-editor__hint"
-                        >
-                            没有可选项
-                        </span>
-                    </template>
-                    <template v-else-if="slotEditor.kind === 'literal'">
-                        <template v-if="slotEditor.inputType === 4">
-                            <button
-                                type="button"
-                                class="slot-editor__button"
-                                @click="adjustSlot(-10)"
-                            >
-                                −10
-                            </button>
-                            <button
-                                type="button"
-                                class="slot-editor__button"
-                                @click="adjustSlot(-1)"
-                            >
-                                −1
-                            </button>
-                        </template>
-                        <input
-                            class="slot-editor__input"
-                            type="text"
-                            :value="slotEditor.text"
-                            @change="applySlotText"
-                        >
-                        <template v-if="slotEditor.inputType === 4">
-                            <button
-                                type="button"
-                                class="slot-editor__button"
-                                @click="adjustSlot(1)"
-                            >
-                                +1
-                            </button>
-                            <button
-                                type="button"
-                                class="slot-editor__button"
-                                @click="adjustSlot(10)"
-                            >
-                                +10
-                            </button>
-                        </template>
-                    </template>
-                    <span
-                        v-else
-                        class="slot-editor__hint"
-                    >
-                        报告器输入暂不支持编辑
-                    </span>
-                    <button
-                        type="button"
-                        class="slot-editor__button"
-                        @click="slotEditor = null"
-                    >
-                        关闭
-                    </button>
-                </div>
-                <div
-                    v-show="view === 'stage'"
-                    class="stage-panel__canvas"
+                    :class="['scratch-stage', {'scratch-stage--fullscreen': stageFullscreen}]"
                 >
                     <canvas
                         ref="canvas"
@@ -2337,185 +2487,48 @@ const switchCostume = (event: Event): void => {
                         @pointerup="stagePointerUp"
                         @pointercancel="stagePointerUp"
                     />
-                </div>
-                <div
-                    v-if="view === 'blocks'"
-                    class="blocks-view"
-                >
-                    <aside class="palette">
-                        <div class="palette__tabs">
-                            <button
-                                v-for="group in palette"
-                                :key="group.name"
-                                type="button"
-                                :class="['palette__tab', {'palette__tab--active': group.name === activeGroup}]"
-                                @click="activeGroup = group.name"
-                            >
-                                {{ group.name }}
-                            </button>
-                        </div>
-                        <section
-                            v-for="group in activePalette"
-                            :key="group.name"
-                            class="palette__group"
-                        >
-                            <h3>{{ group.name }}</h3>
-                            <button
-                                v-if="group.action === 'variable'"
-                                type="button"
-                                class="palette__add"
-                                @click="addVariable"
-                            >
-                                + 新建变量
-                            </button>
-                            <p
-                                v-if="group.hint"
-                                class="palette__hint"
-                            >
-                                {{ group.hint }}
-                            </p>
-                            <button
-                                v-for="entry in group.entries"
-                                :key="entry.opcode"
-                                type="button"
-                                class="palette__block"
-                                :style="{backgroundColor: entry.color}"
-                                @click="addBlock(entry)"
-                            >
-                                {{ entry.label }}
-                            </button>
-                        </section>
-                    </aside>
-                    <BlockCanvas
-                        :elements="blockElements"
-                        :selected-block-id="selectedBlockId"
-                        @move-script="moveScript"
-                        @insert-script="insertScript"
-                        @select-block="selectBlock"
-                        @select-slot="selectSlot"
-                        @clear-selection="selectedBlock = null"
-                    />
-                </div>
-                <p
-                    v-if="failure"
-                    class="stage-panel__error"
-                >
-                    {{ failure }}
-                </p>
-            </div>
-
-            <aside class="sidebar">
-                <div class="sidebar__head">
-                    <h2>角色</h2>
-                    <div class="sidebar__add">
-                        <button
-                            type="button"
-                            class="sidebar__add-button"
-                            @click="openPicker('sprite')"
-                        >
-                            + 角色
-                        </button>
-                        <button
-                            type="button"
-                            class="sidebar__add-button"
-                            @click="openPicker(isStage ? 'backdrop' : 'costume')"
-                        >
-                            {{ isStage ? '+ 背景' : '+ 造型' }}
-                        </button>
-                        <button
-                            v-if="!isStage"
-                            type="button"
-                            class="sidebar__add-button"
-                            @click="openPicker('sound')"
-                        >
-                            + 声音
-                        </button>
-                        <button
-                            v-if="!isStage"
-                            type="button"
-                            class="sidebar__add-button"
-                            @click="openPaint"
-                        >
-                            画板
-                        </button>
-                    </div>
-                </div>
-                <ul class="sprite-list">
-                    <li
-                        v-for="target in targets"
-                        :key="target.key"
+                    <button
+                        v-if="stageFullscreen"
+                        type="button"
+                        class="scratch-stage__exit"
+                        @click="toggleFullscreen"
                     >
-                        <button
-                            type="button"
-                            :class="[
-                                'sprite-list__item',
-                                {'sprite-list__item--stage': target.isStage},
-                                {'sprite-list__item--active': target.index === selectedIndex}
-                            ]"
-                            @click="selectSprite(target.index)"
-                        >
-                            <span class="sprite-list__name">{{ target.name }}</span>
-                            <span
-                                v-if="!target.visible"
-                                class="sprite-list__hidden"
-                            >
-                                隐藏
-                            </span>
-                        </button>
-                    </li>
-                </ul>
+                        退出全屏
+                    </button>
+                </div>
 
-                <div
-                    v-if="selected"
-                    class="inspector"
-                >
-                    <h2>{{ isStage ? '背景' : '角色属性' }}</h2>
-                    <label class="inspector__field">
-                        <span>名字</span>
-                        <input
-                            type="text"
-                            :value="selected.name ?? ''"
-                            maxlength="120"
-                            @change="rename"
-                        >
-                    </label>
-                    <label class="inspector__field">
-                        <span>{{ isStage ? '背景' : '造型' }}</span>
-                        <select
-                            :value="String(selected.currentCostume ?? 0)"
-                            @change="switchCostume"
-                        >
-                            <option
-                                v-for="(costume, index) in costumes"
-                                :key="`${costume}-${index}`"
-                                :value="String(index)"
-                            >
-                                {{ costume }}
-                            </option>
-                        </select>
-                    </label>
+                <aside class="scratch-sprite-pane">
                     <div
-                        v-if="!isStage && sounds.length > 0"
-                        class="sidebar__sounds"
+                        v-if="selected"
+                        class="scratch-sprite-info"
                     >
-                        <span class="sidebar__sounds-title">声音 {{ sounds.length }}</span>
-                        <button
-                            v-for="(sound, index) in soundItems"
-                            :key="`${sound.name}-${index}`"
-                            type="button"
-                            class="sidebar__sound"
-                            @click="previewSound(sound.md5ext, sound.name)"
+                        <div class="scratch-sprite-info__row">
+                            <label class="scratch-sprite-info__name">
+                                <span>角色</span>
+                                <input
+                                    type="text"
+                                    :value="selected.name ?? ''"
+                                    maxlength="120"
+                                    @change="rename"
+                                >
+                            </label>
+                            <label
+                                v-if="!isStage"
+                                class="scratch-sprite-info__toggle"
+                            >
+                                <input
+                                    type="checkbox"
+                                    :checked="selected.visible !== false"
+                                    @change="setVisible"
+                                >
+                                <span>显示</span>
+                            </label>
+                        </div>
+                        <div
+                            v-if="!isStage"
+                            class="scratch-sprite-info__grid"
                         >
-                            {{ sound.name }} ▸
-                        </button>
-                        <span
-                            v-if="previewedSound"
-                            class="sidebar__preview"
-                        >已试听 {{ previewedSound }}</span>
-                    </div>
-                    <template v-if="!isStage">
-                        <div class="inspector__row">
-                            <label class="inspector__field">
+                            <label>
                                 <span>X</span>
                                 <input
                                     type="number"
@@ -2524,7 +2537,7 @@ const switchCostume = (event: Event): void => {
                                     @change="moveTo('x', $event)"
                                 >
                             </label>
-                            <label class="inspector__field">
+                            <label>
                                 <span>Y</span>
                                 <input
                                     type="number"
@@ -2533,9 +2546,16 @@ const switchCostume = (event: Event): void => {
                                     @change="moveTo('y', $event)"
                                 >
                             </label>
-                        </div>
-                        <div class="inspector__row">
-                            <label class="inspector__field">
+                            <label>
+                                <span>大小</span>
+                                <input
+                                    type="number"
+                                    step="1"
+                                    :value="selected.size ?? 100"
+                                    @change="resizeTo"
+                                >
+                            </label>
+                            <label>
                                 <span>方向</span>
                                 <input
                                     type="number"
@@ -2544,79 +2564,162 @@ const switchCostume = (event: Event): void => {
                                     @change="turnTo"
                                 >
                             </label>
-                            <label class="inspector__field">
-                                <span>大小 %</span>
-                                <input
-                                    type="number"
-                                    step="1"
-                                    :value="selected.size ?? 100"
-                                    @change="resizeTo"
-                                >
-                            </label>
                         </div>
-                        <label class="inspector__check">
-                            <input
-                                type="checkbox"
-                                :checked="selected.visible !== false"
-                                @change="setVisible"
+                        <label class="scratch-sprite-info__costume">
+                            <span>{{ isStage ? '背景' : '造型' }}</span>
+                            <select
+                                :value="String(selected.currentCostume ?? 0)"
+                                @change="switchCostume"
                             >
-                            <span>显示</span>
+                                <option
+                                    v-for="(costume, index) in costumes"
+                                    :key="`${costume}-${index}`"
+                                    :value="String(index)"
+                                >
+                                    {{ costume }}
+                                </option>
+                            </select>
                         </label>
-                    </template>
-                </div>
+                    </div>
 
-                <dl class="stats">
-                    <div>
-                        <dt>步数</dt>
-                        <dd>{{ state.steps }}</dd>
+                    <div class="scratch-sprite-pane__head">
+                        <span>{{ isStage ? '舞台' : '角色' }}</span>
+                        <div class="scratch-sprite-pane__actions">
+                            <button
+                                type="button"
+                                class="scratch-round-button"
+                                title="添加角色"
+                                @click="openPicker('sprite')"
+                            >
+                                +
+                            </button>
+                            <button
+                                type="button"
+                                class="scratch-round-button"
+                                :title="isStage ? '添加背景' : '添加造型'"
+                                @click="openPicker(isStage ? 'backdrop' : 'costume')"
+                            >
+                                {{ isStage ? '背景' : '造型' }}
+                            </button>
+                            <button
+                                v-if="!isStage"
+                                type="button"
+                                class="scratch-round-button"
+                                title="画板"
+                                @click="openPaint"
+                            >
+                                画
+                            </button>
+                        </div>
                     </div>
-                    <div>
-                        <dt>线程</dt>
-                        <dd>{{ state.threads }}</dd>
-                    </div>
-                    <div>
-                        <dt>声音</dt>
-                        <dd>{{ state.soundsPlayed }}</dd>
-                    </div>
-                    <div>
-                        <dt>渲染</dt>
-                        <dd>{{ state.renderer === '' ? '—' : state.renderer }}</dd>
-                    </div>
-                    <div>
-                        <dt>笔画</dt>
-                        <dd>{{ state.penStrokes }}</dd>
-                    </div>
-                    <div>
-                        <dt>扩展</dt>
-                        <dd>{{ (working.extensions ?? []).join(' / ') || '无' }}</dd>
-                    </div>
-                </dl>
-                <p
-                    v-if="props.exportPath"
-                    class="sidebar__hint"
-                >
-                    已导出：{{ props.exportPath }}
-                </p>
-                <p
-                    v-if="props.hostError"
-                    class="sidebar__error"
-                >
-                    {{ props.hostError }}
-                </p>
-                <p
-                    v-if="state.error"
-                    class="sidebar__error"
-                >
-                    {{ state.error }}
-                </p>
-                <p
-                    v-if="state.audioError"
-                    class="sidebar__error"
-                >
-                    {{ state.audioError }}
-                </p>
-            </aside>
-        </section>
+
+                    <ul class="scratch-sprite-grid">
+                        <li
+                            v-for="target in targets"
+                            :key="target.key"
+                        >
+                            <button
+                                type="button"
+                                :class="['scratch-sprite-card', {'scratch-sprite-card--active': target.index === selectedIndex}]"
+                                @click="selectSprite(target.index)"
+                            >
+                                <span class="scratch-sprite-card__thumb">
+                                    <img
+                                        v-if="spriteThumbs[target.key]"
+                                        :src="spriteThumbs[target.key]"
+                                        :alt="target.name"
+                                    >
+                                    <span v-else>{{ target.name.slice(0, 1) }}</span>
+                                </span>
+                                <span class="scratch-sprite-card__name">
+                                    {{ target.isStage ? '舞台' : target.name }}
+                                </span>
+                                <span
+                                    v-if="!target.visible"
+                                    class="scratch-sprite-card__hidden"
+                                >
+                                    隐藏
+                                </span>
+                            </button>
+                        </li>
+                    </ul>
+
+                    <button
+                        type="button"
+                        class="scratch-sprite-add"
+                        title="添加角色"
+                        @click="openPicker('sprite')"
+                    >
+                        ＋
+                    </button>
+
+                    <details
+                        v-if="!isStage && sounds.length > 0"
+                        class="scratch-sounds"
+                    >
+                        <summary>声音 {{ sounds.length }}</summary>
+                        <div class="scratch-sounds__list">
+                            <button
+                                v-for="(sound, index) in soundItems"
+                                :key="`${sound.name}-${index}`"
+                                type="button"
+                                class="scratch-sounds__item"
+                                @click="previewSound(sound.md5ext, sound.name)"
+                            >
+                                {{ sound.name }} ▶
+                            </button>
+                            <span
+                                v-if="previewedSound"
+                                class="scratch-sounds__hint"
+                            >已试听 {{ previewedSound }}</span>
+                        </div>
+                    </details>
+
+                    <details class="scratch-stats">
+                        <summary>运行状态</summary>
+                        <dl>
+                            <div><dt>步数</dt><dd>{{ state.steps }}</dd></div>
+                            <div><dt>线程</dt><dd>{{ state.threads }}</dd></div>
+                            <div><dt>声音</dt><dd>{{ state.soundsPlayed }}</dd></div>
+                            <div><dt>渲染</dt><dd>{{ state.renderer === '' ? '—' : state.renderer }}</dd></div>
+                            <div><dt>笔画</dt><dd>{{ state.penStrokes }}</dd></div>
+                            <div><dt>扩展</dt><dd>{{ (working.extensions ?? []).join(' / ') || '无' }}</dd></div>
+                        </dl>
+                    </details>
+
+                    <p
+                        v-if="failure"
+                        class="scratch-error"
+                    >
+                        {{ failure }}
+                    </p>
+                    <p
+                        v-if="props.exportPath"
+                        class="scratch-hint-text"
+                    >
+                        已导出：{{ props.exportPath }}
+                    </p>
+                    <p
+                        v-if="props.hostError"
+                        class="scratch-error"
+                    >
+                        {{ props.hostError }}
+                    </p>
+                    <p
+                        v-if="state.error"
+                        class="scratch-error"
+                    >
+                        {{ state.error }}
+                    </p>
+                    <p
+                        v-if="state.audioError"
+                        class="scratch-error"
+                    >
+                        {{ state.audioError }}
+                    </p>
+                </aside>
+            </section>
+        </div>
 
         <div
             v-if="picker !== null"
