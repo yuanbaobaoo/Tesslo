@@ -2819,3 +2819,8 @@ button.sidebar__sound {
 .scratch-context-menu button:hover {
     background: var(--t-ui-secondary);
 }
+
+.scratch-sound-tool--active {
+    background: var(--t-ui-secondary);
+    border-color: var(--t-motion-primary);
+}

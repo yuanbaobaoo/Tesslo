@@ -99,6 +99,8 @@ export interface SoundCommand {
     readonly pitch: number;
     /** 声像效果 -100..100。 */
     readonly pan: number;
+    /** 宿主试听淡入/淡出（非核心帧字段）。 */
+    readonly fade?: 'in' | 'out';
 }
 
 /** 一条运行中的线程。 */

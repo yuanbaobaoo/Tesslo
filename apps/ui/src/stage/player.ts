@@ -301,7 +301,7 @@ export class Player {
      * @param md5ext - 素材键。
      * @param name - 声音名。
      */
-    public previewSound(md5ext: string, name: string, volume = 100, pitch = 0): void {
+    public previewSound(md5ext: string, name: string, volume = 100, pitch = 0, fade?: 'in' | 'out'): void {
         this.audio?.handle({
             kind: 'play',
             targetId: 'preview',
@@ -309,7 +309,8 @@ export class Player {
             md5ext,
             volume,
             pitch,
-            pan: 0
+            pan: 0,
+            fade
         });
         // 解码/播放是异步的，稍后再把统计刷到 UI。
         window.setTimeout(() => this.emit(''), 500);

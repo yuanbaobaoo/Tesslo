@@ -199,7 +199,14 @@ export class AudioPlayer {
             source.buffer = buffer;
             source.playbackRate.value = 2 ** (command.pitch / 10 / 12);
             const gain = context.createGain();
-            gain.gain.value = Math.min(1, Math.max(0, command.volume / 100));
+            const level = Math.min(1, Math.max(0, command.volume / 100));
+            gain.gain.value = level;
+            if (command.fade !== undefined) {
+                const now = context.currentTime;
+                const fadeSeconds = Math.min(0.5, buffer.duration);
+                gain.gain.setValueAtTime(command.fade === 'in' ? 0 : level, now);
+                gain.gain.linearRampToValueAtTime(command.fade === 'in' ? level : 0, now + fadeSeconds);
+            }
             const panner = context.createStereoPanner();
             panner.pan.value = Math.min(1, Math.max(-1, command.pan / 100));
             source.connect(gain);

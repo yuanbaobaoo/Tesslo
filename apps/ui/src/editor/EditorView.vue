@@ -641,12 +641,28 @@ const selectedSoundIndex = ref(0);
 const soundVolume = ref(100);
 /** 当前试听音高（半音）。 */
 const soundPitch = ref(0);
+/** 当前试听淡入/淡出。 */
+const previewFade = ref<'in' | 'out' | undefined>(undefined);
 
 /** 试听声音。 */
 const previewSound = (md5ext: string, name: string): void => {
-    player?.previewSound(md5ext, name, soundVolume.value, soundPitch.value);
-    previewedSound.value = name;
+    player?.previewSound(md5ext, name, soundVolume.value, soundPitch.value, previewFade.value);
+    previewedSound.value = previewFade.value === undefined ? name : `${name}（${previewFade.value === 'in' ? '淡入' : '淡出'}）`;
     void loadWaveform(md5ext);
+};
+
+/**
+ * 试听当前选中的声音。
+ *
+ * @param fade - 淡入/淡出。
+ */
+const previewSelectedSound = (fade?: 'in' | 'out'): void => {
+    const sound = soundItems.value[selectedSoundIndex.value];
+    if (sound === undefined) {
+        return;
+    }
+    previewFade.value = fade;
+    previewSound(sound.md5ext, sound.name);
 };
 
 /** 选择声音并显示其波形。 */
@@ -3370,8 +3386,20 @@ const switchCostume = (event: Event): void => {
                             <button type="button" @click="soundVolume = Math.min(100, soundVolume + 10)">响</button>
                             <button type="button" @click="soundVolume = Math.max(0, soundVolume - 10)">轻</button>
                             <span class="scratch-sound-divider" />
-                            <button type="button" disabled>淡入</button>
-                            <button type="button" disabled>淡出</button>
+                            <button
+                                type="button"
+                                :class="{'scratch-sound-tool--active': previewFade === 'in'}"
+                                @click="previewSelectedSound('in')"
+                            >
+                                淡入
+                            </button>
+                            <button
+                                type="button"
+                                :class="{'scratch-sound-tool--active': previewFade === 'out'}"
+                                @click="previewSelectedSound('out')"
+                            >
+                                淡出
+                            </button>
                             <button type="button" disabled>反向</button>
                             <button type="button" disabled>机器人</button>
                         </div>
@@ -3394,7 +3422,7 @@ const switchCostume = (event: Event): void => {
                                 v-if="soundItems[selectedSoundIndex]"
                                 type="button"
                                 class="scratch-sound-play"
-                                @click="previewSound(soundItems[selectedSoundIndex]!.md5ext, soundItems[selectedSoundIndex]!.name)"
+                                @click="previewSelectedSound()"
                             >
                                 ▶
                             </button>
