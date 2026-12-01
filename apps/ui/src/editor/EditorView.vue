@@ -2513,6 +2513,26 @@ const deleteCostume = (index: number): void => {
 };
 
 /**
+ * 复制一个造型。
+ *
+ * @param index - 造型下标。
+ */
+const duplicateCostume = (index: number): void => {
+    const project = cloneProject();
+    const target = project.targets[selectedIndex.value];
+    const list = [...(target?.costumes ?? [])];
+    const source = list[index] as Record<string, unknown> | undefined;
+    if (target === undefined || source === undefined) {
+        return;
+    }
+    const name = typeof source['name'] === 'string' ? source['name'] : '造型';
+    list.splice(index + 1, 0, {...source, name: uniqueAssetName(list.map(item => String(item['name'] ?? '')), name)});
+    target.costumes = list;
+    target.currentCostume = index + 1;
+    commit(project);
+};
+
+/**
  * 删除一个声音。
  *
  * @param index - 声音下标。
@@ -2531,6 +2551,43 @@ const deleteSound = (index: number): void => {
     if (previewedSound.value === removed?.name) {
         previewedSound.value = '';
     }
+    commit(project);
+};
+
+/**
+ * 生成不与现有素材重名的名字。
+ *
+ * @param names - 已有名字。
+ * @param base - 原名。
+ * @returns 唯一名字。
+ */
+const uniqueAssetName = (names: readonly string[], base: string): string => {
+    let name = `${base}2`;
+    let suffix = 2;
+    while (names.includes(name)) {
+        suffix += 1;
+        name = `${base}${suffix}`;
+    }
+    return name;
+};
+
+/**
+ * 复制一个声音。
+ *
+ * @param index - 声音下标。
+ */
+const duplicateSound = (index: number): void => {
+    const project = cloneProject();
+    const target = project.targets[selectedIndex.value];
+    const list = [...(target?.sounds ?? [])];
+    const source = list[index] as Record<string, unknown> | undefined;
+    if (target === undefined || source === undefined) {
+        return;
+    }
+    const name = typeof source['name'] === 'string' ? source['name'] : '声音';
+    list.splice(index + 1, 0, {...source, name: uniqueAssetName(list.map(item => String(item['name'] ?? '')), name)});
+    target.sounds = list;
+    selectedSoundIndex.value = index + 1;
     commit(project);
 };
 
@@ -3012,6 +3069,14 @@ const switchCostume = (event: Event): void => {
                             </button>
                             <button
                                 type="button"
+                                class="scratch-asset-duplicate"
+                                title="复制造型"
+                                @click="duplicateCostume(index)"
+                            >
+                                ⧉
+                            </button>
+                            <button
+                                type="button"
                                 class="scratch-asset-delete"
                                 :disabled="costumes.length <= 1"
                                 title="删除造型"
@@ -3079,6 +3144,14 @@ const switchCostume = (event: Event): void => {
                             >
                                 <span>♪</span>
                                 <span>{{ sound.name }}</span>
+                            </button>
+                            <button
+                                type="button"
+                                class="scratch-asset-duplicate"
+                                title="复制声音"
+                                @click="duplicateSound(index)"
+                            >
+                                ⧉
                             </button>
                             <button
                                 type="button"
@@ -3384,54 +3457,6 @@ const switchCostume = (event: Event): void => {
                     <div class="scratch-sprite-pane__head">
                         <span>{{ isStage ? '舞台' : '角色' }}</span>
                         <div class="scratch-sprite-pane__actions">
-                            <div class="scratch-add-wrap">
-                                <button
-                                    type="button"
-                                    class="scratch-round-button"
-                                    title="添加角色"
-                                    :aria-expanded="spriteMenuOpen"
-                                    @click.stop="spriteMenuOpen = !spriteMenuOpen"
-                                >
-                                    +
-                                </button>
-                                <div
-                                    v-if="spriteMenuOpen"
-                                    class="scratch-add-menu"
-                                    @click.stop
-                                >
-                                    <button
-                                        type="button"
-                                        @click="spriteMenuOpen = false; openPicker('sprite')"
-                                    >
-                                        从素材库选择
-                                    </button>
-                                    <button
-                                        type="button"
-                                        @click="addBlankSprite"
-                                    >
-                                        绘制
-                                    </button>
-                                    <button
-                                        type="button"
-                                        @click="spriteUploadInput?.click()"
-                                    >
-                                        上传角色
-                                    </button>
-                                    <button
-                                        type="button"
-                                        @click="addRandomSprite"
-                                    >
-                                        随机
-                                    </button>
-                                </div>
-                                <input
-                                    ref="spriteUploadInput"
-                                    type="file"
-                                    accept=".svg,.png,.jpg,.jpeg,image/svg+xml,image/png,image/jpeg"
-                                    hidden
-                                    @change="uploadSprite"
-                                >
-                            </div>
                             <button
                                 type="button"
                                 class="scratch-round-button"
@@ -3483,14 +3508,54 @@ const switchCostume = (event: Event): void => {
                         </li>
                     </ul>
 
-                    <button
-                        type="button"
-                        class="scratch-sprite-add"
-                        title="添加角色"
-                        @click="openPicker('sprite')"
-                    >
-                        ＋
-                    </button>
+                    <div class="scratch-add-wrap scratch-add-wrap--floating">
+                        <button
+                            type="button"
+                            class="scratch-sprite-add"
+                            title="添加角色"
+                            :aria-expanded="spriteMenuOpen"
+                            @click.stop="spriteMenuOpen = !spriteMenuOpen"
+                        >
+                            ＋
+                        </button>
+                        <div
+                            v-if="spriteMenuOpen"
+                            class="scratch-add-menu"
+                            @click.stop
+                        >
+                            <button
+                                type="button"
+                                @click="spriteMenuOpen = false; openPicker('sprite')"
+                            >
+                                从素材库选择
+                            </button>
+                            <button
+                                type="button"
+                                @click="addBlankSprite"
+                            >
+                                绘制
+                            </button>
+                            <button
+                                type="button"
+                                @click="spriteUploadInput?.click()"
+                            >
+                                上传角色
+                            </button>
+                            <button
+                                type="button"
+                                @click="addRandomSprite"
+                            >
+                                随机
+                            </button>
+                        </div>
+                        <input
+                            ref="spriteUploadInput"
+                            type="file"
+                            accept=".svg,.png,.jpg,.jpeg,image/svg+xml,image/png,image/jpeg"
+                            hidden
+                            @change="uploadSprite"
+                        >
+                    </div>
 
                     <p
                         v-if="failure"

@@ -2640,3 +2640,18 @@ button.sidebar__sound {
     opacity: 0.35;
     cursor: default;
 }
+
+.scratch-asset-duplicate {
+    width: 1.75rem;
+    border: 1px solid var(--t-ui-black-transparent);
+    border-radius: 0.25rem;
+    background: var(--t-ui-white);
+    color: var(--t-text-primary);
+    font-size: 0.75rem;
+    cursor: pointer;
+}
+
+.scratch-add-wrap--floating .scratch-add-menu {
+    right: 0;
+    bottom: 2.5rem;
+}
