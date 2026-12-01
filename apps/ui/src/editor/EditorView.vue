@@ -197,6 +197,63 @@ const closeMenu = (): void => {
     openMenu.value = null;
 };
 
+/** 角色右键菜单。 */
+const spriteMenuIndex = ref<number | null>(null);
+/** 角色右键菜单位置。 */
+const spriteMenuPos = ref({x: 0, y: 0});
+
+/**
+ * 打开角色右键菜单。
+ *
+ * @param event - 鼠标事件。
+ * @param index - 角色下标。
+ */
+const openSpriteMenu = (event: MouseEvent, index: number): void => {
+    const target = working.value.targets[index];
+    if (target?.isStage === true) {
+        return;
+    }
+    spriteMenuIndex.value = index;
+    spriteMenuPos.value = {x: event.clientX, y: event.clientY};
+};
+
+/** 复制角色。 */
+const duplicateSprite = (index: number): void => {
+    const project = cloneProject();
+    const source = project.targets[index];
+    if (source === undefined || source.isStage === true) {
+        return;
+    }
+    const copy = JSON.parse(JSON.stringify(source)) as TargetJson;
+    copy.id = `sprite-${Date.now().toString(36)}-${nextTarget}`;
+    nextTarget += 1;
+    copy.name = uniqueName(project, source.name ?? '角色');
+    copy.layerOrder = project.targets.reduce(
+        (max, target) => Math.max(max, Number(target.layerOrder ?? 0)),
+        0
+    ) + 1;
+    project.targets.push(copy);
+    selectedIndex.value = project.targets.length - 1;
+    spriteMenuIndex.value = null;
+    commit(project);
+};
+
+/** 删除角色。 */
+const deleteSprite = (index: number): void => {
+    const project = cloneProject();
+    const target = project.targets[index];
+    if (target === undefined || target.isStage === true) {
+        return;
+    }
+    project.targets.splice(index, 1);
+    selectedIndex.value = Math.max(0, Math.min(
+        selectedIndex.value >= index ? selectedIndex.value - 1 : selectedIndex.value,
+        project.targets.length - 1
+    ));
+    spriteMenuIndex.value = null;
+    commit(project);
+};
+
 /** 舞台上可见的变量监视器（只渲染全局变量）。 */
 const visibleMonitors = computed(() => {
     const monitors = working.value.monitors ?? [];
@@ -3354,6 +3411,24 @@ const switchCostume = (event: Event): void => {
                 </div>
             </section>
 
+            <div
+                v-if="spriteMenuIndex !== null"
+                class="scratch-context-backdrop"
+                @pointerdown="spriteMenuIndex = null"
+            />
+            <div
+                v-if="spriteMenuIndex !== null"
+                class="scratch-context-menu"
+                :style="{left: `${spriteMenuPos.x}px`, top: `${spriteMenuPos.y}px`}"
+                @click.stop
+            >
+                <button type="button" @click="duplicateSprite(spriteMenuIndex)">
+                    复制角色
+                </button>
+                <button type="button" @click="deleteSprite(spriteMenuIndex)">
+                    删除角色
+                </button>
+            </div>
             <section :class="['scratch-stage-column', {'scratch-stage-column--small': stageSmall}]">
                 <div class="scratch-stage-header">
                     <div class="scratch-stage-header__left">
@@ -3658,6 +3733,7 @@ const switchCostume = (event: Event): void => {
                                 type="button"
                                 :class="['scratch-sprite-card', {'scratch-sprite-card--active': target.index === selectedIndex}]"
                                 @click="selectSprite(target.index)"
+                                @contextmenu.prevent.stop="openSpriteMenu($event, target.index)"
                             >
                                 <span class="scratch-sprite-card__thumb">
                                     <img

@@ -2784,3 +2784,38 @@ button.sidebar__sound {
     width: 100%;
     margin: 0;
 }
+
+.scratch-context-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+}
+
+.scratch-context-menu {
+    position: fixed;
+    z-index: 41;
+    display: flex;
+    flex-direction: column;
+    min-width: 7rem;
+    padding: 0.25rem;
+    border: 1px solid var(--t-ui-black-transparent);
+    border-radius: 0.375rem;
+    background: var(--t-ui-white);
+    box-shadow: var(--t-shadow-pop);
+}
+
+.scratch-context-menu button {
+    padding: 0.4rem 0.5rem;
+    border: 0;
+    border-radius: 0.25rem;
+    background: transparent;
+    color: var(--t-text-primary);
+    font: inherit;
+    font-size: 0.75rem;
+    text-align: left;
+    cursor: pointer;
+}
+
+.scratch-context-menu button:hover {
+    background: var(--t-ui-secondary);
+}
