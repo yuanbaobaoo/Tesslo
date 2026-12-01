@@ -6,8 +6,10 @@ import type {BlockElement} from '@tesslo/runtime';
 import {Player, type PlayerState} from '../stage/player.ts';
 import BlockCanvas from './BlockCanvas.vue';
 import BlockPreview from './BlockPreview.vue';
+import PaintEditor from './paint/PaintEditor.vue';
 import TutorialCards from './TutorialCards.vue';
 import TutorialsLibrary from './TutorialsLibrary.vue';
+import type {PaintApplyPayload, PaintTool} from './paint/paint-engine.ts';
 import {findTutorialDeck} from './tutorials/decks.ts';
 import {mimeOf, type AssetCache} from '../stage/assets.ts';
 import {
@@ -139,17 +141,10 @@ const history = ref<readonly string[]>([]);
 const future = ref<readonly string[]>([]);
 // 待插入脚本的顶层块 ID（按钮式接入目标）
 const pendingInsert = ref<string | null>(null);
-// 画板弹窗
-const paintOpen = ref(false);
-const paintColor = ref('#ff0000');
-const paintSize = ref(8);
-const paintCanvas = ref<HTMLCanvasElement | null>(null);
-const paintStatus = ref('');
-const paintEditing = ref(false);
-const paintTool = ref<'brush' | 'eraser' | 'rect' | 'ellipse' | 'fill'>('brush');
-let paintStart: {x: number; y: number} | null = null;
-let paintCurrent: {x: number; y: number} | null = null;
-let paintLast: {x: number; y: number} | null = null;
+// 画板工具请求（角色面板“画/绘制”切到造型 tab 并激活画笔；token 触发 watch）
+const paintToolRequest = ref<{tool: PaintTool; token: number} | null>(null);
+// 画板工具请求自增序号
+let paintToolToken = 0;
 // 舞台拖拽角色状态
 const stageDrag = ref<{
     id: string;
@@ -429,35 +424,6 @@ const answerText = ref('');
 const answerInput = ref<HTMLInputElement | null>(null);
 /** 小舞台模式。 */
 const stageSmall = ref(false);
-/** 当前造型预览 URL。 */
-const costumePreview = ref('');
-let costumePreviewUrl = '';
-
-/** 刷新当前造型预览。 */
-const refreshCostumePreview = async (): Promise<void> => {
-    const target = selected.value;
-    const costume = (target?.costumes ?? [])[target?.currentCostume ?? 0]
-        ?? (target?.costumes ?? [])[0];
-    const md5ext = (costume as {md5ext?: unknown} | undefined)?.md5ext;
-    if (typeof md5ext !== 'string') {
-        if (costumePreviewUrl !== '') {
-            URL.revokeObjectURL(costumePreviewUrl);
-            costumePreviewUrl = '';
-        }
-        costumePreview.value = '';
-        return;
-    }
-    try {
-        const bytes = await props.assets.get(md5ext);
-        if (costumePreviewUrl !== '') {
-            URL.revokeObjectURL(costumePreviewUrl);
-        }
-        costumePreviewUrl = URL.createObjectURL(new Blob([bytes], {type: mimeOf(md5ext)}));
-        costumePreview.value = costumePreviewUrl;
-    } catch {
-        costumePreview.value = '';
-    }
-};
 
 /**
  * 为每个目标的首个造型生成缩略图。
@@ -507,6 +473,17 @@ const selected = computed<TargetJson | undefined>(() => working.value.targets[se
 const costumes = computed(() => (selected.value?.costumes ?? []).map(
     (costume, index) => costume.name ?? `造型 ${index + 1}`
 ));
+
+/** 造型列表条目（带素材键与格式，画板与缩略图用）。 */
+const costumeEntries = computed<ReadonlyArray<{name: string; md5ext: string; dataFormat: string}>>(() =>
+    ((selected.value?.costumes ?? []) as ReadonlyArray<Record<string, unknown>>).map(
+        (costume, index) => ({
+            name: typeof costume['name'] === 'string' ? costume['name'] : `造型 ${index + 1}`,
+            md5ext: typeof costume['md5ext'] === 'string' ? costume['md5ext'] : '',
+            dataFormat: typeof costume['dataFormat'] === 'string' ? costume['dataFormat'] : ''
+        })
+    )
+);
 
 /** 当前目标是否舞台。 */
 const isStage = computed(() => selected.value?.isStage === true);
@@ -975,10 +952,6 @@ watch(() => working.value.targets, () => {
     void refreshSpriteThumbs();
 }, {deep: true});
 
-watch([selectedIndex, () => selected.value?.currentCostume, () => working.value.targets], () => {
-    void refreshCostumePreview();
-}, {deep: true});
-
 watch(soundItems, items => {
     if (selectedSoundIndex.value >= items.length) {
         selectedSoundIndex.value = Math.max(0, items.length - 1);
@@ -1129,273 +1102,97 @@ const stagePointerUp = (): void => {
     player?.patchPosition(drag.id, target.x ?? 0, target.y ?? 0);
 };
 
-/** 当前造型若为位图/矢量图，返回回填信息。 */
-const editableCostume = (): {md5ext: string; overwrite: boolean; mime: string} | null => {
+/**
+ * 应用画板导出：覆盖原 PNG 素材或追加为新造型。
+ *
+ * 素材键在入口解析（不依赖后续 currentCostume 变化）；写盘后用最新工程
+ * 状态提交，触发现有自动保存。
+ *
+ * @param payload - 画板导出载荷。
+ */
+const applyPaint = async (payload: PaintApplyPayload): Promise<void> => {
+    if (props.writeAsset === undefined) {
+        failure.value = '当前宿主不支持写入素材';
+        return;
+    }
+    // 入口同步解析素材键；追加时名字按现有造型数推导并去重。
     const target = working.value.targets[selectedIndex.value];
     if (target === undefined) {
-        return null;
-    }
-    const index = target.currentCostume ?? 0;
-    const costume = (target.costumes ?? [])[index] as {md5ext?: unknown} | undefined;
-    if (costume === undefined || typeof costume.md5ext !== 'string') {
-        return null;
-    }
-    const lower = costume.md5ext.toLowerCase();
-    if (lower.endsWith('.png')) {
-        return {md5ext: costume.md5ext, overwrite: true, mime: 'image/png'};
-    }
-    if (lower.endsWith('.svg')) {
-        return {md5ext: costume.md5ext, overwrite: false, mime: 'image/svg+xml'};
-    }
-    return null;
-};
-
-/** 打开画板；当前造型是 PNG 时回填像素。 */
-const openPaint = async (tool: 'brush' | 'eraser' | 'rect' | 'ellipse' | 'fill' = 'brush'): Promise<void> => {
-    const editable = editableCostume();
-    paintEditing.value = editable?.overwrite === true;
-    try {
-        player?.paintNew(480, 360);
-    } catch (cause) {
-        console.error('paint open failed', cause);
-    }
-    paintOpen.value = true;
-    paintTool.value = tool;
-    paintStatus.value = '';
-    paintLast = null;
-    await nextTick();
-    renderPaint();
-    if (editable === null) {
         return;
     }
-    try {
-        const bytes = await props.assets.get(editable.md5ext);
-        if (editable.mime === 'image/svg+xml') {
-            const raster = player?.rasterizeSvg(new Uint8Array(bytes), 480, 360);
-            if (raster !== null && raster !== undefined) {
-                player?.paintLoad(raster.data);
-                renderPaint();
-            }
-            return;
+    let name = payload.md5ext ?? '';
+    let addNew = false;
+    if (payload.overwrite && name !== '') {
+        // 覆盖：确认素材键仍属于当前造型的当前条目，避免写错素材。
+        const index = target.currentCostume ?? 0;
+        const costume = (target.costumes ?? [])[index] as {md5ext?: unknown} | undefined;
+        if (costume?.md5ext !== name) {
+            addNew = true;
         }
-        const url = URL.createObjectURL(new Blob([bytes], {type: editable.mime}));
-        const image = new Image();
-        await new Promise<void>((resolve, reject) => {
-            image.addEventListener('load', () => resolve());
-            image.addEventListener('error', () => reject(new Error('造型图片加载失败')));
-            image.src = url;
-        });
-        URL.revokeObjectURL(url);
-        const canvas = paintCanvas.value;
-        if (canvas !== null) {
-            const ratio = Math.min(canvas.width / image.naturalWidth, canvas.height / image.naturalHeight);
-            const width = image.naturalWidth * ratio;
-            const height = image.naturalHeight * ratio;
-            const temp = document.createElement('canvas');
-            temp.width = canvas.width;
-            temp.height = canvas.height;
-            const context = temp.getContext('2d');
-            if (context !== null) {
-                context.drawImage(image, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
-                const data = context.getImageData(0, 0, canvas.width, canvas.height);
-                player?.paintLoad(data.data);
-                renderPaint();
-            }
-        }
-    } catch (cause) {
-        paintStatus.value = `回填造型失败：${cause instanceof Error ? cause.message : String(cause)}`;
+    } else {
+        addNew = true;
     }
-};
-
-/** 关闭画板。 */
-const closePaint = (): void => {
-    paintOpen.value = false;
-    paintLast = null;
-};
-
-/** 把 Rust 画板像素贴到预览画布。 */
-const renderPaint = (): void => {
-    const canvas = paintCanvas.value;
-    const pixels = player?.paintPixels();
-    if (canvas === null || pixels === null || pixels === undefined) {
-        return;
-    }
-    const context = canvas.getContext('2d');
-    if (context === null) {
-        return;
-    }
-    const data = new Uint8ClampedArray(pixels.data.length);
-    data.set(pixels.data);
-    context.putImageData(new ImageData(data, pixels.width, pixels.height), 0, 0);
-};
-
-/** 清空画板。 */
-const paintClear = (): void => {
-    player?.paintMark();
-    player?.paintClear();
-    renderPaint();
-};
-
-/** 颜色 → 0xRRGGBBAA。 */
-const paintRgba = (): number => {
-    const value = Number.parseInt(paintColor.value.replace('#', ''), 16);
-    return ((value << 8) | 0xff) >>> 0;
-};
-
-/** 屏幕坐标 → 画板坐标。 */
-const paintPoint = (event: PointerEvent): {x: number; y: number} | null => {
-    const canvas = paintCanvas.value;
-    if (canvas === null) {
-        return null;
-    }
-    const rect = canvas.getBoundingClientRect();
-    return {
-        x: ((event.clientX - rect.left) / rect.width) * canvas.width,
-        y: ((event.clientY - rect.top) / rect.height) * canvas.height
-    };
-};
-
-/** 画板按下。 */
-const paintDown = (event: PointerEvent): void => {
-    const point = paintPoint(event);
-    if (point === null) {
-        return;
-    }
-    paintStart = point;
-    paintCurrent = point;
-    paintLast = point;
-    player?.paintMark();
-    const radius = paintSize.value / 2;
-    if (paintTool.value === 'brush') {
-        player?.paintLine(point.x, point.y, point.x, point.y, radius, paintRgba());
-    } else if (paintTool.value === 'eraser') {
-        player?.paintEraseLine(point.x, point.y, point.x, point.y, radius);
-    } else if (paintTool.value === 'fill') {
-        player?.paintFill(Math.round(point.x), Math.round(point.y), paintRgba());
-    }
-    renderPaint();
-};
-
-/** 画板拖动。 */
-const paintMove = (event: PointerEvent): void => {
-    if (paintLast === null) {
-        return;
-    }
-    const point = paintPoint(event);
-    if (point === null) {
-        return;
-    }
-    paintCurrent = point;
-    const radius = paintSize.value / 2;
-    if (paintTool.value === 'brush') {
-        player?.paintLine(paintLast.x, paintLast.y, point.x, point.y, radius, paintRgba());
-        renderPaint();
-    } else if (paintTool.value === 'eraser') {
-        player?.paintEraseLine(paintLast.x, paintLast.y, point.x, point.y, radius);
-        renderPaint();
-    }
-    paintLast = point;
-};
-
-/** 画板抬起。 */
-const paintUp = (): void => {
-    const start = paintStart;
-    const end = paintCurrent;
-    if (start !== null && end !== null) {
-        if (paintTool.value === 'rect') {
-            player?.paintRect(
-                Math.min(start.x, end.x),
-                Math.min(start.y, end.y),
-                Math.abs(end.x - start.x),
-                Math.abs(end.y - start.y),
-                paintRgba()
-            );
-        } else if (paintTool.value === 'ellipse') {
-            player?.paintEllipse(
-                (start.x + end.x) / 2,
-                (start.y + end.y) / 2,
-                Math.abs(end.x - start.x) / 2,
-                Math.abs(end.y - start.y) / 2,
-                paintRgba()
-            );
-        }
-        renderPaint();
-    }
-    paintStart = null;
-    paintCurrent = null;
-    paintLast = null;
-};
-
-/** 撤销一步。 */
-const undoPaint = (): void => {
-    const ok = player?.paintUndo() ?? false;
-    paintStatus.value = ok ? '已撤销' : '没有可撤销';
-    renderPaint();
-};
-
-/** 保存画板为造型。 */
-const savePaint = async (): Promise<void> => {
-    const canvas = paintCanvas.value;
-    if (canvas === null) {
-        return;
-    }
-    if (props.writeAsset === undefined) {
-        paintStatus.value = '当前宿主不支持写入素材';
-        return;
-    }
-    paintStatus.value = '保存中…';
-    try {
-        const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'));
-        if (blob === null) {
-            paintStatus.value = '导出 PNG 失败';
-            return;
-        }
-        const random = new Uint8Array(16);
-        crypto.getRandomValues(random);
-        const generated = `${Array.from(random, byte => byte.toString(16).padStart(2, '0')).join('')}.png`;
-        const editing = paintEditing.value ? editableCostume() : null;
-        const name = editing?.md5ext ?? generated;
-        const bytes = await blob.arrayBuffer();
-        await props.writeAsset(name, bytes);
-        // 覆盖同一素材时刷新缓存，避免重载继续用旧图。
-        props.assets.put(name, bytes);
-        const project = cloneProject();
-        const target = project.targets[selectedIndex.value];
-        if (target === undefined) {
-            paintStatus.value = '没有选中角色';
-            return;
-        }
-        if (editing !== null) {
-            paintStatus.value = '';
-            closePaint();
-            commit(project);
-            return;
-        }
-        const costumes = (target.costumes ?? []) as Array<Record<string, unknown>>;
-        costumes.push({
-            name: '画板造型',
+    if (addNew) {
+        const list = (target.costumes ?? []) as Array<Record<string, unknown>>;
+        const names = list.map(item => String(item['name'] ?? ''));
+        const base = `${isStage.value ? '背景' : '造型'}${list.length + 1}`;
+        name = `${Array.from(crypto.getRandomValues(new Uint8Array(16)), byte =>
+            byte.toString(16).padStart(2, '0')).join('')}.png`;
+        const entry: Record<string, unknown> = {
+            name: uniqueAssetName(names, base),
             md5ext: name,
             dataFormat: 'png',
             bitmapResolution: 1,
             rotationCenterX: 240,
             rotationCenterY: 180
-        });
-        target.costumes = costumes;
-        target.currentCostume = costumes.length - 1;
-        paintStatus.value = '';
-        closePaint();
-        commit(project);
+        };
+        // 提交阶段再挂条目：写盘失败就不动工程。
+        try {
+            props.assets.put(name, payload.bytes);
+            await props.writeAsset(name, payload.bytes);
+            const project = cloneProject();
+            const fresh = project.targets[selectedIndex.value];
+            if (fresh === undefined) {
+                return;
+            }
+            const costumes = [...((fresh.costumes ?? []) as Array<Record<string, unknown>>), entry];
+            fresh.costumes = costumes;
+            fresh.currentCostume = costumes.length - 1;
+            commit(project);
+        } catch (cause) {
+            failure.value = cause instanceof Error ? cause.message : String(cause);
+        }
+        return;
+    }
+    // 覆盖：JSON 不变，写盘 + 刷缓存后重载运行时皮肤即可。
+    try {
+        props.assets.put(name, payload.bytes);
+        await props.writeAsset(name, payload.bytes);
+        commit(cloneProject());
     } catch (cause) {
-        paintStatus.value = `保存失败：${cause instanceof Error ? cause.message : String(cause)}`;
+        failure.value = cause instanceof Error ? cause.message : String(cause);
     }
 };
+
+/**
+ * 切到造型 tab 并激活画板工具（角色面板“画/绘制”入口）。
+ *
+ * @param tool - 要激活的工具。
+ */
+const activatePaint = (tool: PaintTool): void => {
+    activeTab.value = 'costume';
+    paintToolToken += 1;
+    paintToolRequest.value = {tool, token: paintToolToken};
+};
+
+/** 运行时实例访问器（PaintEditor 用 wasm 画板出口）。 */
+const getPlayer = (): Player | null => player;
 
 onMounted(async () => {
     window.addEventListener('keydown', onStageKey);
     window.addEventListener('keydown', onEditorKey);
     window.addEventListener('pointerdown', closeMenu);
     void refreshSpriteThumbs();
-    void refreshCostumePreview();
     const firstSprite = working.value.targets.findIndex(target => target.isStage !== true);
     selectedIndex.value = firstSprite >= 0 ? firstSprite : 0;
     const element = canvas.value;
@@ -1937,7 +1734,7 @@ const pushSprite = (
     nextTarget += 1;
 };
 
-/** 新建空白角色并打开画板。 */
+/** 新建空白角色并切到造型 tab 激活画笔。 */
 const addBlankSprite = async (): Promise<void> => {
     spriteMenuOpen.value = false;
     const random = new Uint8Array(16);
@@ -1960,7 +1757,7 @@ const addBlankSprite = async (): Promise<void> => {
         selectedIndex.value = project.targets.length - 1;
         commit(project);
         await nextTick();
-        openPaint();
+        activatePaint('brush');
     } catch (cause) {
         failure.value = cause instanceof Error ? cause.message : String(cause);
     }
@@ -3359,83 +3156,22 @@ const switchCostume = (event: Event): void => {
                         />
                     </div>
                 </div>
-                <div
+                <PaintEditor
                     v-if="activeTab === 'costume'"
                     class="scratch-asset-page"
-                >
-                    <aside class="scratch-asset-list">
-                        <header>
-                            <span>{{ isStage ? '背景' : '造型' }}</span>
-                            <button
-                                type="button"
-                                class="scratch-round-button"
-                                @click="openPicker(isStage ? 'backdrop' : 'costume')"
-                            >
-                                ＋
-                            </button>
-                        </header>
-                        <div
-                            v-for="(costume, index) in costumes"
-                            :key="`${costume}-${index}`"
-                            class="scratch-asset-row"
-                        >
-                            <button
-                                type="button"
-                                :class="['scratch-asset-item', {'scratch-asset-item--active': index === (selected?.currentCostume ?? 0)}]"
-                                @click="selectCostume(index)"
-                            >
-                                <span>{{ index + 1 }}</span>
-                                <span>{{ costume }}</span>
-                            </button>
-                            <button
-                                type="button"
-                                class="scratch-asset-duplicate"
-                                title="复制造型"
-                                @click="duplicateCostume(index)"
-                            >
-                                ⧉
-                            </button>
-                            <button
-                                type="button"
-                                class="scratch-asset-delete"
-                                :disabled="costumes.length <= 1"
-                                title="删除造型"
-                                @click="deleteCostume(index)"
-                            >
-                                ×
-                            </button>
-                        </div>
-                    </aside>
-                    <div class="scratch-paint-editor">
-                        <div class="scratch-paint-tools">
-                            <button type="button" class="scratch-paint-tool" title="选择">◹</button>
-                            <button type="button" :class="['scratch-paint-tool', {'scratch-paint-tool--active': paintTool === 'brush'}]" title="画笔" @click="openPaint('brush')">✎</button>
-                            <button type="button" class="scratch-paint-tool" title="直线" @click="openPaint('brush')">╱</button>
-                            <button type="button" :class="['scratch-paint-tool', {'scratch-paint-tool--active': paintTool === 'rect'}]" title="矩形" @click="openPaint('rect')">▭</button>
-                            <button type="button" :class="['scratch-paint-tool', {'scratch-paint-tool--active': paintTool === 'ellipse'}]" title="椭圆" @click="openPaint('ellipse')">◯</button>
-                            <button type="button" class="scratch-paint-tool" title="文字" @click="openPaint('brush')">T</button>
-                            <button type="button" :class="['scratch-paint-tool', {'scratch-paint-tool--active': paintTool === 'eraser'}]" title="橡皮" @click="openPaint('eraser')">◧</button>
-                            <button type="button" :class="['scratch-paint-tool', {'scratch-paint-tool--active': paintTool === 'fill'}]" title="填充" @click="openPaint('fill')">◆</button>
-                        </div>
-                        <div class="scratch-paint-canvas">
-                            <div class="scratch-paint-checker">
-                                <img
-                                    v-if="costumePreview"
-                                    :src="costumePreview"
-                                    :alt="costumes[selected?.currentCostume ?? 0] ?? '造型'"
-                                >
-                            </div>
-                            <button
-                                type="button"
-                                class="scratch-paint-open"
-                                @click="openPaint()"
-                            >
-                                打开画板
-                            </button>
-                            <p>选择画板工具后在弹窗中编辑当前造型。</p>
-                        </div>
-                    </div>
-                </div>
+                    :get-player="getPlayer"
+                    :assets="assets"
+                    :write-asset="writeAsset"
+                    :costumes="costumeEntries"
+                    :current-index="(selected?.currentCostume ?? 0)"
+                    :is-stage="isStage"
+                    :tool-request="paintToolRequest"
+                    @select-costume="selectCostume"
+                    @duplicate-costume="duplicateCostume"
+                    @delete-costume="deleteCostume"
+                    @add-costume="openPicker(isStage ? 'backdrop' : 'costume')"
+                    @apply="applyPaint"
+                />
 
                 <div
                     v-if="activeTab === 'sound'"
@@ -3491,16 +3227,56 @@ const switchCostume = (event: Event): void => {
                     </aside>
                     <div class="scratch-sound-editor">
                         <div class="scratch-sound-toolbar">
-                            <button type="button" disabled>撤销</button>
-                            <button type="button" disabled>重做</button>
+                            <button
+                                type="button"
+                                disabled
+                            >
+                                撤销
+                            </button>
+                            <button
+                                type="button"
+                                disabled
+                            >
+                                重做
+                            </button>
                             <span class="scratch-sound-divider" />
-                            <button type="button" @click="duplicateSound(selectedSoundIndex)">复制</button>
-                            <button type="button" @click="duplicateSound(selectedSoundIndex)">粘贴</button>
+                            <button
+                                type="button"
+                                @click="duplicateSound(selectedSoundIndex)"
+                            >
+                                复制
+                            </button>
+                            <button
+                                type="button"
+                                @click="duplicateSound(selectedSoundIndex)"
+                            >
+                                粘贴
+                            </button>
                             <span class="scratch-sound-divider" />
-                            <button type="button" @click="soundPitch = Math.min(12, soundPitch + 1)">快</button>
-                            <button type="button" @click="soundPitch = Math.max(-12, soundPitch - 1)">慢</button>
-                            <button type="button" @click="soundVolume = Math.min(100, soundVolume + 10)">响</button>
-                            <button type="button" @click="soundVolume = Math.max(0, soundVolume - 10)">轻</button>
+                            <button
+                                type="button"
+                                @click="soundPitch = Math.min(12, soundPitch + 1)"
+                            >
+                                快
+                            </button>
+                            <button
+                                type="button"
+                                @click="soundPitch = Math.max(-12, soundPitch - 1)"
+                            >
+                                慢
+                            </button>
+                            <button
+                                type="button"
+                                @click="soundVolume = Math.min(100, soundVolume + 10)"
+                            >
+                                响
+                            </button>
+                            <button
+                                type="button"
+                                @click="soundVolume = Math.max(0, soundVolume - 10)"
+                            >
+                                轻
+                            </button>
                             <span class="scratch-sound-divider" />
                             <button
                                 type="button"
@@ -3516,8 +3292,18 @@ const switchCostume = (event: Event): void => {
                             >
                                 淡出
                             </button>
-                            <button type="button" disabled>反向</button>
-                            <button type="button" disabled>机器人</button>
+                            <button
+                                type="button"
+                                disabled
+                            >
+                                反向
+                            </button>
+                            <button
+                                type="button"
+                                disabled
+                            >
+                                机器人
+                            </button>
                         </div>
                         <div class="scratch-sound-name">
                             <strong>{{ soundItems[selectedSoundIndex]?.name ?? '声音' }}</strong>
@@ -3566,10 +3352,16 @@ const switchCostume = (event: Event): void => {
                 :style="{left: `${spriteMenuPos.x}px`, top: `${spriteMenuPos.y}px`}"
                 @click.stop
             >
-                <button type="button" @click="duplicateSprite(spriteMenuIndex)">
+                <button
+                    type="button"
+                    @click="duplicateSprite(spriteMenuIndex)"
+                >
                     复制角色
                 </button>
-                <button type="button" @click="deleteSprite(spriteMenuIndex)">
+                <button
+                    type="button"
+                    @click="deleteSprite(spriteMenuIndex)"
+                >
                     删除角色
                 </button>
             </div>
@@ -3690,7 +3482,12 @@ const switchCostume = (event: Event): void => {
                                 aria-label="回答"
                                 @keydown.enter.prevent="submitAnswer"
                             >
-                            <button type="button" @click="submitAnswer">确认</button>
+                            <button
+                                type="button"
+                                @click="submitAnswer"
+                            >
+                                确认
+                            </button>
                         </div>
                     </form>
                     <div class="scratch-monitors">
@@ -3721,10 +3518,30 @@ const switchCostume = (event: Event): void => {
                                 class="scratch-monitor-menu"
                                 @pointerdown.stop
                             >
-                                <button type="button" @click="setMonitorMode(monitor.id, 'default')">默认</button>
-                                <button type="button" @click="setMonitorMode(monitor.id, 'large')">大字</button>
-                                <button type="button" @click="setMonitorMode(monitor.id, 'slider')">滑杆</button>
-                                <button type="button" @click="hideMonitor(monitor.id)">隐藏</button>
+                                <button
+                                    type="button"
+                                    @click="setMonitorMode(monitor.id, 'default')"
+                                >
+                                    默认
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="setMonitorMode(monitor.id, 'large')"
+                                >
+                                    大字
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="setMonitorMode(monitor.id, 'slider')"
+                                >
+                                    滑杆
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="hideMonitor(monitor.id)"
+                                >
+                                    隐藏
+                                </button>
                             </div>
                         </div>
                     </div>
@@ -3868,8 +3685,8 @@ const switchCostume = (event: Event): void => {
                                 v-if="!isStage"
                                 type="button"
                                 class="scratch-round-button"
-                                title="画板"
-                                @click="openPaint()"
+                                title="画"
+                                @click="activatePaint('brush')"
                             >
                                 画
                             </button>
@@ -4045,88 +3862,6 @@ const switchCostume = (event: Event): void => {
                         </button>
                     </li>
                 </ul>
-            </div>
-        </div>
-        <div
-            v-if="paintOpen"
-            class="paint-modal"
-        >
-            <div class="paint-modal__panel">
-                <header class="paint-modal__head">
-                    <h2>{{ paintEditing ? '编辑造型' : '画板' }}</h2>
-                    <div class="paint-modal__tools">
-                        <label class="paint-modal__field">
-                            颜色
-                            <input
-                                v-model="paintColor"
-                                type="color"
-                            >
-                        </label>
-                        <label class="paint-modal__field">
-                            粗细
-                            <input
-                                v-model.number="paintSize"
-                                type="range"
-                                min="1"
-                                max="40"
-                            >
-                        </label>
-                        <button
-                            v-for="tool in ([
-                                {id: 'brush', label: '画笔'},
-                                {id: 'eraser', label: '橡皮'},
-                                {id: 'rect', label: '矩形'},
-                                {id: 'ellipse', label: '椭圆'},
-                                {id: 'fill', label: '油漆桶'}
-                            ] as const)"
-                            :key="tool.id"
-                            type="button"
-                            :class="['slot-editor__button', {'slot-editor__button--active': paintTool === tool.id}]"
-                            @click="paintTool = tool.id"
-                        >
-                            {{ tool.label }}
-                        </button>
-                        <button
-                            type="button"
-                            class="slot-editor__button"
-                            @click="undoPaint"
-                        >
-                            撤销
-                        </button>
-                        <button
-                            type="button"
-                            class="slot-editor__button"
-                            @click="paintClear"
-                        >
-                            清空
-                        </button>
-                        <button
-                            type="button"
-                            class="slot-editor__button"
-                            @click="closePaint"
-                        >
-                            取消
-                        </button>
-                        <button
-                            type="button"
-                            class="slot-editor__button"
-                            @click="savePaint"
-                        >
-                            保存为造型
-                        </button>
-                        <span class="paint-modal__status">{{ paintStatus }}</span>
-                    </div>
-                </header>
-                <canvas
-                    ref="paintCanvas"
-                    width="480"
-                    height="360"
-                    class="paint-modal__canvas"
-                    @pointerdown="paintDown"
-                    @pointermove="paintMove"
-                    @pointerup="paintUp"
-                    @pointercancel="paintUp"
-                />
             </div>
         </div>
 
