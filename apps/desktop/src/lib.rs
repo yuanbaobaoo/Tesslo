@@ -163,6 +163,8 @@ pub fn run() {
             projects::project_duplicate,
             projects::project_delete,
             projects::project_set_favorite,
+            projects::project_set_liked,
+            projects::project_record_view,
             projects::project_snapshots,
             projects::project_snapshot_read,
             projects::project_export_sb3,

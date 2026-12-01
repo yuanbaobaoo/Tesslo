@@ -314,6 +314,31 @@ pub fn project_set_favorite(
         .map_err(|error| error.to_string())
 }
 
+/// 点赞 / 取消点赞（详情页操作行；状态存 `tesslo.json`）。
+///
+/// @param app - 应用句柄。
+/// @param id - 项目 ID。
+/// @param liked - 是否点赞。
+/// @returns 元数据。
+#[tauri::command]
+pub fn project_set_liked(app: AppHandle, id: String, liked: bool) -> Result<ProjectMeta, String> {
+    store(&app)?
+        .set_liked(&id, liked)
+        .map_err(|error| error.to_string())
+}
+
+/// 记一次浏览（每次进详情页调用；计数存 `tesslo.json`）。
+///
+/// @param app - 应用句柄。
+/// @param id - 项目 ID。
+/// @returns 元数据（含新的浏览计数）。
+#[tauri::command]
+pub fn project_record_view(app: AppHandle, id: String) -> Result<ProjectMeta, String> {
+    store(&app)?
+        .record_view(&id)
+        .map_err(|error| error.to_string())
+}
+
 /// 列出快照。
 ///
 /// @param app - 应用句柄。

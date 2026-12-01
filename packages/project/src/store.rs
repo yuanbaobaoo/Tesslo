@@ -80,6 +80,21 @@ pub struct ProjectMeta {
     /// 作者。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub author: Option<String>,
+    /// 操作说明（详情页"说明"tab 展示；旧项目可缺省）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instructions: Option<String>,
+    /// 是否点赞（本地社交状态；旧项目可缺省）。
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub liked: bool,
+    /// 本地浏览计数（每次进详情页 +1；旧项目可缺省）。
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub views: u32,
+    /// 母项目 ID（由 `duplicate` 复制而来；原创作品缺省）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remix_of: Option<String>,
+    /// 由本作品复制（改编）出的作品数。
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub remix_count: u32,
 }
 
 /// 列表页用的摘要。
@@ -101,6 +116,9 @@ pub struct ProjectSummary {
     /// 封面。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub thumbnail: Option<String>,
+    /// 角色数（`project.json` 的 targets 去掉舞台；工程缺失时缺省）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sprite_count: Option<u32>,
 }
 
 /// 读取到的工程内容。
@@ -177,10 +195,15 @@ impl ProjectStore {
         let mut summaries = Vec::with_capacity(registry.projects.len());
         for record in registry.projects {
             let dir = self.project_dir(&record.id)?;
-            let missing = !dir.join(PROJECT_FILE).is_file();
-            let thumbnail = read_json::<ProjectMeta>(&dir.join(META_FILE))
+            let project_path = dir.join(PROJECT_FILE);
+            let missing = !project_path.is_file();
+            let meta = read_json::<ProjectMeta>(&dir.join(META_FILE)).ok();
+            let thumbnail = meta.as_ref().and_then(|meta| meta.thumbnail.clone());
+            // 列表页的"N 个角色"：数 project.json 的 targets，排除舞台。
+            // 单个工程读不出来不阻塞整个列表。
+            let sprite_count = read_json::<Value>(&project_path)
                 .ok()
-                .and_then(|meta| meta.thumbnail);
+                .map(|project| count_sprites(&project));
             summaries.push(ProjectSummary {
                 id: record.id,
                 name: record.name,
@@ -189,6 +212,7 @@ impl ProjectStore {
                 missing,
                 favorite: record.favorite,
                 thumbnail,
+                sprite_count,
             });
         }
         Ok(summaries)
@@ -213,6 +237,11 @@ impl ProjectStore {
             updated_at: now.clone(),
             thumbnail: None,
             author: None,
+            instructions: None,
+            liked: false,
+            views: 0,
+            remix_of: None,
+            remix_count: 0,
         };
         write_json_atomic(&dir.join(META_FILE), &serde_json::to_value(&meta)?)?;
         write_json_atomic(&dir.join(PROJECT_FILE), &project)?;
@@ -232,6 +261,7 @@ impl ProjectStore {
             missing: false,
             favorite: false,
             thumbnail: None,
+            sprite_count: Some(count_sprites(&project)),
         })
     }
 
@@ -288,6 +318,7 @@ impl ProjectStore {
                 .map(|record| record.favorite)
                 .unwrap_or(false),
             thumbnail: meta.thumbnail,
+            sprite_count: Some(count_sprites(&project)),
         })
     }
 
@@ -317,30 +348,72 @@ impl ProjectStore {
             missing: false,
             favorite: false,
             thumbnail: meta.thumbnail,
+            sprite_count: read_json::<Value>(&dir.join(PROJECT_FILE))
+                .ok()
+                .map(|project| count_sprites(&project)),
         })
     }
 
     /// 复制项目。
+    ///
+    /// 副本 `remix_of` 指向源项目，源项目 `remix_count` 加一：详情页的
+    /// "改编"统计与改编树由这条链接驱动（作品详情页约定）。
     ///
     /// @param id - 源项目 ID。
     /// @param new_name - 新项目名。
     /// @returns 新项目摘要。
     pub fn duplicate(&self, id: &str, new_name: &str) -> Result<ProjectSummary, ProjectError> {
         let bundle = self.read(id)?;
-        let summary = self.create(new_name, bundle.project)?;
+        let summary = self.create(new_name, bundle.project.clone())?;
         let new_dir = self.project_dir(&summary.id)?;
         for name in self.list_assets(id)? {
             let bytes = self.read_asset(id, &name)?;
             self.write_asset(&summary.id, &name, &bytes)?;
         }
-        // 保留源项目的封面与作者。
+        // 保留源项目的封面、作者与说明；改编链接只在副本上登记。
         let mut meta = bundle.meta;
         meta.project_id = summary.id.clone();
         meta.name = summary.name.clone();
         meta.created_at = now_iso();
         meta.updated_at = meta.created_at.clone();
+        meta.liked = false;
+        meta.views = 0;
+        meta.remix_count = 0;
+        meta.remix_of = Some(id.to_string());
         write_json_atomic(&new_dir.join(META_FILE), &serde_json::to_value(&meta)?)?;
+        // 源项目的改编计数 +1（不动 updated_at：这是元数据变化，不是内容更新）。
+        let mut source_meta: ProjectMeta = read_json(&self.project_dir(id)?.join(META_FILE))?;
+        source_meta.remix_count += 1;
+        write_json_atomic(
+            &self.project_dir(id)?.join(META_FILE),
+            &serde_json::to_value(&source_meta)?,
+        )?;
         Ok(summary)
+    }
+
+    /// 点赞 / 取消点赞（详情页操作行；状态存 `tesslo.json`）。
+    ///
+    /// @param id - 项目 ID。
+    /// @param liked - 是否点赞。
+    /// @returns 更新后的元数据。
+    pub fn set_liked(&self, id: &str, liked: bool) -> Result<ProjectMeta, ProjectError> {
+        let dir = self.project_dir(id)?;
+        let mut meta: ProjectMeta = read_json(&dir.join(META_FILE))?;
+        meta.liked = liked;
+        write_json_atomic(&dir.join(META_FILE), &serde_json::to_value(&meta)?)?;
+        Ok(meta)
+    }
+
+    /// 记一次浏览（每次进详情页调用；计数存 `tesslo.json`）。
+    ///
+    /// @param id - 项目 ID。
+    /// @returns 更新后的元数据（含新的浏览计数）。
+    pub fn record_view(&self, id: &str) -> Result<ProjectMeta, ProjectError> {
+        let dir = self.project_dir(id)?;
+        let mut meta: ProjectMeta = read_json(&dir.join(META_FILE))?;
+        meta.views = meta.views.saturating_add(1);
+        write_json_atomic(&dir.join(META_FILE), &serde_json::to_value(&meta)?)?;
+        Ok(meta)
     }
 
     /// 删除项目（连同快照与素材）。
@@ -381,6 +454,9 @@ impl ProjectStore {
             missing: !dir.join(PROJECT_FILE).is_file(),
             favorite,
             thumbnail: None,
+            sprite_count: read_json::<Value>(&dir.join(PROJECT_FILE))
+                .ok()
+                .map(|project| count_sprites(&project)),
         };
         self.save_registry(&registry)?;
         Ok(summary)
@@ -582,6 +658,28 @@ fn validate_name(name: &str) -> Result<String, ProjectError> {
         return Err(ProjectError::InvalidName(name.to_string()));
     }
     Ok(trimmed.to_string())
+}
+
+/// 数 `project.json` 的角色数（targets 排除舞台；结构异常时按 0 处理）。
+///
+/// @param project - `project.json`。
+/// @returns 角色数。
+fn count_sprites(project: &Value) -> u32 {
+    let Some(targets) = project.get("targets").and_then(Value::as_array) else {
+        return 0;
+    };
+    targets
+        .iter()
+        .filter(|target| target.get("isStage").and_then(Value::as_bool) != Some(true))
+        .count() as u32
+}
+
+/// serde `skip_serializing_if`：u32 为 0 时省略（保持旧 `tesslo.json` 形状）。
+///
+/// @param value - 数值。
+/// @returns 为 0 时 true。
+fn is_zero_u32(value: &u32) -> bool {
+    *value == 0
 }
 
 /// 生成项目 ID。
@@ -818,6 +916,79 @@ mod tests {
         assert!(project["targets"].is_array());
         assert!(store.read_snapshot(&summary.id, "../x").is_err());
         let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn list_reports_sprite_count() {
+        let (store, root) = temp_store("sprites");
+        let mut project = empty_project("Stage");
+        project["targets"]
+            .as_array_mut()
+            .expect("targets")
+            .push(json!({"isStage": false, "name": "Cat", "blocks": {}}));
+        project["targets"]
+            .as_array_mut()
+            .expect("targets")
+            .push(json!({"isStage": false, "name": "Ball", "blocks": {}}));
+        let summary = store.create("角色数", project.clone()).expect("创建");
+        let listed = store.list().expect("列表");
+        assert_eq!(listed[0].sprite_count, Some(2));
+        // 工程文件缺失：不阻塞列表，sprite_count 缺省。
+        let dir = root.join(&summary.id);
+        let _ = fs::remove_file(dir.join(PROJECT_FILE));
+        let listed = store.list().expect("列表");
+        assert!(listed[0].missing);
+        assert_eq!(listed[0].sprite_count, None);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn duplicate_links_remix_tree() {
+        let (store, root) = temp_store("remix");
+        let summary = store.create("母本", empty_project("Stage")).expect("创建");
+        let copy = store.duplicate(&summary.id, "改编稿").expect("复制");
+        let parent = store.read(&summary.id).expect("读母本");
+        assert_eq!(parent.meta.remix_count, 1);
+        assert_eq!(parent.meta.remix_of, None);
+        let child = store.read(&copy.id).expect("读副本");
+        assert_eq!(child.meta.remix_of, Some(summary.id.clone()));
+        assert_eq!(child.meta.remix_count, 0);
+        // 再删掉副本不影响母本的已有计数（计数只增不减，避免历史抖动）。
+        store.delete(&copy.id).expect("删除副本");
+        let parent = store.read(&summary.id).expect("再读母本");
+        assert_eq!(parent.meta.remix_count, 1);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn liked_and_views_persist_in_meta() {
+        let (store, root) = temp_store("social");
+        let summary = store.create("互动", empty_project("Stage")).expect("创建");
+        let meta = store.set_liked(&summary.id, true).expect("点赞");
+        assert!(meta.liked);
+        let meta = store.record_view(&summary.id).expect("浏览 1");
+        assert_eq!(meta.views, 1);
+        let meta = store.record_view(&summary.id).expect("浏览 2");
+        assert_eq!(meta.views, 2);
+        // 重读确认已落盘。
+        let bundle = store.read(&summary.id).expect("读取");
+        assert!(bundle.meta.liked);
+        assert_eq!(bundle.meta.views, 2);
+        store.set_liked(&summary.id, false).expect("取消点赞");
+        let bundle = store.read(&summary.id).expect("再读取");
+        assert!(!bundle.meta.liked);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn count_sprites_skips_stage() {
+        let project = json!({"targets": [
+            {"isStage": true, "name": "Stage"},
+            {"isStage": false, "name": "A"}
+        ]});
+        assert_eq!(count_sprites(&project), 1);
+        assert_eq!(count_sprites(&json!({"targets": []})), 0);
+        assert_eq!(count_sprites(&json!({})), 0);
     }
 
     #[test]

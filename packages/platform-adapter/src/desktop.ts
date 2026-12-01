@@ -38,6 +38,8 @@ export interface DesktopProjectSummary {
     readonly missing: boolean;
     readonly favorite: boolean;
     readonly thumbnail?: string | null;
+    /** 角色数（targets 去舞台；工程缺失时缺省，列表页"N 个角色"用）。 */
+    readonly spriteCount?: number | null;
 }
 
 /** 项目元数据（`tesslo.json`）。 */
@@ -49,6 +51,16 @@ export interface DesktopProjectMeta {
     readonly updatedAt: string;
     readonly thumbnail?: string | null;
     readonly author?: string;
+    /** 操作说明（详情页"说明"tab；旧项目缺省）。 */
+    readonly instructions?: string | null;
+    /** 是否点赞（本地状态）。 */
+    readonly liked?: boolean;
+    /** 本地浏览计数。 */
+    readonly views?: number;
+    /** 母项目 ID（由复制而来；原创作品缺省）。 */
+    readonly remixOf?: string | null;
+    /** 由本作品复制（改编）出的作品数。 */
+    readonly remixCount?: number;
 }
 
 /** 读到的工程内容（不含素材字节）。 */
@@ -87,6 +99,9 @@ export interface DesktopProjectHost {
     duplicate(id: string, name: string): Promise<DesktopProjectSummary>;
     remove(id: string): Promise<void>;
     setFavorite(id: string, favorite: boolean): Promise<DesktopProjectSummary>;
+    setLiked(id: string, liked: boolean): Promise<DesktopProjectMeta>;
+    recordView(id: string): Promise<DesktopProjectMeta>;
+    meta(id: string): Promise<DesktopProjectMeta>;
     snapshots(id: string): Promise<DesktopProjectSnapshot[]>;
     readSnapshot(id: string, snapshot: string): Promise<Record<string, unknown>>;
     exportSb3(id: string, bytes: ArrayBuffer): Promise<string>;
@@ -177,6 +192,18 @@ export const desktopProjects: DesktopProjectHost = {
     setFavorite: async (id, favorite) => {
         if (!isTauriHost()) return unsupported();
         return await invoke<DesktopProjectSummary>('project_set_favorite', {id, favorite});
+    },
+    setLiked: async (id, liked) => {
+        if (!isTauriHost()) return unsupported();
+        return await invoke<DesktopProjectMeta>('project_set_liked', {id, liked});
+    },
+    recordView: async id => {
+        if (!isTauriHost()) return unsupported();
+        return await invoke<DesktopProjectMeta>('project_record_view', {id});
+    },
+    meta: async id => {
+        if (!isTauriHost()) return unsupported();
+        return await invoke<DesktopProjectMeta>('project_meta', {id});
     },
     snapshots: async id => {
         if (!isTauriHost()) return unsupported();
