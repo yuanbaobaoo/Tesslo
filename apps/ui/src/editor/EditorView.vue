@@ -148,6 +148,8 @@ const slotEditor = ref<{
 } | null>(null);
 // 调色板当前分类
 const activeGroup = ref('运动');
+// 代码/造型/声音页
+const activeTab = ref<'code' | 'costume' | 'sound'>('code');
 // 播放器实例
 let player: Player | null = null;
 
@@ -182,6 +184,35 @@ const spriteThumbs = ref<Record<string, string>>({});
 const thumbUrls = new Set<string>();
 /** 舞台全屏。 */
 const stageFullscreen = ref(false);
+/** 当前造型预览 URL。 */
+const costumePreview = ref('');
+let costumePreviewUrl = '';
+
+/** 刷新当前造型预览。 */
+const refreshCostumePreview = async (): Promise<void> => {
+    const target = selected.value;
+    const costume = (target?.costumes ?? [])[target?.currentCostume ?? 0]
+        ?? (target?.costumes ?? [])[0];
+    const md5ext = (costume as {md5ext?: unknown} | undefined)?.md5ext;
+    if (typeof md5ext !== 'string') {
+        if (costumePreviewUrl !== '') {
+            URL.revokeObjectURL(costumePreviewUrl);
+            costumePreviewUrl = '';
+        }
+        costumePreview.value = '';
+        return;
+    }
+    try {
+        const bytes = await props.assets.get(md5ext);
+        if (costumePreviewUrl !== '') {
+            URL.revokeObjectURL(costumePreviewUrl);
+        }
+        costumePreviewUrl = URL.createObjectURL(new Blob([bytes], {type: mimeOf(md5ext)}));
+        costumePreview.value = costumePreviewUrl;
+    } catch {
+        costumePreview.value = '';
+    }
+};
 
 /**
  * 为每个目标的首个造型生成缩略图。
@@ -590,6 +621,10 @@ watch(() => working.value.targets, () => {
     void refreshSpriteThumbs();
 }, {deep: true});
 
+watch([selectedIndex, () => selected.value?.currentCostume, () => working.value.targets], () => {
+    void refreshCostumePreview();
+}, {deep: true});
+
 watch(selectedIndex, () => {
     selectedBlock.value = null;
     slotEditor.value = null;
@@ -985,6 +1020,7 @@ onMounted(async () => {
     window.addEventListener('keydown', onStageKey);
     window.addEventListener('pointerdown', closeMenu);
     void refreshSpriteThumbs();
+    void refreshCostumePreview();
     const firstSprite = working.value.targets.findIndex(target => target.isStage !== true);
     selectedIndex.value = firstSprite >= 0 ? firstSprite : 0;
     const element = canvas.value;
@@ -2116,6 +2152,17 @@ const setVisible = (event: Event): void => {
 };
 
 /** 切换造型 / 背景。 */
+/**
+ * 选中某个造型。
+ *
+ * @param index - 造型下标。
+ */
+const selectCostume = (index: number): void => {
+    applyLive(target => {
+        target.currentCostume = index;
+    }, 'costume', index);
+};
+
 const switchCostume = (event: Event): void => {
     const index = Number((event.target as HTMLSelectElement).value);
     if (!Number.isInteger(index)) {
@@ -2239,27 +2286,31 @@ const switchCostume = (event: Event): void => {
                 <div class="scratch-tabs">
                     <button
                         type="button"
-                        class="scratch-tab scratch-tab--active"
+                        :class="['scratch-tab', {'scratch-tab--active': activeTab === 'code'}]"
+                        @click="activeTab = 'code'"
                     >
                         代码
                     </button>
                     <button
                         type="button"
-                        class="scratch-tab"
-                        @click="openPicker(isStage ? 'backdrop' : 'costume')"
+                        :class="['scratch-tab', {'scratch-tab--active': activeTab === 'costume'}]"
+                        @click="activeTab = 'costume'"
                     >
-                        造型
+                        {{ isStage ? '背景' : '造型' }}
                     </button>
                     <button
                         type="button"
-                        class="scratch-tab"
-                        @click="openPicker('sound')"
+                        :class="['scratch-tab', {'scratch-tab--active': activeTab === 'sound'}]"
+                        @click="activeTab = 'sound'"
                     >
                         声音
                     </button>
                 </div>
 
-                <div class="scratch-editor__main">
+                <div
+                    v-show="activeTab === 'code'"
+                    class="scratch-editor__main"
+                >
                     <nav
                         class="scratch-categories"
                         aria-label="积木分类"
@@ -2518,6 +2569,79 @@ const switchCostume = (event: Event): void => {
                         />
                     </div>
                 </div>
+                <div
+                    v-if="activeTab === 'costume'"
+                    class="scratch-asset-page"
+                >
+                    <aside class="scratch-asset-list">
+                        <header>
+                            <span>{{ isStage ? '背景' : '造型' }}</span>
+                            <button
+                                type="button"
+                                class="scratch-round-button"
+                                @click="openPicker(isStage ? 'backdrop' : 'costume')"
+                            >
+                                ＋
+                            </button>
+                        </header>
+                        <button
+                            v-for="(costume, index) in costumes"
+                            :key="`${costume}-${index}`"
+                            type="button"
+                            :class="['scratch-asset-item', {'scratch-asset-item--active': index === (selected?.currentCostume ?? 0)}]"
+                            @click="selectCostume(index)"
+                        >
+                            <span>{{ index + 1 }}</span>
+                            <span>{{ costume }}</span>
+                        </button>
+                    </aside>
+                    <div class="scratch-asset-canvas">
+                        <img
+                            v-if="costumePreview"
+                            :src="costumePreview"
+                            :alt="costumes[selected?.currentCostume ?? 0] ?? '造型'"
+                        >
+                        <p>画板编辑器接入中，当前可预览/切换造型。</p>
+                    </div>
+                </div>
+
+                <div
+                    v-if="activeTab === 'sound'"
+                    class="scratch-asset-page"
+                >
+                    <aside class="scratch-asset-list">
+                        <header>
+                            <span>声音</span>
+                            <button
+                                type="button"
+                                class="scratch-round-button"
+                                @click="openPicker('sound')"
+                            >
+                                ＋
+                            </button>
+                        </header>
+                        <button
+                            v-for="(sound, index) in soundItems"
+                            :key="`${sound.name}-${index}`"
+                            type="button"
+                            class="scratch-asset-item"
+                            @click="previewSound(sound.md5ext, sound.name)"
+                        >
+                            <span>♪</span>
+                            <span>{{ sound.name }}</span>
+                        </button>
+                        <p
+                            v-if="soundItems.length === 0"
+                            class="scratch-asset-empty"
+                        >
+                            还没有声音
+                        </p>
+                    </aside>
+                    <div class="scratch-asset-canvas">
+                        <p v-if="previewedSound">正在试听：{{ previewedSound }}</p>
+                        <p v-else>选择一个声音试听；声音编辑器接入中。</p>
+                    </div>
+                </div>
             </section>
 
             <section class="scratch-stage-column">
@@ -2616,7 +2740,7 @@ const switchCostume = (event: Event): void => {
                     >
                         <div class="scratch-sprite-info__row">
                             <label class="scratch-sprite-info__name">
-                                <span>角色</span>
+                                <span>{{ isStage ? '舞台' : '角色' }}</span>
                                 <input
                                     type="text"
                                     :value="selected.name ?? ''"
