@@ -202,6 +202,53 @@ impl PaintCanvas {
         }
     }
 
+    /// 清空一块矩形区域（坐标可越界，自动裁剪；选区删除用）。
+    pub fn erase_region(&mut self, x: i32, y: i32, width: i32, height: i32) {
+        let (x0, y0, x1, y1) = clamp_region(x, y, width, height, self.width, self.height);
+        for py in y0..y1 {
+            let start = ((py as u32 * self.width + x0 as u32) * 4) as usize;
+            let end = ((py as u32 * self.width + x1 as u32) * 4) as usize;
+            self.pixels[start..end].fill(0);
+        }
+    }
+
+    /// 平移一块矩形区域：取出区域像素、清空原位，再整体覆盖贴到新位置。
+    ///
+    /// 覆盖写入（不做 alpha 混合），与"复制像素 → 清除原位 → 贴到新位置"
+    /// 的选区移动语义一致；越出画布的部分被裁掉。
+    pub fn move_region(&mut self, x: i32, y: i32, width: i32, height: i32, dx: i32, dy: i32) {
+        let (x0, y0, x1, y1) = clamp_region(x, y, width, height, self.width, self.height);
+        if x0 >= x1 || y0 >= y1 {
+            return;
+        }
+        // 先复制再清空，避免原地重叠平移时把已经搬走的像素再读一遍。
+        let row = (x1 - x0) as usize * 4;
+        let mut picked = Vec::with_capacity(row * (y1 - y0) as usize);
+        for py in y0..y1 {
+            let start = ((py as u32 * self.width + x0 as u32) * 4) as usize;
+            picked.extend_from_slice(&self.pixels[start..start + row]);
+        }
+        self.erase_region(x0, y0, x1 - x0, y1 - y0);
+        let target_x0 = x0 + dx;
+        let target_y0 = y0 + dy;
+        for (row_index, source) in picked.chunks(row).enumerate() {
+            let py = target_y0 + row_index as i32;
+            if py < 0 || py >= self.height as i32 {
+                continue;
+            }
+            for column in 0..(x1 - x0) {
+                let px = target_x0 + column;
+                if px < 0 || px >= self.width as i32 {
+                    continue;
+                }
+                let destination = ((py as u32 * self.width + px as u32) * 4) as usize;
+                let offset = column as usize * 4;
+                self.pixels[destination..destination + 4]
+                    .copy_from_slice(&source[offset..offset + 4]);
+            }
+        }
+    }
+
     /// 油漆桶：把与起点同色的连通区域填成目标色。
     pub fn flood_fill(&mut self, x: u32, y: u32, color: Rgba) {
         if x >= self.width || y >= self.height {
@@ -223,6 +270,22 @@ impl PaintCanvas {
             stack.push((px, py + 1));
         }
     }
+}
+
+/// 把矩形区域裁剪到画布内（左闭右开像素边界）。
+fn clamp_region(
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+    canvas_width: u32,
+    canvas_height: u32,
+) -> (i32, i32, i32, i32) {
+    let x0 = x.clamp(0, canvas_width as i32);
+    let y0 = y.clamp(0, canvas_height as i32);
+    let x1 = (x + width.max(0)).clamp(0, canvas_width as i32);
+    let y1 = (y + height.max(0)).clamp(0, canvas_height as i32);
+    (x0, y0, x1, y1)
 }
 
 #[cfg(test)]
@@ -279,5 +342,57 @@ mod tests {
         assert!(pixel[0] > 120 && pixel[0] < 135, "半透明混合");
         canvas.clear();
         assert_eq!(canvas.pixel(0, 0), [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn move_region_relocates_pixels_and_clears_source() {
+        let mut canvas = PaintCanvas::new(8, 8);
+        canvas.rect(0.0, 0.0, 2.0, 1.0, [255, 0, 0, 255]);
+        canvas.move_region(0, 0, 2, 1, 3, 2);
+        assert_eq!(canvas.pixel(0, 0), [0, 0, 0, 0], "原位应清空");
+        assert_eq!(canvas.pixel(3, 2), [255, 0, 0, 255], "新位置应有像素");
+    }
+
+    #[test]
+    fn move_region_clips_out_of_canvas() {
+        let mut canvas = PaintCanvas::new(4, 4);
+        canvas.rect(2.0, 2.0, 2.0, 2.0, [0, 255, 0, 255]);
+        // 平移 (1,1)：区域 2x2 里只剩画布内的 1x1，其余越界丢弃。
+        canvas.move_region(2, 2, 2, 2, 1, 1);
+        assert_eq!(canvas.pixel(2, 2), [0, 0, 0, 0]);
+        assert_eq!(canvas.pixel(3, 3), [0, 255, 0, 255]);
+        assert_eq!(canvas.pixel(2, 3), [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn move_region_off_canvas_drops_pixels() {
+        let mut canvas = PaintCanvas::new(4, 4);
+        canvas.rect(2.0, 2.0, 2.0, 2.0, [0, 255, 0, 255]);
+        // 整块平移出画布：像素全部丢弃。
+        canvas.move_region(2, 2, 2, 2, 2, 2);
+        assert_eq!(canvas.pixel(3, 3), [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn move_region_overwrites_destination() {
+        let mut canvas = PaintCanvas::new(4, 1);
+        canvas.rect(0.0, 0.0, 1.0, 1.0, [255, 0, 0, 255]);
+        canvas.rect(2.0, 0.0, 1.0, 1.0, [0, 0, 255, 255]);
+        // 红色移动到蓝色上方：覆盖写入，不做混合。
+        canvas.move_region(0, 0, 1, 1, 2, 0);
+        assert_eq!(canvas.pixel(2, 0), [255, 0, 0, 255]);
+        assert_eq!(canvas.pixel(0, 0), [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn erase_region_clears_and_clips() {
+        let mut canvas = PaintCanvas::new(4, 4);
+        canvas.rect(0.0, 0.0, 4.0, 4.0, [255, 0, 0, 255]);
+        // 区域 (-2,1,4,1) 越界部分裁剪，界内 x 0..2 被清空。
+        canvas.erase_region(-2, 1, 4, 1);
+        assert_eq!(canvas.pixel(0, 1), [0, 0, 0, 0]);
+        assert_eq!(canvas.pixel(1, 1), [0, 0, 0, 0]);
+        assert_eq!(canvas.pixel(0, 0), [255, 0, 0, 255]);
+        assert_eq!(canvas.pixel(3, 1), [255, 0, 0, 255]);
     }
 }
