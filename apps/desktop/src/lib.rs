@@ -6,8 +6,11 @@
 
 use std::sync::Mutex;
 
+use std::collections::HashMap;
+
 use serde::Serialize;
 use tauri::{Manager, State};
+use tesslo_link_engine::{BleAdapter, FakeAdapter, OhosBleAdapter, Peripheral};
 
 mod projects;
 
@@ -37,8 +40,50 @@ fn host_info() -> HostInfo {
     }
 }
 
-/// Scratch Link 会话（当前为 FakeAdapter；原生 BLE 适配器后续注入）。
-struct LinkState(Mutex<tesslo_link_engine::Session<tesslo_link_engine::FakeAdapter>>);
+/// 平台 BLE 适配器：OHOS 走 ArkTS 桥，其他平台用假适配器。
+enum DesktopBle {
+    /// OHOS 真实/模拟蓝牙桥。
+    Ohos(OhosBleAdapter),
+    /// 无蓝牙平台的假适配器。
+    Fake(FakeAdapter),
+}
+
+impl DesktopBle {
+    /// 按目标平台选择适配器。
+    fn platform() -> Self {
+        if cfg!(target_env = "ohos") {
+            Self::Ohos(OhosBleAdapter::new())
+        } else {
+            Self::Fake(FakeAdapter::default())
+        }
+    }
+}
+
+impl BleAdapter for DesktopBle {
+    fn scan(&mut self, name: Option<&str>, name_prefix: Option<&str>) -> Vec<Peripheral> {
+        match self {
+            Self::Ohos(adapter) => adapter.scan(name, name_prefix),
+            Self::Fake(adapter) => adapter.scan(name, name_prefix),
+        }
+    }
+
+    fn connect(&mut self, peripheral_id: &str) -> Result<HashMap<String, Vec<String>>, String> {
+        match self {
+            Self::Ohos(adapter) => adapter.connect(peripheral_id),
+            Self::Fake(adapter) => adapter.connect(peripheral_id),
+        }
+    }
+
+    fn disconnect(&mut self, peripheral_id: &str) -> Result<(), String> {
+        match self {
+            Self::Ohos(adapter) => adapter.disconnect(peripheral_id),
+            Self::Fake(adapter) => adapter.disconnect(peripheral_id),
+        }
+    }
+}
+
+/// Scratch Link 会话。
+struct LinkState(Mutex<tesslo_link_engine::Session<DesktopBle>>);
 
 /// 发现 BLE 外设。
 ///
@@ -98,7 +143,7 @@ pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
             app.manage(LinkState(Mutex::new(tesslo_link_engine::Session::new(
-                tesslo_link_engine::FakeAdapter::default(),
+                DesktopBle::platform(),
             ))));
             Ok(())
         })

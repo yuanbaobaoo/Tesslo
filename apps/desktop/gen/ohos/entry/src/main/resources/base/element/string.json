@@ -11,6 +11,10 @@
     {
       "name": "EntryAbility_label",
       "value": "Tesslo"
+    },
+    {
+      "name": "access_bluetooth",
+      "value": "连接蓝牙外设"
     }
   ]
 }

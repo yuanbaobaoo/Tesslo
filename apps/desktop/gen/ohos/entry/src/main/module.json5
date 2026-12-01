@@ -51,6 +51,11 @@
     "requestPermissions": [
       {
         "name": "ohos.permission.INTERNET"
+      },
+      {
+        "name": "ohos.permission.ACCESS_BLUETOOTH",
+        "reason": "$string:access_bluetooth",
+        "usedScene": { "abilities": ["EntryAbility"], "when": "inuse" }
       }
     ]
   }

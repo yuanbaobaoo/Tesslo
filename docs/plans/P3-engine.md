@@ -1227,8 +1227,15 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
     组件不直接调 Tauri）；当前注入 `FakeAdapter`，模拟器验证显示
     “发现 1 个设备 / Fake micro:bit / -42 dBm”。另有 `link_connect`
     命令与“连接”按钮，模拟器点击后显示“已连接：1 个服务”
-  尚未实现：原生 OHOS BLE 适配器；因此 D3 仍未完成，但不依赖旧 host
-  的 JS/C# 桥，也不再从 WebView 直连 WebSocket（ArkWeb 下会白屏）。
+  - **原生 OHOS BLE 桥**：从 git 历史恢复 ArkTS `BleTcpBridge`（TCP
+    行式 JSON，20113），生成工程 `gen/ohos` 内启动；模拟器/
+    `productModel === 'emulator'` 时走内置模拟外设，真机走
+    `@ohos.bluetooth.ble`；`module.json5` 增加 ACCESS_BLUETOOTH 权限。
+  - Rust `OhosBleAdapter` 连 20113，实现 scan/connect/getServices；
+    Tauri 在 OHOS 目标注入该适配器，其他平台用 FakeAdapter。
+  模拟器验证：设备面板发现 **BBC micro:bit / LEGO WeDo 2.0**（模拟
+  外设），连接 micro:bit 显示 **已连接：1 个服务**。真实蓝牙硬件仍需
+  真机复验。
 
 - **`.tess` 导入（2026-12-01）**：作品库导入支持 `.sb3/.tess`；`.tess`
   用 `readTess` 还原工程与素材，再走同一套指纹去重/建项目流程。模拟器
@@ -1241,6 +1248,8 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
 
     ![模拟器：设备面板发现 Fake micro:bit](assets/p3-ohos-link-devices-2026-12-01.jpg)
     ![模拟器：连接 Fake 设备](assets/p3-ohos-link-connect-2026-12-01.jpg)
+    ![模拟器：ArkTS BLE 桥发现模拟外设](assets/p3-ohos-ble-bridge-scan-2026-12-01.jpg)
+    ![模拟器：通过 ArkTS 桥连接 micro:bit](assets/p3-ohos-ble-bridge-connect-2026-12-01.jpg)
 
 - **R6 删除 vendor/scratch（2026-12-01）**：在 D5 删除 `apps/host` 后，
   又删除 `vendor/scratch`（868 MB）、`packages/app`/`state`/`ui` 旧

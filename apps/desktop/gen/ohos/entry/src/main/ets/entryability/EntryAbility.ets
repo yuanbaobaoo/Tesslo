@@ -2,6 +2,9 @@ import { RustAbility } from '@ohos-rs/ability'
 import Want from '@ohos.app.ability.Want'
 import { AbilityConstant } from '@kit.AbilityKit';
 import window from '@ohos.window';
+import { deviceInfo } from '@kit.BasicServicesKit';
+
+import { startTessloBleBridge, stopTessloBleBridge } from '../ble/BleTcpBridge';
 
 export default class EntryAbility extends RustAbility {
   // change to dynamic library name
@@ -11,6 +14,18 @@ export default class EntryAbility extends RustAbility {
 
   async onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): Promise<void> {
     super.onCreate(want, launchParam);
+    // 模拟器没有蓝牙硬件，桥切到内置模拟外设；真机走真实 BLE。
+    const simulate = deviceInfo.productModel === 'emulator';
+    try {
+      await startTessloBleBridge(20113, simulate, this.context);
+    } catch (error) {
+      console.error(`[ble] bridge start failed: ${String(error)}`);
+    }
+  }
+
+  async onDestroy(): Promise<void> {
+    await stopTessloBleBridge();
+    super.onDestroy();
   }
 
   async onWindowStageCreate(windowStage: window.WindowStage): Promise<void> {
