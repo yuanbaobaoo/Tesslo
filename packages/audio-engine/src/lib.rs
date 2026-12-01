@@ -5,6 +5,10 @@
 
 #![deny(missing_docs)]
 
+pub mod effects;
+
+pub use effects::{SoundEffect, apply_effect};
+
 use std::collections::BTreeMap;
 
 /// 解码后的 PCM 缓冲（f32，范围 -1..=1）。
@@ -67,6 +71,40 @@ pub fn decode_wav(bytes: &[u8]) -> Result<AudioBuffer, AudioError> {
     let format = format.ok_or(AudioError::Corrupt)?;
     let data = data.ok_or(AudioError::Corrupt)?;
     decode_samples(format, data)
+}
+
+/// 编码 WAV（16-bit PCM 小端）。
+///
+/// 编辑后的声音按 Scratch 官方行为落成 WAV（`audio-util.js`
+/// `encodeAndAddSoundToVM` 用 `wav-encoder` 输出 16-bit PCM）。
+///
+/// @param buffer - 待编码缓冲（采样会被夹紧到 -1..=1）。
+/// @returns 完整 RIFF/WAVE 字节。
+pub fn encode_wav(buffer: &AudioBuffer) -> Vec<u8> {
+    let channels = usize::from(buffer.channels.clamp(1, 2));
+    let frames = buffer.samples.len() / channels;
+    let data_len = (frames * channels * 2) as u32;
+    let mut bytes = Vec::with_capacity(44 + data_len as usize);
+    bytes.extend_from_slice(b"RIFF");
+    bytes.extend_from_slice(&(36 + data_len).to_le_bytes());
+    bytes.extend_from_slice(b"WAVEfmt ");
+    bytes.extend_from_slice(&16u32.to_le_bytes());
+    bytes.extend_from_slice(&1u16.to_le_bytes());
+    bytes.extend_from_slice(&buffer.channels.clamp(1, 2).to_le_bytes());
+    bytes.extend_from_slice(&buffer.sample_rate.max(1).to_le_bytes());
+    let byte_rate = buffer.sample_rate.max(1) * u32::from(buffer.channels.clamp(1, 2)) * 2;
+    bytes.extend_from_slice(&byte_rate.to_le_bytes());
+    bytes.extend_from_slice(&(buffer.channels.clamp(1, 2) * 2).to_le_bytes());
+    bytes.extend_from_slice(&16u16.to_le_bytes());
+    bytes.extend_from_slice(b"data");
+    bytes.extend_from_slice(&data_len.to_le_bytes());
+    // 与官方 wav-encoder 一致：乘 32768 后四舍五入并夹紧到 i16。
+    for sample in buffer.samples.iter().take(frames * channels) {
+        let value = (sample.clamp(-1.0, 1.0) * 32_768.0).round();
+        let value = value.clamp(-32_768.0, 32_767.0) as i16;
+        bytes.extend_from_slice(&value.to_le_bytes());
+    }
+    bytes
 }
 
 /// 参与混音的一条声音。
@@ -404,5 +442,54 @@ mod tests {
         assert!((output[0] - 0.0).abs() < 1e-4);
         assert!((output[2] - 0.5).abs() < 1e-4);
         assert!((output[4] - 1.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn encodes_and_round_trips_wav() {
+        let buffer = AudioBuffer {
+            sample_rate: 44_100,
+            channels: 2,
+            samples: vec![0.0, 0.5, -1.0, -0.25],
+        };
+        let bytes = encode_wav(&buffer);
+        assert_eq!(&bytes[0..4], b"RIFF");
+        assert_eq!(&bytes[8..12], b"WAVE");
+        let decoded = decode_wav(&bytes).expect("编码结果应可解码");
+        assert_eq!(decoded.sample_rate, 44_100);
+        assert_eq!(decoded.channels, 2);
+        assert_eq!(decoded.samples.len(), buffer.samples.len());
+        for (decoded, original) in decoded.samples.iter().zip(buffer.samples.iter()) {
+            assert!(
+                (decoded - original).abs() < 1e-6,
+                "16-bit 量化应精确还原可表示值：{decoded} vs {original}"
+            );
+        }
+        // 立体声帧结构：奇数位是左声道。
+        assert!((decoded.samples[1] - 0.5).abs() < 3e-5);
+    }
+
+    #[test]
+    fn encode_clamps_and_handles_empty() {
+        let buffer = AudioBuffer {
+            sample_rate: 8_000,
+            channels: 1,
+            samples: vec![2.0, -2.0],
+        };
+        let decoded = decode_wav(&encode_wav(&buffer)).expect("编码结果应可解码");
+        assert!(
+            (decoded.samples[0] - 1.0).abs() <= 1.0 / 32_768.0,
+            "正溢出应夹紧到满幅"
+        );
+        assert!(
+            (decoded.samples[1] + 1.0).abs() <= 1.0 / 32_768.0,
+            "负溢出应夹紧到满幅"
+        );
+        let empty = AudioBuffer {
+            sample_rate: 8_000,
+            channels: 1,
+            samples: Vec::new(),
+        };
+        let bytes = encode_wav(&empty);
+        assert_eq!(bytes.len(), 44, "空数据应只有 44 字节头");
     }
 }

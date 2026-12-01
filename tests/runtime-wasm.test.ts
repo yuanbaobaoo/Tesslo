@@ -8,10 +8,14 @@ import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 import {CoreSession, FRAME_VERSION, VmFacade} from '../packages/runtime/src/index.ts';
+import {SoundWasm} from '../apps/ui/src/editor/sound/audio-wasm.ts';
 
 const repoRoot: string = dirname(dirname(fileURLToPath(import.meta.url)));
 const wasmPath: string = join(
     repoRoot, 'packages', 'target', 'wasm32-unknown-unknown', 'release', 'tesslo_core_wasm.wasm'
+);
+const audioWasmPath: string = join(
+    repoRoot, 'packages', 'target', 'wasm32-unknown-unknown', 'release', 'tesslo_audio_wasm.wasm'
 );
 
 if (!existsSync(wasmPath)) {
@@ -752,4 +756,29 @@ test('wasm 通路：舞台背景切换走原位补丁', async () => {
     const stage = session.frame().targets.find(target => target.id === 'stage');
     assert.ok(stage);
     assert.equal(stage.costumeMd5, 'b2.svg');
+});
+
+test('声音编辑 wasm：反向 → 编码 → 再解码首样本等于原末样本', async () => {
+    const editor = SoundWasm.create(readFileSync(audioWasmPath));
+    assert.ok(editor, '音频 wasm 应可实例化');
+    const original = new Float32Array([0.125, -0.5, 0.75, -0.875]);
+    const reversed = editor.effect(0, {sampleRate: 48_000, channels: 1, samples: original}, 0, 1);
+    assert.ok(reversed, '反向应成功');
+    assert.deepEqual([...(reversed?.samples ?? [])], [-0.875, 0.75, -0.5, 0.125], '采样应镜像');
+    const wav = editor.encodeWav({sampleRate: 48_000, channels: 1, samples: reversed?.samples ?? []});
+    assert.ok(wav, '编码应成功');
+    const session = await CoreSession.create(readFileSync(wasmPath));
+    const decoded = session.decodeWav(new Uint8Array(wav ?? []));
+    assert.ok(decoded, '编码结果应可被 Rust 解码');
+    assert.equal(decoded?.sampleRate, 48_000);
+    assert.equal(decoded?.channels, 1);
+    assert.equal(decoded?.frames, 4);
+    assert.ok(
+        Math.abs((decoded?.samples[0] ?? 0) - (-0.875)) < 1e-4,
+        '解码后首样本应等于原末样本'
+    );
+    assert.ok(
+        Math.abs((decoded?.samples[3] ?? 0) - 0.125) < 1e-4,
+        '解码后末样本应等于原首样本'
+    );
 });

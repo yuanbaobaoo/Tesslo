@@ -1,16 +1,20 @@
-//! 音频混音 wasm 出口：给 AudioWorklet 用的最小 C ABI。
+//! 音频 wasm 出口：AudioWorklet 混音 + 声音编辑器的效果与 WAV 编码。
 
 #![deny(missing_docs)]
 
 use std::cell::RefCell;
 
-use tesslo_audio_engine::{AudioBuffer, Mixer};
+use tesslo_audio_engine::{AudioBuffer, Mixer, SoundEffect, apply_effect, encode_wav};
 
 thread_local! {
     /// 当前混音器。
     static MIXER: RefCell<Option<Mixer>> = const { RefCell::new(None) };
     /// 最近一次混音输出（交错立体声）。
     static OUTPUT: RefCell<Vec<f32>> = const { RefCell::new(Vec::new()) };
+    /// 最近一次效果输出（交错采样）。
+    static EFFECT: RefCell<Option<AudioBuffer>> = const { RefCell::new(None) };
+    /// 最近一次 WAV 编码结果。
+    static WAV: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
 }
 
 /// 新建混音器。
@@ -127,6 +131,124 @@ pub extern "C" fn tesslo_audio_mix(frames: u32) -> *const f32 {
     })
 }
 
+/// 声音效果种类编号（与 TS 侧 `SoundEffectKind` 一致）。
+const SOUND_EFFECT_KINDS: [SoundEffect; 8] = [
+    SoundEffect::Reverse,
+    SoundEffect::FadeIn,
+    SoundEffect::FadeOut,
+    SoundEffect::Louder,
+    SoundEffect::Softer,
+    SoundEffect::Faster,
+    SoundEffect::Slower,
+    SoundEffect::Robot,
+];
+
+/// 对交错采样应用声音效果。
+///
+/// @param kind - 效果编号（0 反向 1 淡入 2 淡出 3 响 4 轻 5 快 6 慢 7 机器人）。
+/// @param sample_rate - 采样率。
+/// @param channels - 声道数（1 或 2）。
+/// @param frames - 帧数。
+/// @param samples - 交错 f32 采样地址。
+/// @param trim_start - 选区起点比例（0..1）。
+/// @param trim_end - 选区终点比例（0..1）。
+/// @returns 0 成功，-1 参数不合法。
+///
+/// # Safety
+///
+/// `samples` 必须指向 `frames * channels` 个 f32。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tesslo_sound_effect(
+    kind: u32,
+    sample_rate: u32,
+    channels: u32,
+    frames: u32,
+    samples: *const f32,
+    trim_start: f32,
+    trim_end: f32,
+) -> i32 {
+    let effect = SOUND_EFFECT_KINDS.get(kind as usize).copied();
+    let Some(effect) = effect else {
+        return -1;
+    };
+    if samples.is_null() || channels == 0 || channels > 2 || frames < 2 {
+        return -1;
+    }
+    // SAFETY: 调用方保证样本区有效。
+    let data = unsafe { std::slice::from_raw_parts(samples, frames as usize * channels as usize) };
+    let output = apply_effect(
+        &AudioBuffer {
+            sample_rate: sample_rate.max(1),
+            channels: channels as u16,
+            samples: data.to_vec(),
+        },
+        effect,
+        f64::from(trim_start),
+        f64::from(trim_end),
+    );
+    EFFECT.with(|slot| *slot.borrow_mut() = Some(output));
+    0
+}
+
+/// 最近一次效果输出的帧数。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_sound_effect_frames() -> u32 {
+    EFFECT.with(|slot| {
+        slot.borrow().as_ref().map_or(0, |buffer| {
+            (buffer.samples.len() / usize::from(buffer.channels.max(1))) as u32
+        })
+    })
+}
+
+/// 最近一次效果输出的交错采样地址（下次效果调用前有效）。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_sound_effect_samples() -> *const f32 {
+    EFFECT.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .map_or(std::ptr::null(), |buffer| buffer.samples.as_ptr())
+    })
+}
+
+/// 编码交错采样为 WAV（16-bit PCM）。
+///
+/// @param sample_rate - 采样率。
+/// @param channels - 声道数（1 或 2）。
+/// @param frames - 帧数。
+/// @param samples - 交错 f32 采样地址。
+/// @returns WAV 字节长度；参数不合法返回 -1。
+///
+/// # Safety
+///
+/// `samples` 必须指向 `frames * channels` 个 f32。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tesslo_sound_encode_wav(
+    sample_rate: u32,
+    channels: u32,
+    frames: u32,
+    samples: *const f32,
+) -> i32 {
+    if samples.is_null() || channels == 0 || channels > 2 {
+        return -1;
+    }
+    // SAFETY: 调用方保证样本区有效。
+    let data = unsafe { std::slice::from_raw_parts(samples, frames as usize * channels as usize) };
+    let bytes = encode_wav(&AudioBuffer {
+        sample_rate: sample_rate.max(1),
+        channels: channels as u16,
+        samples: data.to_vec(),
+    });
+    let length = i32::try_from(bytes.len()).unwrap_or(-1);
+    WAV.with(|slot| *slot.borrow_mut() = bytes);
+    length
+}
+
+/// 最近一次 WAV 编码结果的地址（下次编码前有效）。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_sound_wav_bytes() -> *const u8 {
+    WAV.with(|slot| slot.borrow().as_ptr())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -145,5 +267,30 @@ mod tests {
         assert!((output[0] - 0.5).abs() < 1e-4);
         tesslo_audio_stop_all();
         assert_eq!(tesslo_audio_active(), 0);
+    }
+
+    #[test]
+    fn reverses_and_encodes_via_abi() {
+        let samples = [0.25f32, -0.5, 0.75];
+        // SAFETY: 样本区在调用期间有效。
+        let code = unsafe { tesslo_sound_effect(0, 48_000, 1, 3, samples.as_ptr(), 0.0, 1.0) };
+        assert_eq!(code, 0);
+        assert_eq!(tesslo_sound_effect_frames(), 3);
+        let pointer = tesslo_sound_effect_samples();
+        // SAFETY: 输出仍在 thread_local 中。
+        let output = unsafe { std::slice::from_raw_parts(pointer, 3) };
+        assert_eq!(output, &[0.75, -0.5, 0.25]);
+        // SAFETY: 样本区在调用期间有效。
+        let length =
+            unsafe { tesslo_sound_encode_wav(48_000, 1, 3, tesslo_sound_effect_samples()) };
+        assert_eq!(length, 44 + 3 * 2, "单声道 3 样本 16-bit WAV 应为 50 字节");
+        let bytes = tesslo_sound_wav_bytes();
+        // SAFETY: WAV 字节仍在 thread_local 中。
+        let wav = unsafe { std::slice::from_raw_parts(bytes, length as usize) };
+        assert_eq!(&wav[0..4], b"RIFF");
+        assert_eq!(&wav[36..40], b"data");
+        // SAFETY: 样本区在调用期间有效；未知效果编号应拒绝。
+        let rejected = unsafe { tesslo_sound_effect(9, 48_000, 1, 3, samples.as_ptr(), 0.0, 1.0) };
+        assert_eq!(rejected, -1);
     }
 }
