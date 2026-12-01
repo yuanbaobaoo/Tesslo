@@ -663,6 +663,13 @@ const addVariable = (): void => {
 /** 当前目标的积木 JSON（布局输入）。 */
 const selectedBlocksJson = computed(() => JSON.stringify(selected.value?.blocks ?? {}));
 
+/** 帽子积木 ID（事件类，轮廓不画顶部凹槽）。 */
+const hatBlockIds = computed<ReadonlySet<string>>(() => new Set(
+    Object.entries((selected.value?.blocks ?? {}) as Record<string, {opcode?: unknown}>)
+        .filter(([, block]) => typeof block.opcode === 'string' && block.opcode.startsWith('event_when'))
+        .map(([id]) => id)
+));
+
 /** 刷新积木显示列表。 */
 const refreshBlocks = (): void => {
     blockElements.value = player?.layoutBlocks(selectedBlocksJson.value) ?? [];
@@ -2445,6 +2452,7 @@ const switchCostume = (event: Event): void => {
                                 <BlockPreview
                                     v-if="palettePreviews[`${group.name}:${entry.opcode}`] !== undefined"
                                     :elements="palettePreviews[`${group.name}:${entry.opcode}`] ?? []"
+                                    :hat="entry.opcode.startsWith('event_when')"
                                 />
                                 <span
                                     v-if="palettePreviews[`${group.name}:${entry.opcode}`] !== undefined
@@ -2647,6 +2655,7 @@ const switchCostume = (event: Event): void => {
                         <BlockCanvas
                             :elements="blockElements"
                             :selected-block-id="selectedBlockId"
+                            :hat-block-ids="hatBlockIds"
                             @move-script="moveScript"
                             @insert-script="insertScript"
                             @select-block="selectBlock"

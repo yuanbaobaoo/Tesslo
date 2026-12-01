@@ -562,7 +562,7 @@ fn layout_block(
     let literal_part = spec.template.replace("{}", "");
     let text_part_width = text_width(&literal_part);
     let slots_width: f64 = slots.iter().map(|slot| slot.width + SLOT_GAP).sum();
-    let width = (PADDING * 2.0 + text_part_width + slots_width).max(80.0);
+    let mut width = (PADDING * 2.0 + text_part_width + slots_width).max(80.0);
     let is_c = spec.shape == Shape::C;
     // 空循环体也要画底栏，否则 C 形块看起来是断的。
     let footer = if is_c { C_FOOTER } else { 0.0 };
@@ -578,6 +578,17 @@ fn layout_block(
     } else {
         0.0
     };
+    // C 形块的头部/底栏要覆盖循环体宽度，否则循环体伸出框外。
+    if is_c {
+        let body_right = out
+            .iter()
+            .filter(|element| {
+                element.y >= y + ROW_HEIGHT && element.y < y + ROW_HEIGHT + body_height
+            })
+            .map(|element| element.x + element.w)
+            .fold(0.0_f64, f64::max);
+        width = width.max(body_right - x);
+    }
     let total_height = ROW_HEIGHT + body_height + footer;
     // 积木本体（后画会盖住循环体顶部，所以先画本体再画循环体不成立；
     // 这里先画循环体，再画头/底栏，保证层级正确）。

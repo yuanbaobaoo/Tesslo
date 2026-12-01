@@ -4,7 +4,12 @@ import {computed} from 'vue';
 
 import type {BlockElement} from '@tesslo/runtime';
 
-const props = defineProps<{elements: readonly BlockElement[]}>();
+import {blockPath} from './block-shape';
+
+const props = defineProps<{
+    elements: readonly BlockElement[];
+    hat?: boolean;
+}>();
 
 /** 0xRRGGBBAA → CSS 颜色。 */
 const cssColor = (value: number): string => {
@@ -25,6 +30,52 @@ const bounds = computed(() => {
 });
 
 const viewBox = computed(() => `0 0 ${bounds.value.width} ${bounds.value.height}`);
+
+/** C 形块左竖梁。 */
+interface Bar {
+    readonly x: number;
+    readonly y: number;
+    readonly w: number;
+    readonly h: number;
+    readonly fill: number;
+}
+
+const bars = computed<readonly Bar[]>(() => {
+    const groups = new Map<string, BlockElement[]>();
+    for (const element of props.elements) {
+        if (element.kind !== 'block') continue;
+        const list = groups.get(element.blockId) ?? [];
+        list.push(element);
+        groups.set(element.blockId, list);
+    }
+    const result: Bar[] = [];
+    for (const list of groups.values()) {
+        if (list.length < 2) continue;
+        const [head, foot] = [...list].sort((left, right) => left.y - right.y);
+        if (head === undefined || foot === undefined || foot.y <= head.y + head.h) continue;
+        result.push({
+            x: head.x,
+            y: head.y + head.h,
+            w: Math.min(16, head.w),
+            h: foot.y - (head.y + head.h) + foot.h,
+            fill: head.fill
+        });
+    }
+    return result;
+});
+
+const isC = (element: BlockElement): boolean => props.elements
+    .some(item => item.kind === 'block' && item.blockId === element.blockId && item !== element);
+
+const shapeOf = (element: BlockElement): 'stack' | 'hat' | 'c-head' | 'c-foot' => {
+    if (isC(element)) {
+        const siblings = props.elements
+            .filter(item => item.kind === 'block' && item.blockId === element.blockId)
+            .sort((left, right) => left.y - right.y);
+        return siblings[0] === element ? 'c-head' : 'c-foot';
+    }
+    return props.hat === true ? 'hat' : 'stack';
+};
 </script>
 
 <template>
@@ -36,6 +87,15 @@ const viewBox = computed(() => `0 0 ${bounds.value.width} ${bounds.value.height}
         xmlns="http://www.w3.org/2000/svg"
         aria-hidden="true"
     >
+        <rect
+            v-for="(bar, index) in bars"
+            :key="`bar-${index}`"
+            :x="bar.x"
+            :y="bar.y"
+            :width="bar.w"
+            :height="bar.h"
+            :fill="cssColor(bar.fill)"
+        />
         <g
             v-for="(element, index) in elements"
             :key="index"
@@ -51,7 +111,13 @@ const viewBox = computed(() => `0 0 ${bounds.value.width} ${bounds.value.height}
                 {{ element.text }}
             </text>
             <template v-else>
+                <path
+                    v-if="element.kind === 'block'"
+                    :d="blockPath(element.x, element.y, element.w, element.h, shapeOf(element))"
+                    :fill="cssColor(element.fill)"
+                />
                 <rect
+                    v-else
                     :x="element.x"
                     :y="element.y"
                     :width="element.w"

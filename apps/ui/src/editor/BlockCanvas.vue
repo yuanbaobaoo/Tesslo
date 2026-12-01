@@ -6,9 +6,12 @@ import {computed, ref} from 'vue';
 
 import type {BlockElement} from '@tesslo/runtime';
 
+import {blockPath} from './block-shape';
+
 const props = defineProps<{
     elements: readonly BlockElement[];
     selectedBlockId?: string;
+    hatBlockIds?: ReadonlySet<string>;
 }>();
 
 const emit = defineEmits<{
@@ -303,6 +306,66 @@ const onPointerUp = (event: PointerEvent): void => {
         Math.round(state.originY + state.dy)
     );
 };
+/** C 形块竖向连接条。 */
+interface Decoration {
+    readonly x: number;
+    readonly y: number;
+    readonly w: number;
+    readonly h: number;
+    readonly fill: number;
+}
+
+/** 按 blockId 分组后补 C 形左竖梁，并记录头/底栏。 */
+const decorations = computed<readonly Decoration[]>(() => {
+    const groups = new Map<string, BlockElement[]>();
+    for (const element of props.elements) {
+        if (element.kind !== 'block') {
+            continue;
+        }
+        const list = groups.get(element.blockId) ?? [];
+        list.push(element);
+        groups.set(element.blockId, list);
+    }
+    const bars: Decoration[] = [];
+    for (const list of groups.values()) {
+        if (list.length < 2) {
+            continue;
+        }
+        const [head, foot] = [...list].sort((left, right) => left.y - right.y);
+        if (head === undefined || foot === undefined || foot.y <= head.y + head.h) {
+            continue;
+        }
+        bars.push({
+            x: head.x,
+            y: head.y + head.h,
+            w: Math.min(16, head.w),
+            h: foot.y - (head.y + head.h) + foot.h,
+            fill: head.fill
+        });
+    }
+    return bars;
+});
+
+/** 该 blockId 是否为 C 形（用于选择头/底栏轮廓）。 */
+const cBlocks = computed<ReadonlySet<string>>(() => new Set(decorations.value.length > 0
+    ? props.elements.filter(element => element.kind === 'block').map(element => element.blockId)
+    : []));
+
+/**
+ * 取积木轮廓类型。
+ *
+ * @param element - 积木元素。
+ * @returns 轮廓。
+ */
+const shapeOf = (element: BlockElement): 'stack' | 'hat' | 'c-head' | 'c-foot' => {
+    if (cBlocks.value.has(element.blockId)) {
+        const siblings = props.elements
+            .filter(item => item.kind === 'block' && item.blockId === element.blockId)
+            .sort((left, right) => left.y - right.y);
+        return siblings[0] === element ? 'c-head' : 'c-foot';
+    }
+    return props.hatBlockIds?.has(element.blockId) === true ? 'hat' : 'stack';
+};
 </script>
 
 <template>
@@ -321,6 +384,15 @@ const onPointerUp = (event: PointerEvent): void => {
             @pointerup="onPointerUp"
             @pointercancel="onPointerUp"
         >
+            <rect
+                v-for="(bar, index) in decorations"
+                :key="`bar-${index}`"
+                :x="bar.x"
+                :y="bar.y"
+                :width="bar.w"
+                :height="bar.h"
+                :fill="cssColor(bar.fill)"
+            />
             <g
                 v-for="(element, index) in rendered"
                 :key="index"
@@ -336,7 +408,13 @@ const onPointerUp = (event: PointerEvent): void => {
                     {{ element.text }}
                 </text>
                 <template v-else>
+                    <path
+                        v-if="element.kind === 'block'"
+                        :d="blockPath(element.x, element.y, element.w, element.h, shapeOf(element))"
+                        :fill="cssColor(element.fill)"
+                    />
                     <rect
+                        v-else
                         :x="element.x"
                         :y="element.y"
                         :width="element.w"
