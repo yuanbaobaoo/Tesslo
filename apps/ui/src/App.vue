@@ -17,6 +17,7 @@ import EditorView from './editor/EditorView.vue';
 import {fingerprintProject, readTess, sb3ToTess} from '@tesslo/formats';
 
 import LibraryView from './library/LibraryView.vue';
+import ProjectPage from './library/ProjectPage.vue';
 import PlayerView from './player/PlayerView.vue';
 import {AssetCache, mimeOf} from './stage/assets.ts';
 
@@ -56,7 +57,9 @@ const historyItems = shallowRef<readonly DesktopProjectSnapshot[]>([]);
 const aboutOpen = ref(false);
 const aboutInfo = ref<HostInfo | null>(null);
 // 当前视图
-const view = ref<'library' | 'editor'>('editor');
+const view = ref<'library' | 'project' | 'editor'>('editor');
+// 详情页正在看的作品
+const projectId = ref('');
 // 作品库列表
 const projects = ref<readonly DesktopProjectSummary[]>([]);
 // 列表加载中
@@ -547,6 +550,42 @@ const toLibrary = (): void => {
 };
 
 /**
+ * 进入作品详情页。
+ *
+ * @param id - 项目 ID。
+ */
+const openProjectDetail = (id: string): void => {
+    projectId.value = id;
+    view.value = 'project';
+};
+
+/**
+ * 从详情页整屏播放：载入工程但不切换视图，退出全屏仍回到详情页。
+ *
+ * @param id - 项目 ID。
+ */
+const playFromDetail = async (id: string): Promise<void> => {
+    if (host === null) {
+        return;
+    }
+    failure.value = '';
+    try {
+        const bundle = await host.read(id);
+        current.value = {
+            id,
+            name: bundle.meta.name,
+            projectJson: JSON.stringify(bundle.project),
+            meta: bundle.meta,
+            assets: new AssetCache(md5ext => host.asset(id, md5ext)),
+            canSave: true
+        };
+        playing.value = true;
+    } catch (cause) {
+        failure.value = cause instanceof Error ? cause.message : String(cause);
+    }
+};
+
+/**
  * 复制作品（卡片菜单；宿主会把副本登记为源作品的改编）。
  *
  * @param id - 项目 ID。
@@ -664,11 +703,24 @@ onMounted(async () => {
         :failure="failure"
         @create="createDefault"
         @import="importSb3"
+        @detail="openProjectDetail"
         @duplicate="duplicate"
         @remove="remove"
         @favorite="favorite"
         @home="refresh"
         @about="openAbout"
+    />
+    <ProjectPage
+        v-else-if="view === 'project' && host !== null && projectId !== ''"
+        :key="projectId"
+        :project-id="projectId"
+        :host="host"
+        :projects="projects"
+        @edit="open(projectId)"
+        @play="playFromDetail(projectId)"
+        @home="toLibrary"
+        @about="openAbout"
+        @refresh="refresh"
     />
     <EditorView
         v-else-if="current !== null && !playing"
