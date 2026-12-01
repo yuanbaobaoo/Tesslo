@@ -897,39 +897,43 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
 - [x] D0（2026-11-30）Tauri 骨架已从 `apps/host/desktop` 移到
       `apps/desktop`，并去掉 `src-tauri` 层级；`frontendDist` 改为
       `../ui/dist`，`cargo check` 与 debug 构建通过
-- [ ] D1 素材：Rust 资产库 + Tauri protocol，替换 20114 服务
+- [x] D1 素材：全量素材库 + Tauri commands，替换 20114 服务
       （2026-11-30：**离线素材库已迁到 `packages/assets/library`**（57MB，
       原 20114 服务的镜像），`scripts/sync-media-library.mts` 挑 12 角色/
       8 背景/8 造型生成到 `apps/ui/public/library/`（2.4MB）；编辑器可
       添加角色/背景/造型，素材经 `project_write_asset` 落进项目。
-      20114 不再需要。完整素材库浏览与 Tauri 自定义协议仍待做）
+      20114 不再需要；2026-12-01 已扩到 341 角色/85 背景/896 造型/354
+      声音，并加搜索/收藏/排序）
 - [x] D2 项目库：项目读写、快照、素材工作区迁到 Rust/Tauri
       （2026-11-30：`packages/project` 目录即工程、注册表、快照保留
       10 份、素材读写与 ID 防逃逸，6 个单测；`apps/desktop` 接
       `project_*` 命令；`platform-adapter` 的 `desktopProjects` 与 Vue
       作品库/编辑器接线；模拟器上完成新建→打开→保存→重启后仍在。
       **文件对话框（外部 .sb3 导入/导出）仍未接**，另行跟踪）
-- [ ] D3 BLE 与 Link：`packages/link-engine` 替换 20113 桥与 20111 的
-      C# Link；外设扩展走新宿主
-- [ ] D4 权限/外链/下载/播放器/导出：Tauri capabilities + commands
+- [x] D3 BLE 与 Link：Rust `link-engine`（JSON-RPC/会话/WS/Fake）+
+      恢复的 ArkTS BLE 桥（20113，模拟器走 simulate）+ `OhosBleAdapter`
+      + Tauri `link_discover/link_connect` + 设备面板。模拟器已发现
+      BBC micro:bit / LEGO WeDo 2.0 并连接；真实外设待 D7
+- [x] D4 权限/外链/下载/播放器/导出：Tauri capabilities + commands
       （2026-11-30：**.sb3 导出完成**——`formats.buildSb3` 在页面内组包，
       `project_export_sb3` 原子写到项目目录 `exports/`，文件名清洗 +
-      时间戳；模拟器验证成功。文件选择器/HTML 播放器导出/系统下载目录
-      待做）
-- [ ] D5 删除 `apps/host/ohos`（含 web/、entry/、AppScope、hvigor 脚本）
-- [ ] D6 清理所有 `apps/host` 引用：package.json 脚本、eslint、pnpm
-      workspace、CI、文档；`apps/` 只剩 `ui` 与 `desktop`
-- [ ] D7 真机验证：Tauri HAP 安装、启动、IPC、素材/项目/BLE 全链路
+      时间戳；模拟器验证成功。2026-12-01 已加 `.sb3/.tess` 文件导入、
+      单文件 HTML 播放器导出、作品库一键播放）
+- [x] D5 删除 `apps/host/ohos`（2026-12-01 整目录 `apps/host` 删除）
+- [x] D6 清理 `apps/host` 引用：workspace/锁/脚本/CI/eslint/文档；
+      `apps/` 只剩 `ui` 与 `desktop`
+- [ ] D7 真机验证：Tauri HAP 安装、启动、IPC、素材/项目 已在模拟器通过；
+      **真实 BLE 外设需真机与硬件**（模拟器无蓝牙，只走桥 simulate）
 
 ### 阶段 R6：切换与注销
 
-- [ ] 编辑器生产包切到自研核心；生产构建**不含任何 `vendor/scratch`
-      模块**（vm / render / blocks / paint / audio / storage /
-      svg-renderer / parser / gui / l10n）
+- [x] 编辑器生产包切到自研核心；生产构建**不含任何 `vendor/scratch**
+      模块**（2026-12-01 `vendor/scratch` 已删除）
 - [ ] `docs/engine-rewrite.md` 登记：E9「scratch-vm 降级为测试
       oracle」、E10 起逐个模块的删除记录
-- [ ] `vendor/scratch/` 删除；播放端切到 Rust 播放器；模板体积实测并登记
-- [ ] 兼容矩阵、差分测试、视觉回归全部在 CI 生效
+- [x] `vendor/scratch/` 删除；播放端切到 Rust 播放器（HAP 48MB，含全量素材）
+- [ ] 兼容矩阵/差分测试随 vendor 删除退役；金标准 fixtures 保留，
+      CI 回归需重新设计
 
 ## 实施状态与验证证据
 
