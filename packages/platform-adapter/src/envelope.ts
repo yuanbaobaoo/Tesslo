@@ -2,7 +2,7 @@
 // 信封契约与宿主 MiniHttp.ets 对齐：{ok:true,data} | {ok:false,error:{code,message,retryable}}
 import {platformError, type PlatformErrorCode} from './errors.ts';
 
-// 常规请求超时 10s；save/load 大对象 30s（规范 §10.2 约定）
+// 常规请求超时 10s；save/load 大对象 30s（adapter 约定）
 export const TIMEOUT_MS_DEFAULT = 10_000;
 export const TIMEOUT_MS_SLOW = 30_000;
 // 系统 picker（目录/保存选择器）由用户操作决定时长：真机实测 >30s 会被

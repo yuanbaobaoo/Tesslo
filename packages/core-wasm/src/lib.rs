@@ -1,6 +1,6 @@
 //! Tesslo 自研运行引擎的 wasm32 出口。
 //!
-//! 边界（编码规范 §15.5）：这里只做 C ABI 与内存视图，不放语义。
+//! 边界（docs/plans/P3-engine.md ADR-003）：这里只做 C ABI 与内存视图，不放语义。
 //! 帧是**二进制协议 v1**（见 `packages/core/src/frame.rs`）：定长头部 +
 //! 顺序写入的目标状态，宿主用 `DataView` 直接读，不走 JSON。
 //!

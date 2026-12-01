@@ -1,5 +1,5 @@
 // 兼容回归 v1：格式往返金测（语料 sb3 → .tess → 读回，语义无损）。
-// 引擎 / 格式层改动必跑（规范 §11）；行为金测（VM 运行快照）待 U8 基线后接入。
+// 引擎 / 格式层改动必跑（见 .agent/AGENTS.md 4.3）；行为金测（VM 运行快照）待 U8 基线后接入。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';

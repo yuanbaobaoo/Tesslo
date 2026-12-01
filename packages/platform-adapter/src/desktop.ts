@@ -1,4 +1,4 @@
-// 桌面（Tauri）平台的壳服务出口：组件不直接 import Tauri API（规范 §10.2），
+// 桌面（Tauri）平台的壳服务出口：组件不直接 import Tauri API（adapter 是唯一出口），
 // 一律经本模块。当前只做启动握手，素材与项目服务在 D1/D2 迁入。
 import {invoke} from '@tauri-apps/api/core';
 

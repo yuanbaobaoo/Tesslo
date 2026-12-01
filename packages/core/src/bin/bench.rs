@@ -4,7 +4,7 @@
 //! （会随机器抖动）。这里生成一条 N 块的直线脚本，跑一拍，报告
 //! 步数与耗时；numbers 记在 `docs/plans/P3-engine.md` 的 R0 里。
 //!
-//! stdout 恰好一个 JSON（编码规范 §15.8）。
+//! stdout 恰好一个 JSON（.agent/rust-rules.md 5.7）。
 
 use std::process::ExitCode;
 use std::time::Instant;

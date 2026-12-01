@@ -1,6 +1,6 @@
 // PlatformAdapter 接口（架构 §10 / docs/plans/P1-works.md）。
 // 改动本接口视为协议变更：ADAPTER_PROTOCOL +1，harmony/browser 双实现
-// 同步修改，并在 PR 说明列出破坏面（规范 §10.2）。
+// 同步修改，并在 PR 说明列出破坏面（adapter 是唯一出口）。
 
 // 协议版本：产品层与宿主服务的契约版本
 // v2（2026-11-18）：新增 readSnapshot（快照差异摘要需要快照内容）
@@ -130,7 +130,7 @@ export interface ProjectStore {
     readonly exportHtmlProject?: (id: string) => Promise<void>;
 }
 
-// 平台适配器：产品层访问宿主能力的唯一出口（规范 §10.2）
+// 平台适配器：产品层访问宿主能力的唯一出口（adapter 是唯一出口）
 export interface PlatformAdapter {
     readonly protocol: typeof ADAPTER_PROTOCOL;
     readonly projects: ProjectStore;

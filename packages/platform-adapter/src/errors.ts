@@ -1,4 +1,4 @@
-// 平台错误模型：adapter 全部方法 reject 本类型（规范 §10.2）。
+// 平台错误模型：adapter 全部方法 reject 本类型（adapter 是唯一出口）。
 // 桥层不自动重试；retryable 仅供 UI 层决定重试引导。
 export type PlatformErrorCode =
     | 'E_NO_AUTH' // 外部目录授权失效 / 被拒（重新授权可恢复）

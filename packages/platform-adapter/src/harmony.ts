@@ -1,6 +1,6 @@
 // harmony 实现：经回环 HTTP 访问宿主 ProjectServer（P1）与 AssetServer。
 // 端口唯一事实来源是 apps/tesslo/entry/src/main/ets/common/Ports.ets；
-// Web 侧只有本文件允许出现端口字面量（规范 §9/§10.2：adapter 是唯一出口）。
+// Web 侧只有本文件允许出现端口字面量（adapter 是唯一出口）。
 // v5：项目工作区以目录结构（tesslo.json/project.json/assets）进出，
 // .tess/.sb3 只是导出产物；旧 .tess 经 E_LEGACY + readLegacyTess 迁移。
 import {ADAPTER_PROTOCOL, type AssetStore, type PlatformAdapter, type ProjectAsset,

@@ -1392,7 +1392,7 @@ export function findKeytool(): string | null {
 }
 
 // readline 的 _writeToOutput 是未公开 API（类型声明缺失）：断言到局部接口使用。
-// 边界明确且仅用于静默回显，属 §6 允许的跨边界断言
+// 边界明确且仅用于静默回显，属允许的跨边界断言
 type EchoControllable = readline.Interface & {_writeToOutput: (chunk: string) => void};
 
 // 基于 line 事件队列的问答：连续 rl.question() 在非 TTY 输入下会丢弃已缓冲的行

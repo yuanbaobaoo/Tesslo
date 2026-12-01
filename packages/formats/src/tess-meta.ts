@@ -39,7 +39,7 @@ const isIsoString = (value: unknown): value is string =>
     typeof value === 'string' && value.length > 0 && !Number.isNaN(Date.parse(value));
 
 /**
- * 逐字段校验并收窄 tesslo.json（跨边界 JSON 不裸用，规范 §6）。
+ * 逐字段校验并收窄 tesslo.json（跨边界 JSON 不裸用）。
  *
  * @param raw - zip 内解析出的任意 JSON 值。
  * @returns 合法的 TessloMeta。

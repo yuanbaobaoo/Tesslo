@@ -118,7 +118,7 @@ const toolchainDir = path.join(repoRoot, '.toolchain');
 const cacheDir = path.join(toolchainDir, 'cache');
 const markerDir = path.join(toolchainDir, 'markers');
 const lockFile = path.join(repoRoot, 'scripts/toolchain.lock.json');
-// 边界断言：lock 是仓库内维护的 JSON，结构由 ToolchainLock 接口约定（§6 跨边界）
+// 边界断言：lock 是仓库内维护的 JSON，结构由 ToolchainLock 接口约定（跨边界）
 const lock = JSON.parse(fs.readFileSync(lockFile, 'utf8')) as ToolchainLock;
 
 // 自动安装的组件注册表；顺序即下载顺序（小文件优先，体验好）

@@ -1,5 +1,5 @@
 // @tesslo/platform-adapter 出口：接口 v1 + 双实现 + 选择器。
-// 产品层从这里 import；禁止在产品层其他位置出现端口 / 127.0.0.1（规范 §10.2，
+// 产品层从这里 import；禁止在产品层其他位置出现端口 / 127.0.0.1（adapter 是唯一出口，
 // 由根 eslint boundaries 规则强制）。
 import {harmonyAdapter} from './harmony.ts';
 import {browserAdapter} from './browser.ts';

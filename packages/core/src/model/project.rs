@@ -1,6 +1,6 @@
 //! `project.json` → 运行时模型。
 //!
-//! 边界原则（编码规范 §15.3）：`serde` 的 typed DTO 只接结构固定的字段；
+//! 边界原则（.agent/rust-rules.md 5.4）：`serde` 的 typed DTO 只接结构固定的字段；
 //! `inputs` / `fields` / 变量值是异构结构，允许在这一层用
 //! `serde_json::Value`，转换完就不再进业务层。
 

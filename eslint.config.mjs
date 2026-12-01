@@ -1,6 +1,6 @@
 // 根 ESLint（flat config）：产品层 + web 装配层 + 宿主 TS + 构建脚本 + 测试。
 // 架构依据：docs/ide-architecture.md §4 依赖规则 / §17 决策记录；
-// 代码规范：.agent/coding-rules.md §10 / §14.1。
+// 代码规范：.agent/AGENTS.md（入口）及同目录按语言拆分的规则。
 import eslint from '@eslint/js';
 import tseslint from 'typescript-eslint';
 import boundaries from 'eslint-plugin-boundaries';
@@ -27,16 +27,16 @@ const boundarySettings = {
     ]
 };
 
-// 产品层禁止出现宿主回环细节（§10.2：adapter 是唯一出口）
+// 产品层禁止出现宿主回环细节（adapter 是唯一出口）
 const noLoopbackLiterals = {
     'no-restricted-syntax': ['error',
         {
             selector: 'Literal[value=/127\\.0\\.0\\.1/]',
-            message: '产品层禁止直连回环地址：一律经 platform-adapter（§10.2）'
+            message: '产品层禁止直连回环地址：一律经 platform-adapter'
         },
         {
             selector: 'Literal[value=/localhost:20[0-9]{3}/]',
-            message: '产品层禁止散写宿主端口：一律经 platform-adapter（§10.2）'
+            message: '产品层禁止散写宿主端口：一律经 platform-adapter'
         }
     ]
 };
@@ -134,7 +134,7 @@ export default tseslint.config(
         }
     },
 
-    // —— 回环细节与深层引擎导入限制：仅产品包（web 装配层迁移期豁免，§10.2）——
+    // —— 回环细节与深层引擎导入限制：仅产品包（web 装配层迁移期豁免）——
     {
         files: ['packages/{app,state,ui,formats,runtime,extensions,platform-adapter}/**/*.{ts,tsx}'],
         rules: {

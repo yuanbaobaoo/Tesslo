@@ -3,7 +3,7 @@
 //! 读一个 `project.json`，按固定节拍跑 N 拍，把每拍的可观测状态打成
 //! JSON 写 stdout。Node 侧拿同一份项目跑官方 `scratch-vm`，逐拍比对。
 //!
-//! 输出契约（编码规范 §15.8）：stdout 恰好一个 JSON 文档；诊断走 stderr。
+//! 输出契约（.agent/rust-rules.md 5.7）：stdout 恰好一个 JSON 文档；诊断走 stderr。
 
 use std::collections::BTreeMap;
 use std::process::ExitCode;

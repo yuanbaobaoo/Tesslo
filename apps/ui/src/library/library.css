@@ -2,7 +2,7 @@
    站点页样式：我的作品 / 作品详情，自原型 docs/prototypes/scratch3/styles.css
    （source.html 第 357–460 行）逐条移植；尺寸/间距/圆角/配色以原型为准，
    颜色与圆角换用 tokens.css 的 Scratch 令牌（原型同值）。
-   响应式按规范 §9：< 640px 单列、640–1024px 两列、> 1024px 原型布局。
+   响应式：< 640px 单列、640–1024px 两列、> 1024px 原型布局。
    ========================================================================== */
 
 /* —— 顶栏 site-nav（原型 .screen--site / .site-nav） —— */
@@ -542,7 +542,7 @@
     opacity: 0.7;
 }
 
-/* —— 响应式（规范 §9） —— */
+/* —— 响应式 —— */
 @media (max-width: 1023px) {
     .project-page {
         flex-direction: column;

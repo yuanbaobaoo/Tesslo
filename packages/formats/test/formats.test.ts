@@ -1,4 +1,4 @@
-// formats 单测：.tess 往返 / tesslo.json 校验 / sb3 互通（node:test，规范 §11）。
+// formats 单测：.tess 往返 / tesslo.json 校验 / sb3 互通（node:test，见 .agent/AGENTS.md 4.3）。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {buildSb3, createTessloMeta, detectFormat, readTess, readTessMeta,
