@@ -571,6 +571,10 @@ const CATEGORY_COLORS: Readonly<Record<string, string>> = {
 /** 分类栏与积木标题用色。 */
 const categoryColor = (name: string): string => CATEGORY_COLORS[name] ?? '#855cd6';
 
+/** 预览里是否已经有 Rust 布局的文字（C 形积木可能没有）。 */
+const previewHasText = (elements: readonly BlockElement[]): boolean =>
+    elements.some(element => element.kind === 'text' || (element.kind === 'slot' && element.text !== ''));
+
 /** 积木调色板滚动容器。 */
 const paletteScroll = ref<HTMLElement | null>(null);
 /**
@@ -2367,7 +2371,14 @@ const switchCostume = (event: Event): void => {
                                     v-if="palettePreviews[`${group.name}:${entry.opcode}`] !== undefined"
                                     :elements="palettePreviews[`${group.name}:${entry.opcode}`] ?? []"
                                 />
-                                <template v-else>
+                                <span
+                                    v-if="palettePreviews[`${group.name}:${entry.opcode}`] !== undefined
+                                        && !previewHasText(palettePreviews[`${group.name}:${entry.opcode}`] ?? [])"
+                                    class="scratch-block__label"
+                                >
+                                    {{ entry.label }}
+                                </span>
+                                <template v-else-if="palettePreviews[`${group.name}:${entry.opcode}`] === undefined">
                                     {{ entry.label }}
                                 </template>
                             </button>

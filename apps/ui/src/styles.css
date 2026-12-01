@@ -2239,3 +2239,13 @@ button.sidebar__sound {
     border-radius: 0.5rem;
     background: #fff;
 }
+
+.scratch-block__label {
+    position: absolute;
+    top: 0.35rem;
+    left: 0.75rem;
+    color: #fff;
+    font-size: 0.75rem;
+    font-weight: 700;
+    pointer-events: none;
+}
