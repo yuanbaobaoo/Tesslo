@@ -5,9 +5,20 @@ import {harmonyAdapter} from './harmony.ts';
 import {browserAdapter} from './browser.ts';
 
 export {ADAPTER_PROTOCOL} from './types.ts';
-export type {AssetStore, CreateProjectOptions, DeleteProjectOptions, PlatformAdapter,
-    ProjectAsset, ProjectBundle, ProjectIdentityQuery, ProjectMeta, ProjectSnapshot,
-    ProjectStore, ProjectSummary, SnapshotContent} from './types.ts';
+export type {
+    AssetStore,
+    CreateProjectOptions,
+    DeleteProjectOptions,
+    PlatformAdapter,
+    ProjectAsset,
+    ProjectBundle,
+    ProjectIdentityQuery,
+    ProjectMeta,
+    ProjectSnapshot,
+    ProjectStore,
+    ProjectSummary,
+    SnapshotContent
+} from './types.ts';
 export {asPlatformError, platformError} from './errors.ts';
 export type {PlatformError, PlatformErrorCode} from './errors.ts';
 export {
@@ -33,7 +44,7 @@ declare const __TESSLO_HOST__: AdapterHost;
 /**
  * 按目标平台返回 adapter；web 装配层启动时调用一次并注入产品层。
  *
- * @param host - 宿主目标（默认读取构建期常量 __TESSLO_HOST__）。
+ * @param host - 宿主目标（默认读取构建期常量 **TESSLO_HOST**）。
  * @returns 对应平台的 PlatformAdapter。
  */
 export const selectAdapter = (host: AdapterHost = __TESSLO_HOST__) => {

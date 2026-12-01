@@ -27,7 +27,7 @@ interface Envelope<T> {
  * 带超时的 JSON 请求；失败统一 reject PlatformError。
  *
  * @param input - 完整请求 URL（仅 127.0.0.1，由调用方保证）。
- * @param init - fetch init；method/headers/body。
+ * @param init - Fetch init；method/headers/body。
  * @param timeoutMs - 超时毫秒数。
  * @returns 信封内的 data 字段。
  */
@@ -42,10 +42,10 @@ export const requestJson = async <T>(
         const response = await fetch(input, {...init, signal: controller.signal});
         if (!response.ok) {
             // 非 2xx：正文仍是信封（MiniHttp 统一错误出口）
-            const body = await response.json().catch(() => null) as Envelope<T> | null;
+            const body = (await response.json().catch(() => null)) as Envelope<T> | null;
             throw envelopeToError(body, `HTTP ${response.status}`);
         }
-        const body = await response.json() as Envelope<T>;
+        const body = (await response.json()) as Envelope<T>;
         if (!body.ok) {
             throw envelopeToError(body, 'malformed envelope');
         }

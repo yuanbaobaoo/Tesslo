@@ -38,8 +38,9 @@
     --t-ui-white-transparent: rgba(255, 255, 255, 0.25);
 
     /* —— 字号/字体（Scratch menu-bar 与 modal 同族） —— */
-    --t-font-family: 'Helvetica Neue', Helvetica, Arial, 'PingFang SC',
-        'HarmonyOS Sans SC', 'Microsoft YaHei', sans-serif;
+    --t-font-family:
+        'Helvetica Neue', Helvetica, Arial, 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei',
+        sans-serif;
     --t-font-size-sm: 0.75rem;
     --t-font-size-md: 0.875rem;
     --t-font-size-lg: 1rem;

@@ -3,7 +3,9 @@
 // 清单与素材由 `scripts/sync-media-library.mts` 生成到 `public/library/`；
 // 页面只读清单与缩略图，选中后把素材字节写进项目库再改工程 JSON。
 
-/** 造型 / 背景条目。 */
+/**
+ * 造型 / 背景条目。
+ */
 export interface LibraryCostume {
     readonly name: string;
     readonly assetId?: string;
@@ -14,7 +16,9 @@ export interface LibraryCostume {
     readonly rotationCenterY: number;
 }
 
-/** 声音条目。 */
+/**
+ * 声音条目。
+ */
 export interface LibrarySound {
     readonly name: string;
     readonly assetId?: string;
@@ -24,14 +28,18 @@ export interface LibrarySound {
     readonly sampleCount: number;
 }
 
-/** 角色条目。 */
+/**
+ * 角色条目。
+ */
 export interface LibrarySprite {
     readonly name: string;
     readonly costumes: readonly LibraryCostume[];
     readonly sounds: readonly LibrarySound[];
 }
 
-/** 清单。 */
+/**
+ * 清单。
+ */
 export interface MediaLibrary {
     readonly sprites: readonly LibrarySprite[];
     readonly backdrops: readonly LibraryCostume[];

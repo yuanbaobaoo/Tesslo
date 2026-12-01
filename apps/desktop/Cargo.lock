@@ -3665,14 +3665,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "tesslo-assets"
-version = "0.1.0"
-dependencies = [
- "md-5",
- "thiserror 2.0.21",
-]
-
-[[package]]
 name = "tesslo-desktop"
 version = "0.1.0"
 dependencies = [
@@ -3683,27 +3675,18 @@ dependencies = [
  "serde_json",
  "tauri",
  "tauri-build",
- "tesslo-link-engine",
- "tesslo-project",
+ "tesslo-host",
 ]
 
 [[package]]
-name = "tesslo-link-engine"
+name = "tesslo-host"
 version = "0.1.0"
 dependencies = [
+ "md-5",
  "serde",
  "serde_json",
- "tungstenite",
-]
-
-[[package]]
-name = "tesslo-project"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "tesslo-assets",
  "thiserror 2.0.21",
+ "tungstenite",
 ]
 
 [[package]]

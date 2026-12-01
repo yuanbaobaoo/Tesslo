@@ -2,63 +2,99 @@
  * 教程数据（Scratch 3 教程库的离线收录版）。
  *
  * 结构与内容移植自 scratch-gui 官方素材：
- * - 教程定义：`src/lib/libraries/decks/index.jsx`（tag `pre-d5-host-delete`）
- * - 简体中文标题/步骤文字：上游 `scratch-l10n` 的 `editor/interface/zh-cn.json`
- *   （即 scratch-gui `src/lib/intl.js` 的 zh-cn 词典），键名在注释中标出；
- *   未改动官方文案。
- * - 步骤图/缩略图：tag 内官方 zh_CN 步骤图（`decks/steps/*.zh_CN.png`）、
- *   语言无关的 LTR 步骤图与 `decks/thumbnails/*.jpg`，已复制到
- *   `apps/ui/public/tutorials/`。
  *
- * 仅收录 Tesslo 当前功能已支持的入门教程；需要视频侦测/文字朗读/录音等
- * 扩展的教程（对应 deck id）不收录。
+ * - 教程定义：`src/lib/libraries/decks/index.jsx`（tag `pre-d5-host-delete`）
+ * - 简体中文标题/步骤文字：上游 `scratch-l10n` 的 `editor/interface/zh-cn.json` （即 scratch-gui `src/lib/intl.js` 的
+ *   zh-cn 词典），键名在注释中标出； 未改动官方文案。
+ * - 步骤图/缩略图：tag 内官方 zh_CN 步骤图（`decks/steps/*.zh_CN.png`）、 语言无关的 LTR 步骤图与
+ *   `decks/thumbnails/*.jpg`，已复制到 `apps/ui/public/tutorials/`。
+ *
+ * 仅收录 Tesslo 当前功能已支持的入门教程；需要视频侦测/文字朗读/录音等 扩展的教程（对应 deck id）不收录。
  */
 
-/** 教程库的一张步骤卡步骤。 */
+/**
+ * 教程库的一张步骤卡步骤。
+ */
 export interface TutorialStep {
-    /** 步骤文字（官方 zh-cn 文案）；预览步骤省略。 */
+    /**
+     * 步骤文字（官方 zh-cn 文案）；预览步骤省略。
+     */
     readonly title?: string;
-    /** 步骤图文件名（`public/tutorials/steps/` 下）。 */
+    /**
+     * 步骤图文件名（`public/tutorials/steps/` 下）。
+     */
     readonly image?: string;
-    /** 官方视频步骤 id；离线无视频源，渲染时按官方 showVideos=false 回退为缩略图。 */
+    /**
+     * 官方视频步骤 id；离线无视频源，渲染时按官方 showVideos=false 回退为缩略图。
+     */
     readonly video?: string;
-    /** 结尾「再试试这些！」步骤：推荐继续的教程 id。 */
+    /**
+     * 结尾「再试试这些！」步骤：推荐继续的教程 id。
+     */
     readonly deckIds?: readonly string[];
 }
 
-/** 一套教程（对应上游 decks/index.jsx 的一条 deck）。 */
+/**
+ * 一套教程（对应上游 decks/index.jsx 的一条 deck）。
+ */
 export interface TutorialDeck {
-    /** 官方 deck id。 */
+    /**
+     * 官方 deck id。
+     */
     readonly id: string;
-    /** 教程名（官方 zh-cn 文案）。 */
+    /**
+     * 教程名（官方 zh-cn 文案）。
+     */
     readonly name: string;
-    /** 教程库缩略图 URL。 */
+    /**
+     * 教程库缩略图 URL。
+     */
     readonly img: string;
-    /** 步骤列表。 */
+    /**
+     * 步骤列表。
+     */
     readonly steps: readonly TutorialStep[];
 }
 
-/** 教程静态素材 URL（`public/tutorials/`，随 document.baseURI 解析）。 */
+/**
+ * 教程静态素材 URL（`public/tutorials/`，随 document.baseURI 解析）。
+ */
 export const tutorialsAssetUrl = (name: string): string =>
     new URL(`tutorials/${name}`, document.baseURI).href;
 
-/** 步骤卡 UI 文案，取自官方 zh-cn 词典 `gui.cards.*`。 */
+/**
+ * 步骤卡 UI 文案，取自官方 zh-cn 词典 `gui.cards.*`。
+ */
 export const CARDS_STRINGS = {
-    /** gui.cards.all-tutorials */
+    /**
+     * Gui.cards.all-tutorials
+     */
     tutorials: '教程',
-    /** gui.cards.close */
+    /**
+     * Gui.cards.close
+     */
     close: '关闭',
-    /** gui.cards.expand */
+    /**
+     * Gui.cards.expand
+     */
     expand: '展开',
-    /** gui.cards.shrink */
+    /**
+     * Gui.cards.shrink
+     */
     shrink: '收起',
-    /** gui.cards.more-things-to-try */
+    /**
+     * Gui.cards.more-things-to-try
+     */
     moreThingsToTry: '再试试这些！',
-    /** gui.cards.see-more */
+    /**
+     * Gui.cards.see-more
+     */
     seeMore: '更多技巧'
 } as const;
 
-/** 已收录教程（顺序沿用官方 decks/index.jsx 的定义顺序）。 */
+/**
+ * 已收录教程（顺序沿用官方 decks/index.jsx 的定义顺序）。
+ */
 export const TUTORIAL_DECKS: readonly TutorialDeck[] = [
     {
         // 官方 deck：add-sprite（gui.howtos.add-sprite.name / step_addSprite）
@@ -89,8 +125,14 @@ export const TUTORIAL_DECKS: readonly TutorialDeck[] = [
         img: tutorialsAssetUrl('thumbnails/move-arrow-keys.jpg'),
         steps: [
             {video: 'move-around-with-arrow-keys'},
-            {title: '左右移动', image: tutorialsAssetUrl('steps/move-arrow-keys-left-right.zh_CN.png')},
-            {title: '上下移动', image: tutorialsAssetUrl('steps/move-arrow-keys-up-down.zh_CN.png')},
+            {
+                title: '左右移动',
+                image: tutorialsAssetUrl('steps/move-arrow-keys-left-right.zh_CN.png')
+            },
+            {
+                title: '上下移动',
+                image: tutorialsAssetUrl('steps/move-arrow-keys-up-down.zh_CN.png')
+            },
             {deckIds: ['make-it-fly', 'switch-costume']}
         ]
     },
@@ -113,7 +155,10 @@ export const TUTORIAL_DECKS: readonly TutorialDeck[] = [
         img: tutorialsAssetUrl('thumbnails/glide-around.jpg'),
         steps: [
             {video: 'glide-around'},
-            {title: '滑来滑去', image: tutorialsAssetUrl('steps/glide-around-back-and-forth.zh_CN.png')},
+            {
+                title: '滑来滑去',
+                image: tutorialsAssetUrl('steps/glide-around-back-and-forth.zh_CN.png')
+            },
             {title: '滑动到某处', image: tutorialsAssetUrl('steps/glide-around-point.zh_CN.png')},
             {deckIds: ['Tell-A-Story', 'switch-costume']}
         ]
@@ -127,7 +172,10 @@ export const TUTORIAL_DECKS: readonly TutorialDeck[] = [
         steps: [
             {video: 'spin-video'},
             {title: '转动', image: tutorialsAssetUrl('steps/spin-turn.zh_CN.png')},
-            {title: '设置方向', image: tutorialsAssetUrl('steps/spin-point-in-direction.zh_CN.png')},
+            {
+                title: '设置方向',
+                image: tutorialsAssetUrl('steps/spin-point-in-direction.zh_CN.png')
+            },
             {deckIds: ['add-a-backdrop', 'switch-costume']}
         ]
     },

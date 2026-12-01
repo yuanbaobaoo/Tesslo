@@ -7,41 +7,81 @@
 //       + f64 x / y / w / h + u32 fill + u32 textColor + f64 fontSize + str text
 // ```
 
-/** 一条积木显示元素。 */
+/**
+ * 一条积木显示元素。
+ */
 export interface BlockElement {
-    /** 类别。 */
-    readonly kind: 'block' | 'text' | 'slot' | 'next-connector' | 'substack-connector' | 'c-open-foot';
-    /** 左上角 X。 */
+    /**
+     * 类别。
+     */
+    readonly kind:
+        | 'block'
+        | 'text'
+        | 'slot'
+        | 'next-connector'
+        | 'substack-connector'
+        | 'c-open-foot';
+    /**
+     * 左上角 X。
+     */
     readonly x: number;
-    /** 左上角 Y。 */
+    /**
+     * 左上角 Y。
+     */
     readonly y: number;
-    /** 宽。 */
+    /**
+     * 宽。
+     */
     readonly w: number;
-    /** 高。 */
+    /**
+     * 高。
+     */
     readonly h: number;
-    /** 填充色（0xRRGGBBAA）。 */
+    /**
+     * 填充色（0xRRGGBBAA）。
+     */
     readonly fill: number;
-    /** 文本色（0xRRGGBBAA）。 */
+    /**
+     * 文本色（0xRRGGBBAA）。
+     */
     readonly textColor: number;
-    /** 字号。 */
+    /**
+     * 字号。
+     */
     readonly fontSize: number;
-    /** 文本。 */
+    /**
+     * 文本。
+     */
     readonly text: string;
-    /** 所属脚本的顶层块 ID（拖拽整段脚本用）。 */
+    /**
+     * 所属脚本的顶层块 ID（拖拽整段脚本用）。
+     */
     readonly scriptId: string;
-    /** 元素归属的积木 ID（选择/删除用）。 */
+    /**
+     * 元素归属的积木 ID（选择/删除用）。
+     */
     readonly blockId: string;
-    /** 槽位对应的输入名（仅槽位）。 */
+    /**
+     * 槽位对应的输入名（仅槽位）。
+     */
     readonly input: string;
-    /** 槽位类型。 */
+    /**
+     * 槽位类型。
+     */
     readonly inputKind: 'literal' | 'menu' | 'reporter' | '';
-    /** 字面量类型（4 数字 / 10 文本）。 */
+    /**
+     * 字面量类型（4 数字 / 10 文本）。
+     */
     readonly inputType: number;
-    /** 槽位里子积木的 ID（报告器/菜单；字面量为空）。 */
+    /**
+     * 槽位里子积木的 ID（报告器/菜单；字面量为空）。
+     */
     readonly inputBlockId: string;
 }
 
-/** 显示列表格式错误。 */
+/**
+ * 显示列表格式错误。
+ */
 export class BlockLayoutError extends Error {
     /**
      * @param message - 说明。
@@ -77,7 +117,8 @@ export const decodeBlockLayout = (bytes: Uint8Array): BlockElement[] => {
         if (offset + 2 > bytes.byteLength) throw new BlockLayoutError('积木列表在字符串长度处截断');
         const length = view.getUint16(offset, true);
         offset += 2;
-        if (offset + length > bytes.byteLength) throw new BlockLayoutError('积木列表在字符串处截断');
+        if (offset + length > bytes.byteLength)
+            throw new BlockLayoutError('积木列表在字符串处截断');
         const text = new TextDecoder().decode(bytes.subarray(offset, offset + length));
         offset += length;
         return text;
@@ -86,7 +127,14 @@ export const decodeBlockLayout = (bytes: Uint8Array): BlockElement[] => {
     const elements: BlockElement[] = [];
     for (let index = 0; index < count; index += 1) {
         const code = readU32();
-        const kinds = ['block', 'text', 'slot', 'next-connector', 'substack-connector', 'c-open-foot'] as const;
+        const kinds = [
+            'block',
+            'text',
+            'slot',
+            'next-connector',
+            'substack-connector',
+            'c-open-foot'
+        ] as const;
         elements.push({
             kind: kinds[code] ?? 'block',
             x: readF64(),

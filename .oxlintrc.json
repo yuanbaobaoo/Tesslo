@@ -1,0 +1,30 @@
+{
+    "$schema": "./node_modules/oxlint/configuration_schema.json",
+    // 只启用正确性类规则：把"确定是错"的规则当门禁，风格类不在这里管。
+    "categories": {
+        "correctness": "error"
+    },
+    // 显式列出插件：设置该项会覆盖默认插件集，漏写等于关掉。
+    "plugins": ["eslint", "typescript", "oxc", "import", "promise", "node", "vue"],
+    "env": {
+        "es2024": true,
+        "browser": true,
+        "node": true
+    },
+    "rules": {
+        // 与既有约定一致：下划线开头的参数视为"故意不用"。
+        "no-unused-vars": ["error", {"argsIgnorePattern": "^_"}]
+    },
+    "ignorePatterns": [
+        "**/node_modules/**",
+        "**/dist/**",
+        "**/build/**",
+        "**/oh_modules/**",
+        "**/target/**",
+        ".pnpm-store/**",
+        // Tauri-OHOS 生成工程，不是手写代码。
+        "apps/desktop/gen/**",
+        // 审核过的 HTML 原型，不参与产品构建。
+        "docs/prototypes/**"
+    ]
+}

@@ -64,9 +64,15 @@
   断连即退订（无连接不耗电，hilog 留痕）；消息格式：
 
 ```json
-{"source": "local", "type": "sensor",
- "sensor": "accel|gyro|orientation",
- "x": 0.1, "y": -0.2, "z": 0.98, "ts": 1763000000000}
+{
+    "source": "local",
+    "type": "sensor",
+    "sensor": "accel|gyro|orientation",
+    "x": 0.1,
+    "y": -0.2,
+    "z": 0.98,
+    "ts": 1763000000000
+}
 ```
 
 - `scratch3_tesslo_sensors` 扩展（实现落产品层
@@ -82,12 +88,12 @@
 
 - 第 0 步真机摸底，产出《AI 扩展现状表》：
 
-| 扩展 | 预期 | 结论 |
-| --- | --- | --- |
-| text2speech | 云代理 / speechSynthesis，离线不可用 | 待测 |
-| speech2text | webkitSpeechRecognition，ArkWeb 无 | 待测 |
-| faceSensing | 浏览器端模型已随包，帧率待测 | 待测 |
-| videoSensing | getUserMedia 本地分析，预期可用 | 待测 |
+| 扩展         | 预期                                 | 结论 |
+| ------------ | ------------------------------------ | ---- |
+| text2speech  | 云代理 / speechSynthesis，离线不可用 | 待测 |
+| speech2text  | webkitSpeechRecognition，ArkWeb 无   | 待测 |
+| faceSensing  | 浏览器端模型已随包，帧率待测         | 待测 |
+| videoSensing | getUserMedia 本地分析，预期可用      | 待测 |
 
 - AiServer 能力接口：`tts.synthesize`（Core Speech Kit
   `textToSpeech`，文本 + 音色 → 音频）、`asr.start/event/stop`
@@ -107,8 +113,7 @@
 
 - [ ] SensorServer 骨架：端口登记、WS 服务、订阅与退订
 - [ ] 20Hz 聚合与消息协议联调（Web 端临时页验证数据流）
-- [ ] 传感器扩展（`packages/extensions`）：hat / reporter 积木 + 去抖
-      + 引擎嵌入面的注册通路
+- [ ] 传感器扩展（`packages/extensions`）：hat / reporter 积木 + 去抖 + 引擎嵌入面的注册通路
 - [ ] gui 扩展库入口 + 词条 + 图标 + 灰化提示
 - [ ] 样例工程：倾斜走迷宫
 - [ ] 真机验证：360° 读数单调连续；卸载扩展后订阅确已取消

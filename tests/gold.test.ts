@@ -17,7 +17,9 @@ interface GoldCase {
 }
 
 const goldDir = join(REPO_ROOT, 'tests', 'gold');
-const files = readdirSync(goldDir).filter(file => file.endsWith('.json')).sort();
+const files = readdirSync(goldDir)
+    .filter(file => file.endsWith('.json'))
+    .sort();
 assert.ok(files.length > 0, 'tests/gold 里应当有金标准快照（先跑 scripts/build-gold.ts）');
 
 for (const file of files) {

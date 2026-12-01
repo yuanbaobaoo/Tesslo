@@ -8,31 +8,55 @@
 // ```
 // 解码侧只做顺序读；`tesslo_render_build` 已经按图层顺序排好。
 
-/** 一条绘制指令。 */
+/**
+ * 一条绘制指令。
+ */
 export interface RenderOp {
-    /** 目标 ID。 */
+    /**
+     * 目标 ID。
+     */
     readonly targetId: string;
-    /** 宿主皮肤 ID。 */
+    /**
+     * 宿主皮肤 ID。
+     */
     readonly skin: number;
-    /** 是否舞台背景。 */
+    /**
+     * 是否舞台背景。
+     */
     readonly isStage: boolean;
-    /** 舞台坐标 X。 */
+    /**
+     * 舞台坐标 X。
+     */
     readonly x: number;
-    /** 舞台坐标 Y。 */
+    /**
+     * 舞台坐标 Y。
+     */
     readonly y: number;
-    /** 旋转角（弧度，屏幕坐标）。 */
+    /**
+     * 旋转角（弧度，屏幕坐标）。
+     */
     readonly angle: number;
-    /** 水平缩放。 */
+    /**
+     * 水平缩放。
+     */
     readonly scaleX: number;
-    /** 垂直缩放。 */
+    /**
+     * 垂直缩放。
+     */
     readonly scaleY: number;
-    /** 透明度 0..1。 */
+    /**
+     * 透明度 0..1。
+     */
     readonly alpha: number;
-    /** 亮度 -100..100。 */
+    /**
+     * 亮度 -100..100。
+     */
     readonly brightness: number;
 }
 
-/** 显示列表格式错误。 */
+/**
+ * 显示列表格式错误。
+ */
 export class RenderListError extends Error {
     /**
      * @param message - 说明。
@@ -69,7 +93,8 @@ export const decodeRenderList = (bytes: Uint8Array): RenderOp[] => {
         if (offset + 2 > bytes.byteLength) throw new RenderListError('显示列表在字符串长度处截断');
         const length = view.getUint16(offset, true);
         offset += 2;
-        if (offset + length > bytes.byteLength) throw new RenderListError('显示列表在字符串内容处截断');
+        if (offset + length > bytes.byteLength)
+            throw new RenderListError('显示列表在字符串内容处截断');
         const text = new TextDecoder().decode(bytes.subarray(offset, offset + length));
         offset += length;
         return text;

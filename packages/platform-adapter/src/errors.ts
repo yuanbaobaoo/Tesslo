@@ -20,7 +20,7 @@ class PlatformErrorImpl extends Error implements PlatformError {
     readonly code: PlatformErrorCode;
     readonly retryable: boolean;
 
-    constructor (code: PlatformErrorCode, message: string, retryable: boolean) {
+    constructor(code: PlatformErrorCode, message: string, retryable: boolean) {
         super(`[${code}] ${message}`);
         this.code = code;
         this.retryable = retryable;

@@ -11,55 +11,96 @@ import {CanvasRenderer, STAGE_HEIGHT, STAGE_WIDTH} from './canvas-renderer.ts';
 import {WebGLRenderer} from './webgl-renderer.ts';
 import {ProjectSkins, type ProjectJson} from './project-skins.ts';
 
-/** 舞台上的一个目标（给列表用）。 */
+/**
+ * 舞台上的一个目标（给列表用）。
+ */
 export interface PlayerTarget {
-    /** 稳定 ID。 */
+    /**
+     * 稳定 ID。
+     */
     readonly id: string;
-    /** 名称。 */
+    /**
+     * 名称。
+     */
     readonly name: string;
-    /** 是否舞台。 */
+    /**
+     * 是否舞台。
+     */
     readonly isStage: boolean;
-    /** 是否可见。 */
+    /**
+     * 是否可见。
+     */
     readonly visible: boolean;
-    /** 变量：ID → 字符串值。 */
+    /**
+     * 变量：ID → 字符串值。
+     */
     readonly variables: Readonly<Record<string, string>>;
 }
 
-/** 播放器对外暴露的快照。 */
+/**
+ * 播放器对外暴露的快照。
+ */
 export interface PlayerState {
-    /** 是否正在运行（绿旗后）。 */
+    /**
+     * 是否正在运行（绿旗后）。
+     */
     readonly running: boolean;
-    /** 已执行的原语步数。 */
+    /**
+     * 已执行的原语步数。
+     */
     readonly steps: number;
-    /** 仍在运行的线程数。 */
+    /**
+     * 仍在运行的线程数。
+     */
     readonly threads: number;
-    /** 目标列表（含克隆体）。 */
+    /**
+     * 目标列表（含克隆体）。
+     */
     readonly targets: readonly PlayerTarget[];
-    /** 已开始播放的声音数。 */
+    /**
+     * 已开始播放的声音数。
+     */
     readonly soundsPlayed: number;
-    /** Rust 解码的 WAV 数。 */
+    /**
+     * Rust 解码的 WAV 数。
+     */
     readonly rustDecoded: number;
-    /** 是否使用 AudioWorklet 混音。 */
-    readonly audioWorklet: boolean;
-    /** worklet 内是否使用 Rust 混音。 */
-    readonly audioRustMixer: boolean;
-    /** 是否处于加速模式。 */
+    /**
+     * 是否使用 AudioWorklet 混音。
+     */
+    /**
+     * 是否处于加速模式。
+     */
     readonly turbo: boolean;
-    /** 最近一次音频错误。 */
+    /**
+     * 最近一次音频错误。
+     */
     readonly audioError: string;
-    /** 当前等待回答的问题；空串表示没有。 */
+    /**
+     * 当前等待回答的问题；空串表示没有。
+     */
     readonly ask: string;
-    /** 当前渲染后端。 */
+    /**
+     * 当前渲染后端。
+     */
     readonly renderer: 'webgl' | 'canvas2d' | '';
-    /** 累计画笔命令数。 */
+    /**
+     * 累计画笔命令数。
+     */
     readonly penStrokes: number;
-    /** 最后一条画笔命令摘要（诊断）。 */
+    /**
+     * 最后一条画笔命令摘要（诊断）。
+     */
     readonly penLast: string;
-    /** 最近一次错误。 */
+    /**
+     * 最近一次错误。
+     */
     readonly error: string;
 }
 
-/** 官方 Scratch 键名映射（与 `scratch-vm/src/io/keyboard.js` 一致）。 */
+/**
+ * 官方 Scratch 键名映射（与 `scratch-vm/src/io/keyboard.js` 一致）。
+ */
 const keyName = (event: KeyboardEvent): string | null => {
     switch (event.key) {
         case ' ':
@@ -83,41 +124,77 @@ const keyName = (event: KeyboardEvent): string | null => {
     return null;
 };
 
-/** 一个已加载作品的播放会话。 */
+/**
+ * 一个已加载作品的播放会话。
+ */
 export class Player {
-    /** 主画布。 */
+    /**
+     * 主画布。
+     */
     private readonly canvas: HTMLCanvasElement;
-    /** 渲染器（WebGL 失败时退回 Canvas2D）。 */
+    /**
+     * 渲染器（WebGL 失败时退回 Canvas2D）。
+     */
     private readonly renderer: CanvasRenderer | WebGLRenderer;
-    /** 气泡覆盖画布（仅 WebGL 使用）。 */
+    /**
+     * 气泡覆盖画布（仅 WebGL 使用）。
+     */
     private readonly overlay: HTMLCanvasElement;
-    /** 状态回调。 */
+    /**
+     * 状态回调。
+     */
     private readonly onState: (state: PlayerState) => void;
-    /** 核心会话。 */
+    /**
+     * 核心会话。
+     */
     private session: CoreSession | null = null;
-    /** 皮肤表。 */
+    /**
+     * 皮肤表。
+     */
     private skins: ProjectSkins | null = null;
-    /** 音频引擎。 */
+    /**
+     * 音频引擎。
+     */
     private audio: AudioPlayer | null = null;
-    /** 素材表（编辑后重新装配皮肤用）。 */
+    /**
+     * 素材表（编辑后重新装配皮肤用）。
+     */
     private assets: AssetCache | null = null;
-    /** 重载序号：快速连续编辑时只让最后一次生效。 */
+    /**
+     * 重载序号：快速连续编辑时只让最后一次生效。
+     */
     private reloadToken = 0;
-    /** 最近一帧（点击命中测试用）。 */
+    /**
+     * 最近一帧（点击命中测试用）。
+     */
     private frame: Frame | null = null;
-    /** 播放循环的定时器句柄；null 表示未运行。 */
+    /**
+     * 播放循环的定时器句柄；null 表示未运行。
+     */
     private timer: number | null = null;
-    /** 是否已点绿旗。 */
+    /**
+     * 是否已点绿旗。
+     */
     private running = false;
-    /** 加速模式。 */
+    /**
+     * 加速模式。
+     */
     private turbo = false;
-    /** 鼠标是否按下（注入 `sensing_mousedown`）。 */
+    /**
+     * 鼠标是否按下（注入 `sensing_mousedown`）。
+     */
     private pointerDown = false;
-    /** 拖拽预览的临时位置。 */
+    /**
+     * 拖拽预览的临时位置。
+     */
     private dragOverride: {id: string; x: number; y: number} | null = null;
-    /** 累计画笔命令数。 */
+    /**
+     * 累计画笔命令数。
+     */
     private penStrokes = 0;
-    /** 最后一条画笔命令摘要。 */
+    /**
+     * 最后一条画笔命令摘要。
+     */
     private penLast = '';
 
     /**
@@ -144,7 +221,9 @@ export class Player {
         window.addEventListener('resize', this.handleResize);
     }
 
-    /** 释放监听与循环。 */
+    /**
+     * 释放监听与循环。
+     */
     public dispose(): void {
         this.overlay?.remove();
         this.clearTimer();
@@ -179,7 +258,7 @@ export class Player {
             }
             moduleBytes = bytes.buffer;
         } else {
-            const source = await fetch(new URL('wasm/tesslo_core.wasm', document.baseURI));
+            const source = await fetch(new URL('wasm/tesslo_engine.wasm', document.baseURI));
             if (!source.ok) {
                 throw new Error(`读取 wasm 失败：${source.status}`);
             }
@@ -274,12 +353,16 @@ export class Player {
         return this.session?.paintNew(width, height) ?? false;
     }
 
-    /** 清空画板。 */
+    /**
+     * 清空画板。
+     */
     public paintClear(): void {
         this.session?.paintClear();
     }
 
-    /** 载入像素到画板。 */
+    /**
+     * 载入像素到画板。
+     */
     public paintLoad(data: Uint8ClampedArray): boolean {
         return this.session?.paintLoad(data) ?? false;
     }
@@ -301,7 +384,13 @@ export class Player {
      * @param md5ext - 素材键。
      * @param name - 声音名。
      */
-    public previewSound(md5ext: string, name: string, volume = 100, pitch = 0, fade?: 'in' | 'out'): void {
+    public previewSound(
+        md5ext: string,
+        name: string,
+        volume = 100,
+        pitch = 0,
+        fade?: 'in' | 'out'
+    ): void {
         this.audio?.handle({
             kind: 'play',
             targetId: 'preview',
@@ -322,7 +411,9 @@ export class Player {
      * @param bytes - WAV 字节。
      * @returns 交错采样；失败为 null。
      */
-    public decodeWav(bytes: Uint8Array): {sampleRate: number; channels: number; frames: number; samples: Float32Array} | null {
+    public decodeWav(
+        bytes: Uint8Array
+    ): {sampleRate: number; channels: number; frames: number; samples: Float32Array} | null {
         return this.session?.decodeWav(bytes) ?? null;
     }
 
@@ -354,7 +445,9 @@ export class Player {
         this.emit('');
     }
 
-    /** 生成舞台缩略图（PNG data URL）。 */
+    /**
+     * 生成舞台缩略图（PNG data URL）。
+     */
     public thumbnail(): string | null {
         const canvas = this.canvas;
         const offscreen = document.createElement('canvas');
@@ -368,34 +461,55 @@ export class Player {
         return offscreen.toDataURL('image/png');
     }
 
-    /** Rust SVG 固有尺寸。 */
+    /**
+     * Rust SVG 固有尺寸。
+     */
     public measureSvg(bytes: Uint8Array): {width: number; height: number} | null {
         return this.session?.measureSvg(bytes) ?? null;
     }
 
-    /** Rust SVG 栅格化。 */
-    public rasterizeSvg(bytes: Uint8Array, width: number, height: number): {width: number; height: number; data: Uint8ClampedArray} | null {
+    /**
+     * Rust SVG 栅格化。
+     */
+    public rasterizeSvg(
+        bytes: Uint8Array,
+        width: number,
+        height: number
+    ): {width: number; height: number; data: Uint8ClampedArray} | null {
         return this.session?.rasterizeSvg(bytes, width, height) ?? null;
     }
 
     /**
      * 画线。
      */
-    public paintLine(x1: number, y1: number, x2: number, y2: number, radius: number, color: number): void {
+    public paintLine(
+        x1: number,
+        y1: number,
+        x2: number,
+        y2: number,
+        radius: number,
+        color: number
+    ): void {
         this.session?.paintLine(x1, y1, x2, y2, radius, color);
     }
 
-    /** 填充矩形。 */
+    /**
+     * 填充矩形。
+     */
     public paintRect(x: number, y: number, width: number, height: number, color: number): void {
         this.session?.paintRect(x, y, width, height, color);
     }
 
-    /** 填充椭圆。 */
+    /**
+     * 填充椭圆。
+     */
     public paintEllipse(cx: number, cy: number, rx: number, ry: number, color: number): void {
         this.session?.paintEllipse(cx, cy, rx, ry, color);
     }
 
-    /** 擦除线条。 */
+    /**
+     * 擦除线条。
+     */
     public paintEraseLine(x1: number, y1: number, x2: number, y2: number, radius: number): void {
         this.session?.paintEraseLine(x1, y1, x2, y2, radius);
     }
@@ -416,7 +530,7 @@ export class Player {
      * 原地更新角色属性（属性面板）。
      *
      * @param id - 目标 ID。
-     * @param field - x/y/size/direction/visible。
+     * @param field - X/y/size/direction/visible。
      * @param value - 新值。
      */
     public patchTarget(id: string, field: string, value: number): void {
@@ -435,12 +549,16 @@ export class Player {
         this.drawOnce();
     }
 
-    /** 标记一次绘制操作的起点。 */
+    /**
+     * 标记一次绘制操作的起点。
+     */
     public paintMark(): void {
         this.session?.paintMark();
     }
 
-    /** 撤销一步。 */
+    /**
+     * 撤销一步。
+     */
     public paintUndo(): boolean {
         return this.session?.paintUndo() ?? false;
     }
@@ -466,7 +584,14 @@ export class Player {
      * @param dx - 平移 X。
      * @param dy - 平移 Y。
      */
-    public paintMoveRegion(x: number, y: number, width: number, height: number, dx: number, dy: number): void {
+    public paintMoveRegion(
+        x: number,
+        y: number,
+        width: number,
+        height: number,
+        dx: number,
+        dy: number
+    ): void {
         this.session?.paintMoveRegion(x, y, width, height, dx, dy);
     }
 
@@ -482,12 +607,16 @@ export class Player {
         this.session?.paintEraseRegion(x, y, width, height);
     }
 
-    /** 油漆桶。 */
+    /**
+     * 油漆桶。
+     */
     public paintFill(x: number, y: number, color: number): void {
         this.session?.paintFill(x, y, color);
     }
 
-    /** 取画板像素。 */
+    /**
+     * 取画板像素。
+     */
     public paintPixels(): {width: number; height: number; data: Uint8ClampedArray} | null {
         return this.session?.paintPixels() ?? null;
     }
@@ -515,7 +644,9 @@ export class Player {
         this.drawOnce();
     }
 
-    /** 拖拽预览坐标表。 */
+    /**
+     * 拖拽预览坐标表。
+     */
     private overrides(): ReadonlyMap<string, {x: number; y: number}> | undefined {
         const drag = this.dragOverride;
         if (drag === null) {
@@ -541,7 +672,9 @@ export class Player {
         }
     }
 
-    /** 点绿旗并开始播放。 */
+    /**
+     * 点绿旗并开始播放。
+     */
     public start(): void {
         if (this.session === null) {
             return;
@@ -559,7 +692,9 @@ export class Player {
         }
     }
 
-    /** 停止全部脚本，保留当前画面。 */
+    /**
+     * 停止全部脚本，保留当前画面。
+     */
     public stop(): void {
         this.running = false;
         this.clearTimer();
@@ -573,7 +708,9 @@ export class Player {
         this.emit('');
     }
 
-    /** 重画画笔层之外的一帧（停止后也保留画面）。 */
+    /**
+     * 重画画笔层之外的一帧（停止后也保留画面）。
+     */
     private drawOnce(): void {
         if (this.session === null || this.skins === null) {
             return;
@@ -583,7 +720,9 @@ export class Player {
         this.renderer.draw(frame, this.skins, this.session.renderOps(), this.overrides());
     }
 
-    /** 安排下一拍。 */
+    /**
+     * 安排下一拍。
+     */
     private schedule(): void {
         if (this.timer !== null) {
             return;
@@ -591,7 +730,9 @@ export class Player {
         this.timer = window.setTimeout(this.loop, 16);
     }
 
-    /** 取消播放循环。 */
+    /**
+     * 取消播放循环。
+     */
     private clearTimer(): void {
         if (this.timer !== null) {
             window.clearTimeout(this.timer);
@@ -599,7 +740,9 @@ export class Player {
         }
     }
 
-    /** 推进一拍并重绘；循环期间持续安排下一拍。 */
+    /**
+     * 推进一拍并重绘；循环期间持续安排下一拍。
+     */
     private readonly loop = (): void => {
         this.timer = null;
         if (this.session === null || this.skins === null) {
@@ -612,9 +755,10 @@ export class Player {
             this.penStrokes += frame.commands.length;
             const lastPen = frame.commands[frame.commands.length - 1];
             if (lastPen !== undefined) {
-                this.penLast = lastPen.kind === 'clear'
-                    ? 'clear'
-                    : `${lastPen.kind} d=${lastPen.diameter.toFixed(1)} c=${lastPen.color.join(',')} (${Math.round(lastPen.x1)},${Math.round(lastPen.y1)})`;
+                this.penLast =
+                    lastPen.kind === 'clear'
+                        ? 'clear'
+                        : `${lastPen.kind} d=${lastPen.diameter.toFixed(1)} c=${lastPen.color.join(',')} (${Math.round(lastPen.x1)},${Math.round(lastPen.y1)})`;
             }
             for (const command of frame.sounds) {
                 this.audio?.handle(command);
@@ -628,8 +772,10 @@ export class Player {
         }
     };
 
-    /** 指针位置 → 舞台坐标。 */
-    private stagePoint(event: PointerEvent): { x: number; y: number } {
+    /**
+     * 指针位置 → 舞台坐标。
+     */
+    private stagePoint(event: PointerEvent): {x: number; y: number} {
         const rect = this.canvas.getBoundingClientRect();
         return {
             x: ((event.clientX - rect.left) / rect.width) * STAGE_WIDTH - STAGE_WIDTH / 2,
@@ -637,7 +783,9 @@ export class Player {
         };
     }
 
-    /** 指针按下：更新鼠标状态并注入点击帽子。 */
+    /**
+     * 指针按下：更新鼠标状态并注入点击帽子。
+     */
     private readonly handlePointerDown = (event: PointerEvent): void => {
         if (this.session === null || this.frame === null || this.skins === null) {
             return;
@@ -658,7 +806,9 @@ export class Player {
         }
     };
 
-    /** 指针移动：更新鼠标坐标。 */
+    /**
+     * 指针移动：更新鼠标坐标。
+     */
     private readonly handlePointerMove = (event: PointerEvent): void => {
         if (this.session === null) {
             return;
@@ -667,7 +817,9 @@ export class Player {
         this.session.setMouse(point.x, point.y, this.pointerDown);
     };
 
-    /** 指针抬起：清除按下状态。 */
+    /**
+     * 指针抬起：清除按下状态。
+     */
     private readonly handlePointerUp = (event: PointerEvent): void => {
         if (this.session === null) {
             return;
@@ -677,7 +829,9 @@ export class Player {
         this.session.setMouse(point.x, point.y, false);
     };
 
-    /** 键盘：归一化后注入按键帽子。 */
+    /**
+     * 键盘：归一化后注入按键帽子。
+     */
     private readonly handleKey = (event: KeyboardEvent): void => {
         if (this.session === null) {
             return;
@@ -693,7 +847,9 @@ export class Player {
         }
     };
 
-    /** 窗口尺寸变化时重建画布。 */
+    /**
+     * 窗口尺寸变化时重建画布。
+     */
     private readonly handleResize = (): void => {
         this.renderer.resize();
         this.drawOnce();
@@ -706,15 +862,16 @@ export class Player {
      */
     private emit(error: string): void {
         const session = this.session;
-        const targets = this.frame === null
-            ? []
-            : this.frame.targets.map(target => ({
-                id: target.id,
-                name: target.name,
-                isStage: target.isStage,
-                visible: target.visible,
-                variables: target.variables
-            }));
+        const targets =
+            this.frame === null
+                ? []
+                : this.frame.targets.map(target => ({
+                      id: target.id,
+                      name: target.name,
+                      isStage: target.isStage,
+                      visible: target.visible,
+                      variables: target.variables
+                  }));
         const audio = this.audio?.stats();
         const ask = session?.askQuestion() ?? '';
         this.onState({
@@ -724,8 +881,6 @@ export class Player {
             targets,
             soundsPlayed: audio?.played ?? 0,
             rustDecoded: audio?.rustDecoded ?? 0,
-            audioWorklet: audio?.worklet ?? false,
-            audioRustMixer: audio?.rustMixer ?? false,
             turbo: this.turbo,
             audioError: audio?.error ?? '',
             ask,

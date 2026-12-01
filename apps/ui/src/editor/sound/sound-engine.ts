@@ -5,65 +5,108 @@
 // 只是预览。选区用总长比例（trimStart/trimEnd）表达，与官方一致。
 // 纯模块，不碰 DOM / wasm，node:test 直接单测。
 
-/** 选区（总长比例，0..1）。 */
+/**
+ * 选区（总长比例，0..1）。
+ */
 export interface SoundSelection {
-    /** 起点（0..1）。 */
+    /**
+     * 起点（0..1）。
+     */
     start: number;
-    /** 终点（0..1，含）。 */
+    /**
+     * 终点（0..1，含）。
+     */
     end: number;
 }
 
-/** 交错采样的声音缓冲（编辑的单位）。 */
+/**
+ * 交错采样的声音缓冲（编辑的单位）。
+ */
 export interface SoundBuffer {
-    /** 采样率。 */
+    /**
+     * 采样率。
+     */
     sampleRate: number;
-    /** 声道数（1 或 2）。 */
+    /**
+     * 声道数（1 或 2）。
+     */
     channels: number;
-    /** 交错采样。 */
+    /**
+     * 交错采样。
+     */
     samples: Float32Array;
 }
 
-/** 编辑器内部剪贴板里的一段声音。 */
+/**
+ * 编辑器内部剪贴板里的一段声音。
+ */
 export type SoundClipboard = SoundBuffer;
 
-/** 声音编辑落盘载荷（交给宿主写素材并更新工程条目）。 */
+/**
+ * 声音编辑落盘载荷（交给宿主写素材并更新工程条目）。
+ */
 export interface SoundApplyPayload {
-    /** 重编码后的 WAV 字节。 */
+    /**
+     * 重编码后的 WAV 字节。
+     */
     bytes: ArrayBuffer;
-    /** 新素材键（内容 MD5 + .wav）。 */
+    /**
+     * 新素材键（内容 MD5 + .wav）。
+     */
     md5ext: string;
-    /** 帧数。 */
+    /**
+     * 帧数。
+     */
     sampleCount: number;
-    /** 采样率。 */
+    /**
+     * 采样率。
+     */
     rate: number;
-    /** 声音在目标里的下标。 */
+    /**
+     * 声音在目标里的下标。
+     */
     index: number;
-    /** 编辑前该条目的素材键（竞态校验）。 */
+    /**
+     * 编辑前该条目的素材键（竞态校验）。
+     */
     overwrite: string;
 }
 
-/** 撤销栈上限（与画板一致）。 */
+/**
+ * 撤销栈上限（与画板一致）。
+ */
 export const UNDO_LIMIT = 12;
 
-/** faster/slower 的音高比：升/降一个大三度（官方 `pitchRatio` = 2^(4/12)）。 */
+/**
+ * Faster/slower 的音高比：升/降一个大三度（官方 `pitchRatio` = 2^(4/12)）。
+ */
 export const PITCH_RATIO = 1.259_921_049_894_873_2;
 
 /**
  * 声音编辑状态机。
  *
- * 持有选区、播放头与撤销栈；剪贴板是会话级（跨声音复用）。采样
- * 拼接/裁剪在这里做纯数组运算，效果 DSP 交给 wasm。
+ * 持有选区、播放头与撤销栈；剪贴板是会话级（跨声音复用）。采样 拼接/裁剪在这里做纯数组运算，效果 DSP 交给 wasm。
  */
 export class SoundEngine {
-    /** 当前选区；null 表示没有（效果作用于整段）。 */
+    /**
+     * 当前选区；null 表示没有（效果作用于整段）。
+     */
     public selection: SoundSelection | null = null;
-    /** 播放头（0..1 比例）；null 表示未在播放。 */
+    /**
+     * 播放头（0..1 比例）；null 表示未在播放。
+     */
     public playhead: number | null = null;
-    /** 会话级剪贴板；null 表示还没有复制过。 */
+    /**
+     * 会话级剪贴板；null 表示还没有复制过。
+     */
     public clipboard: SoundClipboard | null = null;
-    /** 撤销栈（编辑前快照，后进先出）。 */
+    /**
+     * 撤销栈（编辑前快照，后进先出）。
+     */
     private undoStack: SoundBuffer[] = [];
-    /** 重做栈（撤销前的快照）。 */
+    /**
+     * 重做栈（撤销前的快照）。
+     */
     private redoStack: SoundBuffer[] = [];
 
     /**
@@ -88,7 +131,9 @@ export class SoundEngine {
         this.selection = {start: Math.min(from, to), end: Math.max(from, to)};
     }
 
-    /** 清掉选区（Esc / 删除后）。 */
+    /**
+     * 清掉选区（Esc / 删除后）。
+     */
     public clearSelection(): void {
         this.selection = null;
     }
@@ -229,18 +274,22 @@ export class SoundEngine {
         return next;
     }
 
-    /** 撤销栈是否为空（按钮禁用态）。 */
+    /**
+     * 撤销栈是否为空（按钮禁用态）。
+     */
     public get undoEmpty(): boolean {
         return this.undoStack.length === 0;
     }
 
-    /** 重做栈是否为空（按钮禁用态）。 */
+    /**
+     * 重做栈是否为空（按钮禁用态）。
+     */
     public get redoEmpty(): boolean {
         return this.redoStack.length === 0;
     }
 
     /**
-     * faster/slower 后按官方公式换算选区比例（`adjustedTrimStart/End`）。
+     * Faster/slower 后按官方公式换算选区比例（`adjustedTrimStart/End`）。
      *
      * @param previousFrames - 效果前的总帧数。
      * @param nextFrames - 效果后的总帧数。
@@ -313,7 +362,12 @@ export const resampleToRate = (buffer: SoundBuffer, targetRate: number): SoundBu
  * @param to - 结束帧（含，之前的帧保留）。
  * @returns 拼接后的新缓冲。
  */
-const spliceFrames = (buffer: SoundBuffer, source: SoundBuffer, from: number, to: number): SoundBuffer => {
+const spliceFrames = (
+    buffer: SoundBuffer,
+    source: SoundBuffer,
+    from: number,
+    to: number
+): SoundBuffer => {
     const channels = Math.max(1, buffer.channels);
     const before = buffer.samples.subarray(0, from * channels);
     const after = buffer.samples.subarray(to * channels);
@@ -328,7 +382,7 @@ const spliceFrames = (buffer: SoundBuffer, source: SoundBuffer, from: number, to
  * 秒数格式化成 m:ss（原型与官方时长文案）。
  *
  * @param seconds - 秒。
- * @returns m:ss 字符串。
+ * @returns M:ss 字符串。
  */
 export const formatDuration = (seconds: number): string => {
     if (!Number.isFinite(seconds) || seconds < 0) {

@@ -30,30 +30,11 @@ const emit = defineEmits<{
             >
                 探索
             </button>
-            <button
-                type="button"
-                class="site-nav__link"
-                @click="emit('create')"
-            >
-                创建
-            </button>
-            <button
-                type="button"
-                class="site-nav__link"
-                @click="emit('about')"
-            >
-                关于
-            </button>
+            <button type="button" class="site-nav__link" @click="emit('create')">创建</button>
+            <button type="button" class="site-nav__link" @click="emit('about')">关于</button>
         </nav>
         <div class="site-nav__right">
-            <button
-                type="button"
-                disabled
-                aria-disabled="true"
-                title="需要云服务"
-            >
-                登录
-            </button>
+            <button type="button" disabled aria-disabled="true" title="需要云服务">登录</button>
             <button
                 type="button"
                 class="site-btn-primary"

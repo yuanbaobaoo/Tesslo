@@ -11,7 +11,9 @@ const props = defineProps<{
     hat?: boolean;
 }>();
 
-/** 0xRRGGBBAA → CSS 颜色。 */
+/**
+ * 0xRRGGBBAA → CSS 颜色。
+ */
 const cssColor = (value: number): string => {
     const r = (value >>> 24) & 0xff;
     const g = (value >>> 16) & 0xff;
@@ -31,7 +33,9 @@ const bounds = computed(() => {
 
 const viewBox = computed(() => `0 0 ${bounds.value.width} ${bounds.value.height}`);
 
-/** C 形块左竖梁。 */
+/**
+ * C 形块左竖梁。
+ */
 interface Bar {
     readonly x: number;
     readonly y: number;
@@ -77,9 +81,10 @@ const shapeOf = (element: BlockElement): BlockShape => {
     }
     // 同一积木画了多段（头 + 底栏 / 头 + 竖梁收尾）即为 C 形。
     const siblings = props.elements
-        .filter(item =>
-            (item.kind === 'block' || item.kind === 'c-open-foot')
-            && item.blockId === element.blockId
+        .filter(
+            item =>
+                (item.kind === 'block' || item.kind === 'c-open-foot') &&
+                item.blockId === element.blockId
         )
         .sort((left, right) => left.y - right.y);
     if (siblings.length >= 2) {
@@ -107,10 +112,7 @@ const shapeOf = (element: BlockElement): BlockShape => {
             :height="bar.h"
             :fill="cssColor(bar.fill)"
         />
-        <g
-            v-for="(element, index) in elements"
-            :key="index"
-        >
+        <g v-for="(element, index) in elements" :key="index">
             <text
                 v-if="element.kind === 'text'"
                 :x="element.x"

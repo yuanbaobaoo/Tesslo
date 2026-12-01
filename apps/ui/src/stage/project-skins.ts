@@ -5,7 +5,9 @@
 
 import {mimeOf, type AssetCache} from './assets.ts';
 
-/** 项目 JSON 里与造型有关的字段（其余字段不需要）。 */
+/**
+ * 项目 JSON 里与造型有关的字段（其余字段不需要）。
+ */
 export interface CostumeJson {
     readonly md5ext: string;
     readonly rotationCenterX?: number;
@@ -13,34 +15,56 @@ export interface CostumeJson {
     readonly bitmapResolution?: number;
 }
 
-/** 项目 JSON 里与目标有关的字段。 */
+/**
+ * 项目 JSON 里与目标有关的字段。
+ */
 export interface TargetJson {
     readonly isStage?: boolean;
     readonly costumes?: readonly CostumeJson[];
 }
 
-/** 项目 JSON 的最小投影。 */
+/**
+ * 项目 JSON 的最小投影。
+ */
 export interface ProjectJson {
     readonly targets?: readonly TargetJson[];
 }
 
-/** 一个造型的绘制信息。 */
+/**
+ * 一个造型的绘制信息。
+ */
 export interface Skin {
-    /** 宿主皮肤 ID（登记进核心渲染器）。 */
+    /**
+     * 宿主皮肤 ID（登记进核心渲染器）。
+     */
     readonly id: number;
-    /** 素材键。 */
+    /**
+     * 素材键。
+     */
     readonly md5ext: string;
-    /** 解码后的图片（PNG/JPG 为 Image，SVG 为 Rust 栅格化后的 canvas）。 */
+    /**
+     * 解码后的图片（PNG/JPG 为 Image，SVG 为 Rust 栅格化后的 canvas）。
+     */
     readonly image: HTMLImageElement | HTMLCanvasElement;
-    /** 物理像素宽（图片自身尺寸）。 */
+    /**
+     * 物理像素宽（图片自身尺寸）。
+     */
     readonly width: number;
-    /** 物理像素高。 */
+    /**
+     * 物理像素高。
+     */
     readonly height: number;
-    /** 旋转中心 X（造型逻辑单位）。 */
+    /**
+     * 旋转中心 X（造型逻辑单位）。
+     */
     readonly rotationCenterX: number;
-    /** 旋转中心 Y（造型逻辑单位）。 */
+    /**
+     * 旋转中心 Y（造型逻辑单位）。
+     */
     readonly rotationCenterY: number;
-    /** 位图分辨率（SVG 为 1）。 */
+    /**
+     * 位图分辨率（SVG 为 1）。
+     */
     readonly bitmapResolution: number;
 }
 
@@ -64,13 +88,21 @@ const loadImage = async (bytes: ArrayBuffer, md5ext: string): Promise<HTMLImageE
     }
 };
 
-/** 一个项目的全部皮肤。 */
+/**
+ * 一个项目的全部皮肤。
+ */
 export class ProjectSkins {
-    /** 素材键 → 皮肤。 */
+    /**
+     * 素材键 → 皮肤。
+     */
     private readonly skins = new Map<string, Skin>();
-    /** 皮肤 ID → 皮肤。 */
+    /**
+     * 皮肤 ID → 皮肤。
+     */
     private readonly byId = new Map<number, Skin>();
-    /** 加载失败的素材键。 */
+    /**
+     * 加载失败的素材键。
+     */
     private readonly failures: string[] = [];
 
     /**
@@ -96,7 +128,11 @@ export class ProjectSkins {
     static async load(
         project: ProjectJson,
         assets: AssetCache,
-        rasterizeSvg?: (bytes: Uint8Array, width: number, height: number) => {width: number; height: number; data: Uint8ClampedArray} | null,
+        rasterizeSvg?: (
+            bytes: Uint8Array,
+            width: number,
+            height: number
+        ) => {width: number; height: number; data: Uint8ClampedArray} | null,
         measureSvg?: (bytes: Uint8Array) => {width: number; height: number} | null
     ): Promise<ProjectSkins> {
         const skins = new Map<string, Skin>();
@@ -138,7 +174,11 @@ export class ProjectSkins {
         costume: CostumeJson,
         assets: AssetCache,
         id: number,
-        rasterizeSvg?: (bytes: Uint8Array, width: number, height: number) => {width: number; height: number; data: Uint8ClampedArray} | null,
+        rasterizeSvg?: (
+            bytes: Uint8Array,
+            width: number,
+            height: number
+        ) => {width: number; height: number; data: Uint8ClampedArray} | null,
         measureSvg?: (bytes: Uint8Array) => {width: number; height: number} | null
     ): Promise<Skin> {
         const bytes = await assets.get(costume.md5ext);
@@ -150,8 +190,14 @@ export class ProjectSkins {
         if (svg && rasterizeSvg !== undefined) {
             // 优先用 SVG 固有尺寸，失败再按旋转中心的两倍估算。
             const measured = measureSvg?.(new Uint8Array(bytes)) ?? null;
-            width = Math.max(1, Math.round(measured?.width ?? (costume.rotationCenterX ?? 240) * 2));
-            height = Math.max(1, Math.round(measured?.height ?? (costume.rotationCenterY ?? 180) * 2));
+            width = Math.max(
+                1,
+                Math.round(measured?.width ?? (costume.rotationCenterX ?? 240) * 2)
+            );
+            height = Math.max(
+                1,
+                Math.round(measured?.height ?? (costume.rotationCenterY ?? 180) * 2)
+            );
             const raster = rasterizeSvg(new Uint8Array(bytes), width, height);
             if (raster === null) {
                 const fallback = await loadImage(bytes, costume.md5ext);

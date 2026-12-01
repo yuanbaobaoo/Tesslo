@@ -1,13 +1,16 @@
 {
-  "name": "@tesslo/runtime",
-  "version": "0.1.0",
-  "private": true,
-  "license": "AGPL-3.0-only",
-  "type": "module",
-  "description": "Tesslo 自研运行引擎的产品层胶水：Blockly XML 桥（P3 阶段 R1）",
-  "main": "src/index.ts",
-  "types": "src/index.ts",
-  "exports": {
-    ".": "./src/index.ts"
-  }
+    "name": "@tesslo/runtime",
+    "version": "0.1.0",
+    "private": true,
+    "description": "Tesslo 引擎侧产品胶水：wasm 会话与帧解码、显示列表解码、.sb3/.tess 编解码",
+    "license": "AGPL-3.0-only",
+    "type": "module",
+    "main": "src/index.ts",
+    "types": "src/index.ts",
+    "exports": {
+        ".": "./src/index.ts"
+    },
+    "dependencies": {
+        "jszip": "3.10.2"
+    }
 }

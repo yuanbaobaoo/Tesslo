@@ -26,14 +26,14 @@
   槽位编辑持久化；吸附插入/删除/撤销；控制分类（含遗留积木与计数器）可见。
 - 渲染：ArkWeb 上 `webgl`/`webgl2` 均创建失败，回退 `canvas2d`，功能正常。
 - 常用命令：
-  ```bash
-  export OHOS_NDK_HOME=<sdk>/default/openharmony
-  pnpm build:ui
-  node scripts/build-desktop-ohos.mts
-  hdc -t 127.0.0.1:5555 install -r apps/desktop/gen/ohos/entry/build/default/outputs/default/entry-default-signed.hap
-  hdc -t 127.0.0.1:5555 shell aa force-stop com.tesslo.desktop
-  hdc -t 127.0.0.1:5555 shell aa start -b com.tesslo.desktop -a EntryAbility
-  ```
+    ```bash
+    export OHOS_NDK_HOME=<sdk>/default/openharmony
+    pnpm build:ui
+    node scripts/build-desktop-ohos.mts
+    hdc -t 127.0.0.1:5555 install -r apps/desktop/gen/ohos/entry/build/default/outputs/default/entry-default-signed.hap
+    hdc -t 127.0.0.1:5555 shell aa force-stop com.tesslo.desktop
+    hdc -t 127.0.0.1:5555 shell aa start -b com.tesslo.desktop -a EntryAbility
+    ```
 
 ## 待办（优先级从高到低）
 

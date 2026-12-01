@@ -4,105 +4,97 @@
 
 <h3 align="center">Scratch 兼容的积木式编程编辑器 · 运行在 HarmonyOS 上</h3>
 
-**Tesslo**（/ˈtes.loʊ/）是一个非官方的、与 Scratch 兼容的积木式编程编辑器，
-为 HarmonyOS 平台重新移植与打包：Scratch 编辑器以 Web 应用运行在系统 ArkWeb 中，
-平台能力（窗口、文件、蓝牙、素材服务）由 ArkTS 提供，最终产物是一个 HAP。
-编辑体验与 Scratch Desktop 保持一致，并内置设备端 Scratch Link，可直连
-micro:bit、LEGO WeDo 2.0 等蓝牙外设。
+**Tesslo**（/ˈtes.loʊ/）是一个非官方的、与 Scratch 兼容的积木式编程编辑器。
+前端是一份 Vue 3 + TypeScript 应用，壳统一用 Tauri：桌面三系统直接打包，
+鸿蒙经 Tauri-OHOS 生成 ArkTS 工程后出 HAP。运行作品的是自研 Rust 引擎，
+scratch-vm 不再是运行时依赖。工具链入口是 **pnpm + Node**。
 
-名称一句话由来：Tesslo 的词干取自拉丁语 *tessera*（镶嵌工艺中的方形小拼块），
-取“小拼块拼合成完整作品”之意；词尾 *-lo* 为品牌构词后缀，不承载独立语义。
+名称一句话由来：Tesslo 的词干取自拉丁语 _tessera_（镶嵌工艺中的方形小拼块），
+取“小拼块拼合成完整作品”之意；词尾 _-lo_ 为品牌构词后缀，不承载独立语义。
 
 ## 特性
 
-- **Scratch 兼容编辑器**：`scratch-gui`、`scratch-vm`、`scratch-blocks` 等
-  完整源码内嵌于仓库，编辑器行为与 Scratch 一致，支持角色、造型、声音与扩展。
-- **纯 ArkWeb 宿主**：不包含 Electron 运行时，Web 内容运行在系统 ArkWeb 中，
-  包体与启动链路更小。
-- **离线素材库**：角色/造型/背景/声音库由设备端 HTTP 服务提供，无外网依赖。
-- **设备端 Scratch Link**：C# Scratch Link 以 NativeAOT 运行于 HAP 内，
-  配合 ArkTS 蓝牙桥连接 micro:bit、WeDo 2.0 等外设；蓝牙权限仅在真正
-  扫描/连接时向用户申请。
-- **环境自愈与可复现构建**：`pnpm install` 检测缺失工具链并按需下载
-  （哈希锁定），从编辑器源码到 HAP/App 全流程脚本化。
+- **自研运行引擎（Rust）**：项目模型、调度、原语、编译执行体与帧协议全部在
+  `packages/engine`，以 wasm32 跑在 WebView 内，另有原生 CLI 供差分与基准。
+- **兼容官方文件**：`.sb3` / `project.json` 双向、素材按 `md5.ext` 内容寻址、
+  官方 opcode 语义与扩展 ABI；Tesslo 私有积木在官方 Scratch 里表现为灰块。
+- **一份前端，多壳承载**：`apps/ui` 同时供 Tauri 桌面、鸿蒙 HAP 与浏览器调试
+  使用；壳只提供窗口、文件、蓝牙与生命周期能力。
+- **离线素材库**：角色 / 背景 / 造型 / 声音全部随包提供，选择器支持搜索，
+  无外网依赖。
+- **外设**：Rust `link-engine` 收敛 Scratch Link 协议，鸿蒙侧经 ArkTS 蓝牙桥
+  连接 micro:bit、LEGO WeDo 2.0 等设备。
 
 ## 环境要求
 
-| 项目 | 版本 / 要求 | 用途 |
-| --- | --- | --- |
-| 目标系统 | HarmonyOS 7（API 26，`compatibleSdkVersion 26.0.0`） | HAP 运行环境 |
-| 构建主机 | macOS 14+（Apple Silicon）或 Linux x64 | Intel mac 与 Windows 不支持 |
-| Node.js | ≥ 20（CI 使用 22） | workspace 与构建脚本 |
-| pnpm | 11.21.0 | 包管理与脚本入口 |
-| JDK | 17+（手动安装，建议 [Temurin](https://adoptium.net/)） | hvigor 打包/签名（Java 实现） |
-| HarmonyOS CLT / .NET SDK / runtime pack / devecocli | 由 `pnpm install` 自动检测 | 本机已有则直接用 |
+| 项目                                   | 版本 / 要求                                             | 用途                                   |
+| -------------------------------------- | ------------------------------------------------------- | -------------------------------------- |
+| 构建主机                               | macOS（Apple Silicon）或 Linux x64                      | —                                      |
+| Node.js                                | ≥ 24                                                    | workspace 与构建脚本（原生执行 `.ts`） |
+| pnpm                                   | 12.25.1                                                 | 包管理、脚本入口、打包与发布           |
+| oxlint + oxfmt                         | 随 `pnpm install` 安装                                  | lint 与格式化                          |
+| Rust                                   | 由 `rust-toolchain.toml` 固定（含 `rustfmt`、`clippy`） | 引擎、wasm、Tauri 宿主                 |
+| Rust targets                           | `wasm32-unknown-unknown`、`aarch64-unknown-linux-ohos`  | 页面内运行时、鸿蒙动态库               |
+| HarmonyOS Command Line Tools（API 26） | 出 HAP 时需要                                           | NDK、hvigor、hdc                       |
+| JDK 21                                 | 出 HAP 时需要                                           | hvigor 打包与签名                      |
 
-除 Node、pnpm、JDK 外的构建依赖**无需手动安装**：`pnpm install` 会探测
-CLT（hvigor/hdc/Native SDK）、.NET SDK 9.0.104、ohos-net runtime pack 与
-devecocli，缺失时询问确认（y/N）后下载到仓库内 `.toolchain/`，版本与
-SHA-256 锁定在 `scripts/toolchain.lock.json`。在 `.env` 显式声明路径的组件
-只校验、绝不自动下载。体检表：`pnpm env:status`。不需要安装 DevEco Studio。
+缺失的鸿蒙工具链由 `pnpm install` 的 postinstall 探测；在 `.env` 显式声明路径的
+组件只校验、不自动下载。体检表：`pnpm env:status`。
 
 ## 仓库结构
 
 ```text
+apps/
+├─ ui/                 Vue 3 + TS 编辑器 / 播放器 / 作品库（Vite）
+└─ desktop/            Tauri 2 宿主（Rust，独立 Cargo 工作区）
+   └─ gen/ohos/        Tauri-OHOS 生成的 ArkTS 工程（生成物，不手改）
 packages/
-├── scratch-gui/ scratch-vm/ scratch-blocks/ scratch-render/ ...
-└── scratch-link/              Scratch Link（common + OHOS 平台实现 + ohos-net 工具链）
-apps/tesslo/
-├── assets/fetched/            离线素材（1328 个文件，已入库）
-├── web/                       Scratch 编辑器 Web 入口与 webpack 打包
-├── entry/                     HAP entry 模块（ArkTS：ArkWeb、BLE 桥、素材服务）
-└── AppScope/                  HAP 应用配置
-scripts/                       构建、HAP、C# Link、设备脚本
-tests/                         Link 协议一致性测试
-docs/                          架构、移植、构建与真机验证文档
-.github/workflows/             Test 与 OHOS HAP CI
+├─ engine/             Rust 引擎：模型 / 调度 / 原语 / 编译 / 渲染 / 积木 /
+│                      画板 / SVG / 音频 + wasm ABI（唯一 wasm 产物）
+├─ host/               Rust 宿主能力：项目库 / 素材寻址 / Link 协议
+├─ runtime/            TS 引擎胶水：wasm 会话与帧解码 + .sb3/.tess 编解码
+└─ platform-adapter/   TS 宿主桥（唯一允许 import Tauri 的包）
+resources/
+├─ media/              离线素材源（内容寻址，构建时同步进 UI）
+└─ library-meta/       素材清单
+scripts/               构建与工具链脚本
+tests/                 跨包测试、语料与金标准快照
+docs/                  架构、构建、验证与迭代方案
 ```
 
-构建产物与外部依赖不提交：
+不提交的生成物：`apps/ui/public/wasm/`（由 `pnpm build:wasm` 生成）、
+`apps/ui/public/library/`（由 `pnpm sync:media-library` 生成）、`.toolchain/`、
+`apps/desktop/gen/ohos/build-profile.json5` 等。
 
-- `apps/tesslo/entry/src/main/resources/rawfile/`：由 `pnpm build:hap` 生成，
-  包含 Web bundle 和硬链接进来的离线素材；
-- `.toolchain/` 与 `.env.toolchain`：环境自愈下载的工具链与生成的路径配置；
-- `packages/scratch-link/ohos-net/runtime/`：NativeAOT runtime pack，从
-  Release `tools` 下载；
-- `apps/tesslo/entry/libs/`、`*.hap`、`*.app`、`node_modules/`、`oh_modules/` 等。
-
-## 快速开始
-
-前置条件见上方「环境要求」（Apple Silicon mac / Linux x64 + Node + JDK）。
+## 常用命令
 
 ```sh
-git clone https://github.com/yuanbaobaoo/Tesslo && cd Tesslo
-pnpm install               # 依赖 + 环境自愈：缺失工具链确认后自动下载
-pnpm build:hap             # 全链：编辑器 → Web → C# Link → 未签名 HAP（--signed 调试签名）
-pnpm build:app             # 全链 → 上架 App 包（release 模式 + release 签名）
-pnpm dev:ohos -- --device <serial>   # 安装到设备并启动
+pnpm install        # 依赖 + 缺失工具链探测
+pnpm lint           # oxfmt --check + oxlint + 包边界检查
+pnpm format         # 写入格式化（oxfmt）
+pnpm test           # 类型检查 + TS 测试 + cargo fmt/clippy/test + wasm 测试
+pnpm build:ui       # 核心 wasm + 素材库 → 构建 Vue
+pnpm build:wasm     # 只重建核心 wasm（改 Rust 后）
+pnpm check:core     # cargo fmt --check / clippy -D warnings / test
+pnpm build:ohos     # 生成并编译鸿蒙工程，产出 HAP
 ```
 
-单独构建与更多命令（`build:hap` / `build:app` / `env:status` /
-`env:install` 等）见 [构建与打包](docs/build.md)。修改
-`packages/scratch-gui` 源码后需重新执行 `pnpm build:gui`，再
-`pnpm build:web` 与 `pnpm build:hap`。
+完整命令、HAP 产物路径与安装步骤见 [构建与打包](docs/build.md)。
 
 ## 文档
 
-| 文档 | 内容 |
-| --- | --- |
-| [架构](docs/architecture.md) | 分层、进程、端口与启动链路 |
-| [编辑器移植](docs/editor-port.md) | Scratch 源码内嵌、构建顺序、离线素材 |
-| [ArkWeb 宿主](docs/arkweb-host.md) | ArkWeb 页面、能力边界与离线素材服务 |
-| [Scratch Link 移植](docs/link-port.md) | C# Link、NativeAOT、NAPI、BLE 桥 |
-| [构建与打包](docs/build.md) | pnpm 脚本、HAP 结构、签名与离线构建 |
-| [发布签名](docs/release-signing.md) | 上架签名材料、流程、安全模型与排查 |
-| [真机验证](docs/device-testing.md) | 安装、日志、Link 与模拟外设验证 |
-| [迭代路线图](docs/roadmap.md) | 差异化方向、技术方案与版本节奏 |
+| 文档                                         | 内容                           |
+| -------------------------------------------- | ------------------------------ |
+| [构建与打包](docs/build.md)                  | 依赖、命令、HAP 结构与安装     |
+| [发布签名](docs/release-signing.md)          | 上架签名材料、流程与排查       |
+| [迭代路线图](docs/roadmap.md)                | 定位、迭代总览与优先级         |
+| [迭代方案索引](docs/plans/README.md)         | P1–P6 各方案                   |
+| [引擎架构（P3）](docs/plans/P3-engine.md)    | 自研运行引擎、帧协议与兼容契约 |
+| [仓库结构收敛](docs/plans/repo-structure.md) | 包边界、产物边界与工具链演进   |
 
 ## 许可
 
-Tesslo 基于 Scratch（[scratch-gui](https://github.com/scratchfoundation/scratch-gui)
-等）衍生，以 **AGPL-3.0-only** 协议开源。
+Tesslo 衍生自 Scratch，以 **AGPL-3.0-only** 协议开源。
 
 - 仓库：<https://github.com/yuanbaobaoo/Tesslo>
 - Powered by Scratch

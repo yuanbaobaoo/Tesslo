@@ -3,10 +3,14 @@
 // 素材来源由装配层决定（浏览器里是静态文件，Tauri 里是项目库命令）；
 // 皮肤与音频都从这里取，避免各自散写加载逻辑。
 
-/** 素材加载函数。 */
+/**
+ * 素材加载函数。
+ */
 export type AssetLoader = (md5ext: string) => Promise<ArrayBuffer>;
 
-/** 扩展名 → MIME（与素材服务/项目库一致）。 */
+/**
+ * 扩展名 → MIME（与素材服务/项目库一致）。
+ */
 const MIME: Readonly<Record<string, string>> = {
     png: 'image/png',
     jpg: 'image/jpeg',
@@ -30,11 +34,17 @@ export const mimeOf = (md5ext: string): string => {
     return MIME[extension] ?? 'application/octet-stream';
 };
 
-/** 带缓存的素材表。 */
+/**
+ * 带缓存的素材表。
+ */
 export class AssetCache {
-    /** 加载函数。 */
+    /**
+     * 加载函数。
+     */
     private readonly loader: AssetLoader;
-    /** 已加载的字节。 */
+    /**
+     * 已加载的字节。
+     */
     private readonly cache = new Map<string, ArrayBuffer>();
 
     /**

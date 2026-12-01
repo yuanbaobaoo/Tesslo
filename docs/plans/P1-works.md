@@ -2,12 +2,12 @@
 
 > 优先级 1 · 规模 L（4–8 周） · 前置：无
 > · 状态：已交付（2026-11-24 真机验收，HAD-W32）；验收标准全部通过，
->   遗留项见文内 ⏳ / ☐ 标记
+> 遗留项见文内 ⏳ / ☐ 标记
 > · 后续（见 [P3-features.md](P3-features.md)）：P3 不替换本文的快照
->   设计——没有 Git 的作品照旧。只有目录里含 `.git` 的作品（Git 项目）
->   不再生成快照，历史交给用户自己的 Git。P3 还会把 `project.json`
->   改为缩进格式落盘（内容不变），本文"一字不动"的说法届时以 P3
->   为准
+> 设计——没有 Git 的作品照旧。只有目录里含 `.git` 的作品（Git 项目）
+> 不再生成快照，历史交给用户自己的 Git。P3 还会把 `project.json`
+> 改为缩进格式落盘（内容不变），本文"一字不动"的说法届时以 P3
+> 为准
 > · 故事线：**打开见作品，存得下、悔得了、带得走**
 
 ## 目标
@@ -21,9 +21,9 @@
 3. **存得下 / 悔得了**：本地作品库 + 快照式版本历史，杀进程不丢，
    一键回滚；
 4. **带得走**：导出三种产物——
-   - `.tess` 工程文件（自有格式，**默认**）
-   - `.sb3` 工程文件（Scratch 互通格式）
-   - `.html` 执行文件（单文件、只读播放、双击即玩）
+    - `.tess` 工程文件（自有格式，**默认**）
+    - `.sb3` 工程文件（Scratch 互通格式）
+    - `.html` 执行文件（单文件、只读播放、双击即玩）
 
 ## 文件模型（本迭代最重要的决策）
 
@@ -83,21 +83,21 @@
 
 ### 与 .sb3 / .html 的关系
 
-| 文件 | 角色 | 说明 |
-| --- | --- | --- |
-| `.tess` | 工程文件（默认导出） | 完整 Tesslo 数据 |
-| `.sb3` | 工程文件（互通导出） | 纯净 sb3 + 静默内嵌 tesslo.json zip 成员：官方 Scratch 忽略未知成员，导回 Tesslo 时专属数据完整恢复 |
-| `.html` | 执行文件（导出产物） | player 引擎 + 项目 + 全素材 dataURI 内联，只读播放 |
+| 文件    | 角色                 | 说明                                                                                                |
+| ------- | -------------------- | --------------------------------------------------------------------------------------------------- |
+| `.tess` | 工程文件（默认导出） | 完整 Tesslo 数据                                                                                    |
+| `.sb3`  | 工程文件（互通导出） | 纯净 sb3 + 静默内嵌 tesslo.json zip 成员：官方 Scratch 忽略未知成员，导回 Tesslo 时专属数据完整恢复 |
+| `.html` | 执行文件（导出产物） | player 引擎 + 项目 + 全素材 dataURI 内联，只读播放                                                  |
 
 ### 兼容矩阵（"100% 兼容原生 sb3"的精确含义）
 
-| 流向 | 结果 |
-| --- | --- |
-| Tesslo → 导出 .sb3 → 官方 Scratch 打开 | ✅ 核心内容 100% 可编辑可运行；Tesslo 专属积木显示为灰块（非官方扩展通行表现）；附加区被忽略 |
-| 官方 .sb3 → 导入 Tesslo | ✅ 完全兼容，入库转为 .tess |
-| .tess → 导回 Tesslo | ✅ 完整恢复（含设置与元数据） |
-| Tesslo .sb3 经官方 Scratch 编辑重存再回 | ⚠️ 附加区/专属积木不保证保留 → 降级为纯 Scratch 项目打开并提示，不崩溃 |
-| .tess → 官方 Scratch | ❌ 不支持（自有格式，改后缀为 .zip 也不可读 project.json 位置差异）——需要互通时导出 .sb3 |
+| 流向                                    | 结果                                                                                         |
+| --------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Tesslo → 导出 .sb3 → 官方 Scratch 打开  | ✅ 核心内容 100% 可编辑可运行；Tesslo 专属积木显示为灰块（非官方扩展通行表现）；附加区被忽略 |
+| 官方 .sb3 → 导入 Tesslo                 | ✅ 完全兼容，入库转为 .tess                                                                  |
+| .tess → 导回 Tesslo                     | ✅ 完整恢复（含设置与元数据）                                                                |
+| Tesslo .sb3 经官方 Scratch 编辑重存再回 | ⚠️ 附加区/专属积木不保证保留 → 降级为纯 Scratch 项目打开并提示，不崩溃                       |
+| .tess → 官方 Scratch                    | ❌ 不支持（自有格式，改后缀为 .zip 也不可读 project.json 位置差异）——需要互通时导出 .sb3     |
 
 执行文件边界：.html 无 ArkTS 宿主，若含 Tesslo 专属积木（P4 后
 才可能出现），走浏览器原生 API 降级或提示。P1 阶段全是官方积木，
@@ -115,26 +115,26 @@
   路径，P1 首周 spike 验证 ArkWeb 表现；不过则临时回落 legacy
   `AppStateHOC` 挂载，仅挂载方式差异，产品层代码不变）
 - 列表项：缩略图 + 名称 + 更新时间 + 位置标记（库内 / 自定义目录）
-  - 封面区 = 项目舞台截图：保存时用 `vm.renderer.requestSnapshot` 截取，
-    缩放到 320×240 JPEG 写入 `tesslo.json.thumbnail`（无缩略图的旧项目
-    显示项目名首字兜底，不再用网格占位）
-  - **整张卡片即"打开"**（名称行右侧有轻量进入箭头，PC hover 有"打开作品"
-    提示），不再额外放"打开"按钮；底部只保留轻量操作：
-    导出 / 历史 / 更多（文字 + 线性 SVG 图标，不用彩色 emoji）
-  - 「更多」收纳收藏/取消收藏、重命名、复制、删除（图标+文字）；
-    缺失项目底部只保留「更多」（点击卡片即重新关联）
-  - PC（hover:hover + pointer:fine）：hover 浮起 + "更多"锚定下拉菜单；
-    触屏（无 hover）：操作 ≥48px，"更多"变为底部动作面板（遮罩/大行高），
-    不依赖任何 hover 反馈
-  - 收藏状态用缩略图角标「已收藏」展示；操作统一在"更多"菜单
+    - 封面区 = 项目舞台截图：保存时用 `vm.renderer.requestSnapshot` 截取，
+      缩放到 320×240 JPEG 写入 `tesslo.json.thumbnail`（无缩略图的旧项目
+      显示项目名首字兜底，不再用网格占位）
+    - **整张卡片即"打开"**（名称行右侧有轻量进入箭头，PC hover 有"打开作品"
+      提示），不再额外放"打开"按钮；底部只保留轻量操作：
+      导出 / 历史 / 更多（文字 + 线性 SVG 图标，不用彩色 emoji）
+    - 「更多」收纳收藏/取消收藏、重命名、复制、删除（图标+文字）；
+      缺失项目底部只保留「更多」（点击卡片即重新关联）
+    - PC（hover:hover + pointer:fine）：hover 浮起 + "更多"锚定下拉菜单；
+      触屏（无 hover）：操作 ≥48px，"更多"变为底部动作面板（遮罩/大行高），
+      不依赖任何 hover 反馈
+    - 收藏状态用缩略图角标「已收藏」展示；操作统一在"更多"菜单
 - **新建项目对话框**（名称 + 存储位置同一表单，无"下一步"）：
-  - 作品名输入框；位置二选一：
-    - 默认位置（库内，自动建目录）
-    - 自定义目录：`DocumentViewPicker` 目录选择（selectMode=FOLDER）→
-      **校验必须为空目录**（转 FileUri.path 后 listFile）→
-      `fileShare.persistPermission` 持久化授权（失败则明确拒绝）
-  - 目录不合法（非空/无权限）用 **AlertDialog 弹窗**提示，且
-    **新建表单不关闭**（保留已填名称与已选目录），可直接重选后重试
+    - 作品名输入框；位置二选一：
+        - 默认位置（库内，自动建目录）
+        - 自定义目录：`DocumentViewPicker` 目录选择（selectMode=FOLDER）→
+          **校验必须为空目录**（转 FileUri.path 后 listFile）→
+          `fileShare.persistPermission` 持久化授权（失败则明确拒绝）
+    - 目录不合法（非空/无权限）用 **AlertDialog 弹窗**提示，且
+      **新建表单不关闭**（保留已填名称与已选目录），可直接重选后重试
 - 全局错误呈现：一律 `AlertDialog`（标题 + 文案），不使用页面内横幅；
   保存/导出/删除/快照等操作失败同样弹窗反馈
 - 导入：接受 `.tess` 与 `.sb3`（ArkWeb 文件选择器 → 入库）
@@ -147,23 +147,23 @@
 
 - 回环 HTTP JSON 服务，`Ports.ets` 登记
   `PROJECT_SERVER_PORT = 20117`：
-  - `GET /projects`（注册表列表）、`POST /projects`
-    （新建：{name, customDirUri?}，校验空目录 + 持久授权）、
-    `POST /projects/find`（导入去重：projectId / 内容指纹）、
-    `GET/PUT /projects/:id`（读/存工作区 bundle：
-    tesslo.json + project.json + assets）、
-    `GET /projects/:id/legacy`（旧 .tess 迁移读取）、
-    `DELETE /projects/:id`（询问是否连目录删除，递归删除）、
-    `PUT /projects/:id/meta`（重命名/收藏）、
-    `GET /projects/:id/snapshots`（新目录快照 + 旧 .tess 快照）、
-    `GET /projects/:id/snapshots/:snap`（快照内容，回滚在客户端合成
-    后经 PUT 保存）、
-    `POST /projects/:id/relink`（重新关联目录）、
-    `POST /projects/:id/duplicate`（复制到默认库位置）、
-    `POST /projects/:id/export-html`（宿主侧组装单文件 HTML 并弹保存选择器）、
-    `POST /pick-dir`（目录选择器 + 持久授权）、
-    `POST /download`（页面组装的导出产物落用户目录）；
-    导入无独立端点——`.tess` / `.sb3` 由 web 侧 `@tesslo/formats` 解析后经新建 + PUT 入库
+    - `GET /projects`（注册表列表）、`POST /projects`
+      （新建：{name, customDirUri?}，校验空目录 + 持久授权）、
+      `POST /projects/find`（导入去重：projectId / 内容指纹）、
+      `GET/PUT /projects/:id`（读/存工作区 bundle：
+      tesslo.json + project.json + assets）、
+      `GET /projects/:id/legacy`（旧 .tess 迁移读取）、
+      `DELETE /projects/:id`（询问是否连目录删除，递归删除）、
+      `PUT /projects/:id/meta`（重命名/收藏）、
+      `GET /projects/:id/snapshots`（新目录快照 + 旧 .tess 快照）、
+      `GET /projects/:id/snapshots/:snap`（快照内容，回滚在客户端合成
+      后经 PUT 保存）、
+      `POST /projects/:id/relink`（重新关联目录）、
+      `POST /projects/:id/duplicate`（复制到默认库位置）、
+      `POST /projects/:id/export-html`（宿主侧组装单文件 HTML 并弹保存选择器）、
+      `POST /pick-dir`（目录选择器 + 持久授权）、
+      `POST /download`（页面组装的导出产物落用户目录）；
+      导入无独立端点——`.tess` / `.sb3` 由 web 侧 `@tesslo/formats` 解析后经新建 + PUT 入库
 - 写入原子性：临时文件 + rename（同目录内，保证原子）
 - 外部目录 IO 一律 try-catch 出结构化错误（只读 / 已拔出 / 无授权），
   不让单个坏项目拖垮列表页
@@ -172,18 +172,18 @@
 
 - 实现 `TessloStorage implements GUIConfig['storage']`
   （上游接口见 `scratch-gui/src/gui-config.ts`）：
-  - `saveProject(projectId, vmState, params)` → `ProjectStore.save`
-    写目录工作区 bundle（tesslo.json + project.json + assets；vmState 即序列化项目）
-  - `scratchStorage` 配 WebStorageHelper 同语义的 AssetStore
-    （素材仍走 20114）
-  - 以 `storage` prop 注入 GUI（legacy 路径同样生效，
-    `containers/gui.jsx:57`），gui 内部零改动
+    - `saveProject(projectId, vmState, params)` → `ProjectStore.save`
+      写目录工作区 bundle（tesslo.json + project.json + assets；vmState 即序列化项目）
+    - `scratchStorage` 配 WebStorageHelper 同语义的 AssetStore
+      （素材仍走 20114）
+    - 以 `storage` prop 注入 GUI（legacy 路径同样生效，
+      `containers/gui.jsx:57`），gui 内部零改动
 - 新增 `packages/platform-adapter`（协议版本随接口变更递增，见
-  [IDE 架构](../ide-architecture.md) §8）、`packages/formats`、`packages/state` 与
+  [IDE 架构](../archive/ide-architecture.md) §8）、`packages/formats`、`packages/state` 与
   `packages/app`（Launcher 落于此），adapter 有 harmony + browser 双实现
 - 导出菜单（编辑器内 + 列表页）：
-  - 导出工程文件 → 格式选择（**默认 .tess**，可选 .sb3）
-  - 导出执行文件（.html）
+    - 导出工程文件 → 格式选择（**默认 .tess**，可选 .sb3）
+    - 导出执行文件（.html）
 
 ### 版本历史 UI
 
@@ -380,16 +380,16 @@ Launcher 与作品库：
 设备 HAD-W32（HarmonyOS 7.0.0.115），dev 构建。"修复前"为 11-20 的 v1.1.2 代码。
 夹具：60 角色 × 约 400 积木（项目 JSON 约 3.7MB）+ 若干素材；耗时含 hdc 转发链路。
 
-| 场景 | 修复前 | 修复后 |
-| --- | --- | --- |
-| 导出 HTML：10MB 素材（产物 27MB） | 组装 375ms | 182–196ms |
-| 导出 HTML：30MB 素材（产物 55MB） | **ArkTS 堆 OOM，应用被系统杀掉** | 338–374ms |
-| 导出 HTML：40MB 素材、含单个 20MB 文件（产物 69MB） | — | 334ms |
-| 保存（PUT）：17.6MB 请求体 | 30–35s（主线程全程被占） | 1.5s |
-| 保存（PUT）：43.7MB 请求体 | 185s（远超页面 30s 保存超时） | 3.9s |
-| 打开作品（GET bundle）：30MB 素材（响应 45.7MB） | **OOM，应用被杀** | 1.9s |
-| 打开作品：40MB 素材、含跨 3MB 分块的大文件（响应 59.6MB） | — | 2.4s |
-| 合规的 30MB 作品在真实编辑器里打开 / 保存 / 返回 | 打开即崩 | 打开 4.1s（61 角色），保存与返回自动保存正常 |
+| 场景                                                      | 修复前                           | 修复后                                       |
+| --------------------------------------------------------- | -------------------------------- | -------------------------------------------- |
+| 导出 HTML：10MB 素材（产物 27MB）                         | 组装 375ms                       | 182–196ms                                    |
+| 导出 HTML：30MB 素材（产物 55MB）                         | **ArkTS 堆 OOM，应用被系统杀掉** | 338–374ms                                    |
+| 导出 HTML：40MB 素材、含单个 20MB 文件（产物 69MB）       | —                                | 334ms                                        |
+| 保存（PUT）：17.6MB 请求体                                | 30–35s（主线程全程被占）         | 1.5s                                         |
+| 保存（PUT）：43.7MB 请求体                                | 185s（远超页面 30s 保存超时）    | 3.9s                                         |
+| 打开作品（GET bundle）：30MB 素材（响应 45.7MB）          | **OOM，应用被杀**                | 1.9s                                         |
+| 打开作品：40MB 素材、含跨 3MB 分块的大文件（响应 59.6MB） | —                                | 2.4s                                         |
+| 合规的 30MB 作品在真实编辑器里打开 / 保存 / 返回          | 打开即崩                         | 打开 4.1s（61 角色），保存与返回自动保存正常 |
 
 对应的修复（前三项都是"分段处理、内存与作品大小无关"，产物与旧实现逐字节一致）：
 

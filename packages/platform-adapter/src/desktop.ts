@@ -29,7 +29,9 @@ export async function hostInfo(): Promise<HostInfo> {
     return await invoke<HostInfo>('host_info');
 }
 
-/** 项目摘要（与 Rust `ProjectSummary` 同形）。 */
+/**
+ * 项目摘要（与 Rust `ProjectSummary` 同形）。
+ */
 export interface DesktopProjectSummary {
     readonly id: string;
     readonly name: string;
@@ -38,11 +40,15 @@ export interface DesktopProjectSummary {
     readonly missing: boolean;
     readonly favorite: boolean;
     readonly thumbnail?: string | null;
-    /** 角色数（targets 去舞台；工程缺失时缺省，列表页"N 个角色"用）。 */
+    /**
+     * 角色数（targets 去舞台；工程缺失时缺省，列表页"N 个角色"用）。
+     */
     readonly spriteCount?: number | null;
 }
 
-/** 项目元数据（`tesslo.json`）。 */
+/**
+ * 项目元数据（`tesslo.json`）。
+ */
 export interface DesktopProjectMeta {
     readonly formatVersion: number;
     readonly projectId: string;
@@ -51,32 +57,54 @@ export interface DesktopProjectMeta {
     readonly updatedAt: string;
     readonly thumbnail?: string | null;
     readonly author?: string;
-    /** 操作说明（详情页"说明"tab；旧项目缺省）。 */
+    /**
+     * 操作说明（详情页"说明"tab；旧项目缺省）。
+     */
     readonly instructions?: string | null;
-    /** 是否点赞（本地状态）。 */
+    /**
+     * 是否点赞（本地状态）。
+     */
     readonly liked?: boolean;
-    /** 本地浏览计数。 */
+    /**
+     * 本地浏览计数。
+     */
     readonly views?: number;
-    /** 母项目 ID（由复制而来；原创作品缺省）。 */
+    /**
+     * 母项目 ID（由复制而来；原创作品缺省）。
+     */
     readonly remixOf?: string | null;
-    /** 由本作品复制（改编）出的作品数。 */
+    /**
+     * 由本作品复制（改编）出的作品数。
+     */
     readonly remixCount?: number;
 }
 
-/** 读到的工程内容（不含素材字节）。 */
+/**
+ * 读到的工程内容（不含素材字节）。
+ */
 export interface DesktopProjectBundle {
     readonly meta: DesktopProjectMeta;
     readonly project: Record<string, unknown>;
 }
 
-/** 快照条目。 */
-/** 发现到的 BLE 外设。 */
+/**
+ * 快照条目。
+ */
+/**
+ * 发现到的 BLE 外设。
+ */
 export interface LinkDevice {
-    /** 平台外设 ID。 */
+    /**
+     * 平台外设 ID。
+     */
     readonly peripheralId: string;
-    /** 广播名。 */
+    /**
+     * 广播名。
+     */
     readonly name: string;
-    /** 信号强度。 */
+    /**
+     * 信号强度。
+     */
     readonly rssi?: number;
 }
 
@@ -85,13 +113,19 @@ export interface DesktopProjectSnapshot {
     readonly updatedAt: string;
 }
 
-/** 桌面壳的项目库能力（UI 唯一入口）。 */
+/**
+ * 桌面壳的项目库能力（UI 唯一入口）。
+ */
 export interface DesktopProjectHost {
     storageRoot(): Promise<string>;
     list(): Promise<DesktopProjectSummary[]>;
     create(name: string, project: Record<string, unknown>): Promise<DesktopProjectSummary>;
     read(id: string): Promise<DesktopProjectBundle>;
-    save(id: string, project: Record<string, unknown>, thumbnail?: string | null): Promise<DesktopProjectSummary>;
+    save(
+        id: string,
+        project: Record<string, unknown>,
+        thumbnail?: string | null
+    ): Promise<DesktopProjectSummary>;
     asset(id: string, md5ext: string): Promise<ArrayBuffer>;
     writeAsset(id: string, md5ext: string, bytes: ArrayBuffer): Promise<void>;
     assets(id: string): Promise<string[]>;
@@ -123,7 +157,7 @@ const unsupported = (): never => {
  * 把 ArrayBuffer 转成 base64（分块，避免大数组展开爆栈）。
  *
  * @param bytes - 字节。
- * @returns base64 文本。
+ * @returns Base64 文本。
  */
 const toBase64 = (bytes: ArrayBuffer): string => {
     const view = new Uint8Array(bytes);
@@ -135,7 +169,9 @@ const toBase64 = (bytes: ArrayBuffer): string => {
     return btoa(chunks.join(''));
 };
 
-/** Tauri 壳的项目库实现。 */
+/**
+ * Tauri 壳的项目库实现。
+ */
 export const desktopProjects: DesktopProjectHost = {
     storageRoot: async () => {
         if (!isTauriHost()) return unsupported();

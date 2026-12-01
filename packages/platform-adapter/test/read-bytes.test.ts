@@ -89,7 +89,10 @@ test('saveProject：bundle 素材编码为 base64 并请求 PUT', async () => {
         assets: [{md5ext, bytes: sampleBytes.slice().buffer}]
     });
     assert.equal(saved.id, 'p-1');
-    assert.ok(calls.some(url => url.endsWith('/projects/p-1')), '请求了保存端点');
+    assert.ok(
+        calls.some(url => url.endsWith('/projects/p-1')),
+        '请求了保存端点'
+    );
 });
 
 test('pickProjectDir：解开 {dirUri, persisted} 信封', async () => {
@@ -126,5 +129,8 @@ test('exportHtmlProject：请求宿主侧组装端点并按 void 成功', async 
         assert.fail('harmony 实现应提供 exportHtmlProject');
     }
     await assert.doesNotReject(exportHtml('p-1'));
-    assert.ok(calls.some(url => url.endsWith('/projects/p-1/export-html')), '请求了 HTML 导出端点');
+    assert.ok(
+        calls.some(url => url.endsWith('/projects/p-1/export-html')),
+        '请求了 HTML 导出端点'
+    );
 });

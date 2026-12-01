@@ -51,15 +51,19 @@ const LONG_PRESS_MS = 550;
 // 长按期间允许的移动半径（像素）
 const LONG_PRESS_SLOP = 10;
 
-/** 过滤 + 排序后的作品。 */
+/**
+ * 过滤 + 排序后的作品。
+ */
 const visibleItems = computed(() => {
     const keyword = query.value.trim().toLowerCase();
     const items = props.items
         .filter(item => !onlyFavorites.value || item.favorite)
         .filter(item => keyword === '' || item.name.toLowerCase().includes(keyword));
-    return [...items].sort((left, right) => sortMode.value === 'name'
-        ? left.name.localeCompare(right.name, 'zh-CN')
-        : right.updatedAt.localeCompare(left.updatedAt));
+    return [...items].sort((left, right) =>
+        sortMode.value === 'name'
+            ? left.name.localeCompare(right.name, 'zh-CN')
+            : right.updatedAt.localeCompare(left.updatedAt)
+    );
 });
 
 /**
@@ -78,12 +82,16 @@ const subtitle = (item: DesktopProjectSummary): string => {
         : `${date} 更新 · ${item.spriteCount} 个角色`;
 };
 
-/** 触发 .sb3/.tess 导入。 */
+/**
+ * 触发 .sb3/.tess 导入。
+ */
 const pickImport = (): void => {
     fileInput.value?.click();
 };
 
-/** 选择文件后交给父组件导入。 */
+/**
+ * 选择文件后交给父组件导入。
+ */
 const onImportFile = (event: Event): void => {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
@@ -144,15 +152,16 @@ const movePress = (event: PointerEvent): void => {
     if (pressTimer === null) {
         return;
     }
-    const moved = Math.abs(event.clientX - pressStart.x)
-        + Math.abs(event.clientY - pressStart.y);
+    const moved = Math.abs(event.clientX - pressStart.x) + Math.abs(event.clientY - pressStart.y);
     if (moved > LONG_PRESS_SLOP) {
         window.clearTimeout(pressTimer);
         pressTimer = null;
     }
 };
 
-/** 指针抬起 / 取消：结束长按计时。 */
+/**
+ * 指针抬起 / 取消：结束长按计时。
+ */
 const endPress = (): void => {
     if (pressTimer !== null) {
         window.clearTimeout(pressTimer);
@@ -160,7 +169,9 @@ const endPress = (): void => {
     }
 };
 
-/** 卡片被点开：长按弹出的菜单吞掉这一次点击。 */
+/**
+ * 卡片被点开：长按弹出的菜单吞掉这一次点击。
+ */
 const onCardClick = (id: string): void => {
     if (suppressClick) {
         suppressClick = false;
@@ -169,13 +180,17 @@ const onCardClick = (id: string): void => {
     emit('detail', id);
 };
 
-/** 关闭卡片菜单（两步删除的确认状态一并复位）。 */
+/**
+ * 关闭卡片菜单（两步删除的确认状态一并复位）。
+ */
 const closeMenu = (): void => {
     menuId.value = null;
     pendingDelete.value = null;
 };
 
-/** 菜单：复制作品（改编链接由宿主 duplicate 登记）。 */
+/**
+ * 菜单：复制作品（改编链接由宿主 duplicate 登记）。
+ */
 const duplicateFromMenu = (): void => {
     if (menuId.value === null) {
         return;
@@ -202,11 +217,7 @@ const removeOrConfirmFromMenu = (): void => {
 
 <template>
     <section class="site-page">
-        <SiteNav
-            @home="emit('home')"
-            @create="emit('create')"
-            @about="emit('about')"
-        />
+        <SiteNav @home="emit('home')" @create="emit('create')" @about="emit('about')" />
         <div class="projects-page">
             <header class="projects-head">
                 <h1>我的作品</h1>
@@ -216,17 +227,10 @@ const removeOrConfirmFromMenu = (): void => {
                         type="search"
                         placeholder="搜索作品"
                         aria-label="搜索作品"
-                    >
-                    <select
-                        v-model="sortMode"
-                        aria-label="排序"
-                    >
-                        <option value="recent">
-                            最近更新
-                        </option>
-                        <option value="name">
-                            名称
-                        </option>
+                    />
+                    <select v-model="sortMode" aria-label="排序">
+                        <option value="recent">最近更新</option>
+                        <option value="name">名称</option>
                     </select>
                     <button
                         type="button"
@@ -236,18 +240,10 @@ const removeOrConfirmFromMenu = (): void => {
                     >
                         只看收藏
                     </button>
-                    <button
-                        type="button"
-                        class="site-btn-light"
-                        @click="pickImport"
-                    >
+                    <button type="button" class="site-btn-light" @click="pickImport">
                         导入 .sb3/.tess
                     </button>
-                    <button
-                        type="button"
-                        class="site-btn-primary"
-                        @click="emit('create')"
-                    >
+                    <button type="button" class="site-btn-primary" @click="emit('create')">
                         新建作品
                     </button>
                     <input
@@ -256,26 +252,15 @@ const removeOrConfirmFromMenu = (): void => {
                         accept=".sb3,.tess,application/zip"
                         class="site-import-input"
                         @change="onImportFile"
-                    >
+                    />
                 </div>
             </header>
 
-            <p
-                v-if="props.failure"
-                class="projects-message projects-message--error"
-            >
+            <p v-if="props.failure" class="projects-message projects-message--error">
                 {{ props.failure }}
             </p>
-            <p
-                v-if="props.loading"
-                class="projects-message"
-            >
-                正在读取作品库…
-            </p>
-            <p
-                v-else-if="visibleItems.length === 0"
-                class="projects-message"
-            >
+            <p v-if="props.loading" class="projects-message">正在读取作品库…</p>
+            <p v-else-if="visibleItems.length === 0" class="projects-message">
                 {{ onlyFavorites ? '还没有收藏的作品。' : '还没有作品。新建一个开始吧。' }}
             </p>
 
@@ -290,27 +275,19 @@ const removeOrConfirmFromMenu = (): void => {
                     @pointerup="endPress"
                     @pointercancel="endPress"
                 >
-                    <button
-                        type="button"
-                        class="project-card__open"
-                        @click="onCardClick(item.id)"
-                    >
+                    <button type="button" class="project-card__open" @click="onCardClick(item.id)">
                         <span
                             class="project-card__cover"
                             :class="{'project-card__cover--neutral': !item.thumbnail}"
                         >
-                            <img
-                                v-if="item.thumbnail"
-                                :src="item.thumbnail"
-                                alt=""
-                            >
+                            <img v-if="item.thumbnail" :src="item.thumbnail" alt="" />
                         </span>
                         <h3>{{ item.name }}</h3>
                         <p>
-                            {{ subtitle(item) }}<span
-                                v-if="item.missing"
-                                class="project-card__missing"
-                            > · 文件缺失</span>
+                            {{ subtitle(item)
+                            }}<span v-if="item.missing" class="project-card__missing">
+                                · 文件缺失</span
+                            >
                         </p>
                     </button>
                     <button
@@ -324,11 +301,7 @@ const removeOrConfirmFromMenu = (): void => {
                     </button>
                 </li>
                 <li class="project-card project-card--new">
-                    <button
-                        type="button"
-                        class="project-card__open"
-                        @click="emit('create')"
-                    >
+                    <button type="button" class="project-card__open" @click="emit('create')">
                         <span class="project-card__cover">＋</span>
                         <h3>新建作品</h3>
                         <p>从空白项目开始</p>
@@ -337,27 +310,15 @@ const removeOrConfirmFromMenu = (): void => {
             </ul>
         </div>
 
-        <div
-            v-if="menuId !== null"
-            class="scratch-context-backdrop"
-            @pointerdown="closeMenu"
-        />
+        <div v-if="menuId !== null" class="scratch-context-backdrop" @pointerdown="closeMenu" />
         <div
             v-if="menuId !== null"
             class="scratch-context-menu"
             :style="{left: `${menuPos.x}px`, top: `${menuPos.y}px`}"
             @click.stop
         >
-            <button
-                type="button"
-                @click="duplicateFromMenu"
-            >
-                复制作品
-            </button>
-            <button
-                type="button"
-                @click="removeOrConfirmFromMenu"
-            >
+            <button type="button" @click="duplicateFromMenu">复制作品</button>
+            <button type="button" @click="removeOrConfirmFromMenu">
                 {{ pendingDelete === menuId ? '确认删除' : '删除作品' }}
             </button>
         </div>

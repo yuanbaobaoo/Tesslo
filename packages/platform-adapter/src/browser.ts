@@ -1,8 +1,15 @@
 // browser 实现：桌面浏览器开发与 E2E 测试用（无宿主）。
 // 作品库落 IndexedDB；素材库不可用（E_IO）；picker 不支持（E_UNSUPPORTED）。
 // v5：直接存 ProjectBundle（结构化克隆支持对象与 ArrayBuffer），语义与宿主目录一致。
-import {ADAPTER_PROTOCOL, type AssetStore, type PlatformAdapter, type ProjectBundle,
-    type ProjectStore, type ProjectSummary, type SnapshotContent} from './types.ts';
+import {
+    ADAPTER_PROTOCOL,
+    type AssetStore,
+    type PlatformAdapter,
+    type ProjectBundle,
+    type ProjectStore,
+    type ProjectSummary,
+    type SnapshotContent
+} from './types.ts';
 import {platformError} from './errors.ts';
 
 // IndexedDB 库名 / 仓库名
@@ -37,15 +44,16 @@ interface ProjectRecordWithSnapshots extends ProjectRecord {
  *
  * @returns 就绪的 IDBDatabase。
  */
-const openDb = (): Promise<IDBDatabase> => new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 1);
-    request.onupgradeneeded = () => {
-        const db = request.result;
-        db.createObjectStore(STORE_PROJECTS, {keyPath: 'id'});
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(platformError('E_IO', 'IndexedDB open failed'));
-});
+const openDb = (): Promise<IDBDatabase> =>
+    new Promise((resolve, reject) => {
+        const request = indexedDB.open(DB_NAME, 1);
+        request.onupgradeneeded = () => {
+            const db = request.result;
+            db.createObjectStore(STORE_PROJECTS, {keyPath: 'id'});
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(platformError('E_IO', 'IndexedDB open failed'));
+    });
 
 /**
  * 事务包装：把 IDB 请求转成 Promise。
@@ -61,12 +69,13 @@ const withStore = <T>(
     store: string,
     mode: IDBTransactionMode,
     run: (objectStore: IDBObjectStore) => IDBRequest
-): Promise<T> => new Promise((resolve, reject) => {
-    const transaction = db.transaction(store, mode);
-    const request = run(transaction.objectStore(store));
-    request.onsuccess = () => resolve(request.result as T);
-    request.onerror = () => reject(platformError('E_IO', `IndexedDB ${store} op failed`));
-});
+): Promise<T> =>
+    new Promise((resolve, reject) => {
+        const transaction = db.transaction(store, mode);
+        const request = run(transaction.objectStore(store));
+        request.onsuccess = () => resolve(request.result as T);
+        request.onerror = () => reject(platformError('E_IO', `IndexedDB ${store} op failed`));
+    });
 
 const toSummary = (record: ProjectRecord): ProjectSummary => ({
     id: record.id,
@@ -96,7 +105,11 @@ const createProjectStore = (): ProjectStore => {
     const getRecord = async (id: string): Promise<ProjectRecordWithSnapshots | undefined> => {
         const db = await dbPromise;
         return withStore<ProjectRecordWithSnapshots | undefined>(
-            db, STORE_PROJECTS, 'readonly', objectStore => objectStore.get(id));
+            db,
+            STORE_PROJECTS,
+            'readonly',
+            objectStore => objectStore.get(id)
+        );
     };
 
     const requireRecord = async (id: string): Promise<ProjectRecordWithSnapshots> => {
@@ -110,8 +123,12 @@ const createProjectStore = (): ProjectStore => {
     return {
         listProjects: async () => {
             const db = await dbPromise;
-            const records = await withStore<ProjectRecord[]>(db, STORE_PROJECTS, 'readonly',
-                objectStore => objectStore.getAll());
+            const records = await withStore<ProjectRecord[]>(
+                db,
+                STORE_PROJECTS,
+                'readonly',
+                objectStore => objectStore.getAll()
+            );
             return records.map(toSummary).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
         },
 
@@ -121,13 +138,17 @@ const createProjectStore = (): ProjectStore => {
             }
             const db = await dbPromise;
             const record: ProjectRecord = {
-                id: (crypto.randomUUID?.() ?? `p-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`),
+                id:
+                    crypto.randomUUID?.() ??
+                    `p-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
                 name,
                 updatedAt: new Date().toISOString(),
                 location: 'sandbox',
                 favorite: false
             };
-            await withStore(db, STORE_PROJECTS, 'readwrite', objectStore => objectStore.put(record));
+            await withStore(db, STORE_PROJECTS, 'readwrite', objectStore =>
+                objectStore.put(record)
+            );
             return toSummary(record);
         },
 
@@ -157,7 +178,9 @@ const createProjectStore = (): ProjectStore => {
             record.fingerprint = bundle.meta.fingerprint;
             record.updatedAt = new Date().toISOString();
             const db = await dbPromise;
-            await withStore(db, STORE_PROJECTS, 'readwrite', objectStore => objectStore.put(record));
+            await withStore(db, STORE_PROJECTS, 'readwrite', objectStore =>
+                objectStore.put(record)
+            );
             return toSummary(record);
         },
 
@@ -173,7 +196,9 @@ const createProjectStore = (): ProjectStore => {
                 record.bundle = {...record.bundle, meta: {...record.bundle.meta, name}};
             }
             const db = await dbPromise;
-            await withStore(db, STORE_PROJECTS, 'readwrite', objectStore => objectStore.put(record));
+            await withStore(db, STORE_PROJECTS, 'readwrite', objectStore =>
+                objectStore.put(record)
+            );
             return toSummary(record);
         },
 
@@ -224,18 +249,24 @@ const createProjectStore = (): ProjectStore => {
             const record = await requireRecord(id);
             record.favorite = favorite;
             const db = await dbPromise;
-            await withStore(db, STORE_PROJECTS, 'readwrite', objectStore => objectStore.put(record));
+            await withStore(db, STORE_PROJECTS, 'readwrite', objectStore =>
+                objectStore.put(record)
+            );
             return toSummary(record);
         },
 
         findExistingProject: async query => {
             const db = await dbPromise;
-            const records = await withStore<ProjectRecord[]>(db, STORE_PROJECTS, 'readonly',
-                objectStore => objectStore.getAll());
+            const records = await withStore<ProjectRecord[]>(
+                db,
+                STORE_PROJECTS,
+                'readonly',
+                objectStore => objectStore.getAll()
+            );
             for (const record of records) {
                 const idMatch = query.projectId !== undefined && record.id === query.projectId;
-                const fingerprintMatch = query.fingerprint !== undefined &&
-                    record.fingerprint === query.fingerprint;
+                const fingerprintMatch =
+                    query.fingerprint !== undefined && record.fingerprint === query.fingerprint;
                 if (idMatch || fingerprintMatch) {
                     return toSummary(record);
                 }
@@ -250,23 +281,22 @@ const createProjectStore = (): ProjectStore => {
 };
 
 /**
- * browser 平台的 AssetStore：无宿主素材服务，明确不支持。
+ * Browser 平台的 AssetStore：无宿主素材服务，明确不支持。
  */
 const createAssetStore = (): AssetStore => ({
     load: () => Promise.reject(platformError('E_UNSUPPORTED', 'browser 平台无离线素材服务'))
 });
 
 /**
- * browser 平台完整 adapter（开发 / E2E 用）。
+ * Browser 平台完整 adapter（开发 / E2E 用）。
  */
 export const browserAdapter: PlatformAdapter = {
     protocol: ADAPTER_PROTOCOL,
     projects: createProjectStore(),
     assets: createAssetStore(),
 
-    pickProjectDir: () => Promise.reject(
-        platformError('E_UNSUPPORTED', 'browser 平台不支持目录选择')
-    ),
+    pickProjectDir: () =>
+        Promise.reject(platformError('E_UNSUPPORTED', 'browser 平台不支持目录选择')),
 
     saveDownload: async (fileName, bytes, mimeType) => {
         // 标准锚点下载：桌面浏览器行为

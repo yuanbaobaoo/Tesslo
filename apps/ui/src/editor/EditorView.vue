@@ -24,7 +24,9 @@ import {
     type MediaLibrary
 } from '../stage/media-library.ts';
 
-/** 工程 JSON 里与本页编辑有关的字段。 */
+/**
+ * 工程 JSON 里与本页编辑有关的字段。
+ */
 interface TargetJson {
     [key: string]: unknown;
     id?: string;
@@ -42,7 +44,9 @@ interface TargetJson {
     variables?: Readonly<Record<string, unknown>>;
 }
 
-/** 工程 JSON（其余字段原样保留）。 */
+/**
+ * 工程 JSON（其余字段原样保留）。
+ */
 interface ProjectJson {
     targets: TargetJson[];
     extensions?: string[];
@@ -95,8 +99,6 @@ const state = ref<PlayerState>({
     targets: [],
     soundsPlayed: 0,
     rustDecoded: 0,
-    audioWorklet: false,
-    audioRustMixer: false,
     turbo: false,
     audioError: '',
     ask: '',
@@ -180,20 +182,30 @@ const activeTab = ref<'code' | 'costume' | 'sound'>('code');
 // 播放器实例
 let player: Player | null = null;
 
-/** 目标列表（带稳定 key 与原始下标）。 */
-const targets = computed(() => working.value.targets.map((target, index) => ({
-    key: target.id ?? `target-${index}`,
-    index,
-    name: target.name ?? `目标 ${index + 1}`,
-    isStage: target.isStage === true,
-    visible: target.visible !== false
-})));
+/**
+ * 目标列表（带稳定 key 与原始下标）。
+ */
+const targets = computed(() =>
+    working.value.targets.map((target, index) => ({
+        key: target.id ?? `target-${index}`,
+        index,
+        name: target.name ?? `目标 ${index + 1}`,
+        isStage: target.isStage === true,
+        visible: target.visible !== false
+    }))
+);
 
-/** 打开的菜单（文件/编辑）。 */
+/**
+ * 打开的菜单（文件/编辑）。
+ */
 const openMenu = ref<'file' | 'edit' | null>(null);
-/** 角色添加菜单。 */
+/**
+ * 角色添加菜单。
+ */
 const spriteMenuOpen = ref(false);
-/** 上传角色文件输入。 */
+/**
+ * 上传角色文件输入。
+ */
 const spriteUploadInput = ref<HTMLInputElement | null>(null);
 
 /**
@@ -208,16 +220,23 @@ const toggleMenu = (menu: 'file' | 'edit'): void => {
 const closeMenu = (event?: Event): void => {
     // 点在下拉菜单（含触发按钮）内部时不关：全局 pointerdown 比菜单项的 click
     // 先到，先卸载弹层会让“保存/导出”等菜单项永远收不到点击（触摸设备必现）。
-    if (event !== undefined && event.target instanceof Element
-        && event.target.closest('.scratch-menu-dropdown') !== null) {
+    if (
+        event !== undefined &&
+        event.target instanceof Element &&
+        event.target.closest('.scratch-menu-dropdown') !== null
+    ) {
         return;
     }
     openMenu.value = null;
 };
 
-/** 角色右键菜单。 */
+/**
+ * 角色右键菜单。
+ */
 const spriteMenuIndex = ref<number | null>(null);
-/** 角色右键菜单位置。 */
+/**
+ * 角色右键菜单位置。
+ */
 const spriteMenuPos = ref({x: 0, y: 0});
 
 /**
@@ -235,7 +254,9 @@ const openSpriteMenu = (event: MouseEvent, index: number): void => {
     spriteMenuPos.value = {x: event.clientX, y: event.clientY};
 };
 
-/** 复制角色。 */
+/**
+ * 复制角色。
+ */
 const duplicateSprite = (index: number): void => {
     const project = cloneProject();
     const source = project.targets[index];
@@ -246,17 +267,18 @@ const duplicateSprite = (index: number): void => {
     copy.id = `sprite-${Date.now().toString(36)}-${nextTarget}`;
     nextTarget += 1;
     copy.name = uniqueName(project, source.name ?? '角色');
-    copy.layerOrder = project.targets.reduce(
-        (max, target) => Math.max(max, Number(target.layerOrder ?? 0)),
-        0
-    ) + 1;
+    copy.layerOrder =
+        project.targets.reduce((max, target) => Math.max(max, Number(target.layerOrder ?? 0)), 0) +
+        1;
     project.targets.push(copy);
     selectedIndex.value = project.targets.length - 1;
     spriteMenuIndex.value = null;
     commit(project);
 };
 
-/** 删除角色。 */
+/**
+ * 删除角色。
+ */
 const deleteSprite = (index: number): void => {
     const project = cloneProject();
     const target = project.targets[index];
@@ -264,15 +286,20 @@ const deleteSprite = (index: number): void => {
         return;
     }
     project.targets.splice(index, 1);
-    selectedIndex.value = Math.max(0, Math.min(
-        selectedIndex.value >= index ? selectedIndex.value - 1 : selectedIndex.value,
-        project.targets.length - 1
-    ));
+    selectedIndex.value = Math.max(
+        0,
+        Math.min(
+            selectedIndex.value >= index ? selectedIndex.value - 1 : selectedIndex.value,
+            project.targets.length - 1
+        )
+    );
     spriteMenuIndex.value = null;
     commit(project);
 };
 
-/** 舞台上可见的变量监视器（只渲染全局变量）。 */
+/**
+ * 舞台上可见的变量监视器（只渲染全局变量）。
+ */
 const visibleMonitors = computed(() => {
     const monitors = working.value.monitors ?? [];
     const stage = working.value.targets.find(target => target.isStage === true);
@@ -283,9 +310,10 @@ const visibleMonitors = computed(() => {
         .map(monitor => {
             const id = monitor.id ?? '';
             const entry = variables[id];
-            const name = Array.isArray(entry) && typeof entry[0] === 'string'
-                ? entry[0]
-                : monitor.variable ?? '变量';
+            const name =
+                Array.isArray(entry) && typeof entry[0] === 'string'
+                    ? entry[0]
+                    : (monitor.variable ?? '变量');
             const fallback = Array.isArray(entry) ? entry[1] : 0;
             return {
                 id,
@@ -300,14 +328,16 @@ const visibleMonitors = computed(() => {
         });
 });
 
-/** 监视器右键菜单 ID。 */
+/**
+ * 监视器右键菜单 ID。
+ */
 const monitorMenuId = ref('');
 
 /**
  * 修改监视器显示模式。
  *
  * @param id - 监视器 ID。
- * @param mode - default / large。
+ * @param mode - Default / large。
  */
 const setMonitorMode = (id: string, mode: 'default' | 'large' | 'slider'): void => {
     const monitor = (working.value.monitors ?? []).find(item => item.id === id);
@@ -344,7 +374,9 @@ const setMonitorValue = (id: string, event: Event): void => {
     emit('update', JSON.stringify(project));
 };
 
-/** 隐藏监视器。 */
+/**
+ * 隐藏监视器。
+ */
 const hideMonitor = (id: string): void => {
     const monitor = (working.value.monitors ?? []).find(item => item.id === id);
     if (monitor === undefined) {
@@ -356,10 +388,16 @@ const hideMonitor = (id: string): void => {
     emit('update', JSON.stringify(working.value));
 };
 
-/** 监视器拖动状态。 */
-const monitorDrag = ref<{id: string; startX: number; startY: number; x: number; y: number} | null>(null);
+/**
+ * 监视器拖动状态。
+ */
+const monitorDrag = ref<{id: string; startX: number; startY: number; x: number; y: number} | null>(
+    null
+);
 
-/** 提交询问回答：优先读 DOM 当前值，避免 IME 与 v-model 不同步。 */
+/**
+ * 提交询问回答：优先读 DOM 当前值，避免 IME 与 v-model 不同步。
+ */
 const submitAnswer = (): void => {
     const value = answerInput.value?.value ?? answerText.value;
     player?.answer(value);
@@ -381,8 +419,9 @@ const startMonitorDrag = (event: PointerEvent, id: string): void => {
     if (monitor === undefined) {
         return;
     }
-    const rect = (event.currentTarget as HTMLElement).parentElement?.getBoundingClientRect()
-        ?? (event.currentTarget as HTMLElement).getBoundingClientRect();
+    const rect =
+        (event.currentTarget as HTMLElement).parentElement?.getBoundingClientRect() ??
+        (event.currentTarget as HTMLElement).getBoundingClientRect();
     monitorDrag.value = {
         id,
         startX: event.clientX,
@@ -399,8 +438,14 @@ const startMonitorDrag = (event: PointerEvent, id: string): void => {
         if (target === undefined) {
             return;
         }
-        target.x = Math.max(0, Math.min(440, state.x + ((moveEvent.clientX - state.startX) / rect.width) * 480));
-        target.y = Math.max(0, Math.min(320, state.y + ((moveEvent.clientY - state.startY) / rect.height) * 360));
+        target.x = Math.max(
+            0,
+            Math.min(440, state.x + ((moveEvent.clientX - state.startX) / rect.width) * 480)
+        );
+        target.y = Math.max(
+            0,
+            Math.min(320, state.y + ((moveEvent.clientY - state.startY) / rect.height) * 360)
+        );
         working.value = {...working.value};
     };
     const up = (): void => {
@@ -414,17 +459,29 @@ const startMonitorDrag = (event: PointerEvent, id: string): void => {
     event.preventDefault();
 };
 
-/** 角色卡片缩略图（目标 key → blob URL）。 */
+/**
+ * 角色卡片缩略图（目标 key → blob URL）。
+ */
 const spriteThumbs = ref<Record<string, string>>({});
-/** 已创建的 blob URL，卸载时释放。 */
+/**
+ * 已创建的 blob URL，卸载时释放。
+ */
 const thumbUrls = new Set<string>();
-/** 舞台全屏。 */
+/**
+ * 舞台全屏。
+ */
 const stageFullscreen = ref(false);
-/** 询问回答输入。 */
+/**
+ * 询问回答输入。
+ */
 const answerText = ref('');
-/** 询问输入框引用。 */
+/**
+ * 询问输入框引用。
+ */
 const answerInput = ref<HTMLInputElement | null>(null);
-/** 小舞台模式。 */
+/**
+ * 小舞台模式。
+ */
 const stageSmall = ref(false);
 
 /**
@@ -436,8 +493,8 @@ const refreshSpriteThumbs = async (): Promise<void> => {
             continue;
         }
         const source = working.value.targets[target.index];
-        const costume = (source?.costumes ?? [])[source?.currentCostume ?? 0]
-            ?? (source?.costumes ?? [])[0];
+        const costume =
+            (source?.costumes ?? [])[source?.currentCostume ?? 0] ?? (source?.costumes ?? [])[0];
         const md5ext = (costume as {md5ext?: unknown} | undefined)?.md5ext;
         if (typeof md5ext !== 'string') {
             continue;
@@ -463,37 +520,52 @@ const onStageKey = (event: KeyboardEvent): void => {
     }
 };
 
-/** 角色列表选择。 */
+/**
+ * 角色列表选择。
+ */
 const selectSprite = (index: number): void => {
     selectedIndex.value = index;
 };
 
-/** 当前选中的目标。 */
+/**
+ * 当前选中的目标。
+ */
 const selected = computed<TargetJson | undefined>(() => working.value.targets[selectedIndex.value]);
 
-/** 当前目标的造型名。 */
-const costumes = computed(() => (selected.value?.costumes ?? []).map(
-    (costume, index) => costume.name ?? `造型 ${index + 1}`
-));
-
-/** 造型列表条目（带素材键与格式，画板与缩略图用）。 */
-const costumeEntries = computed<ReadonlyArray<{name: string; md5ext: string; dataFormat: string}>>(() =>
-    ((selected.value?.costumes ?? []) as ReadonlyArray<Record<string, unknown>>).map(
-        (costume, index) => ({
-            name: typeof costume['name'] === 'string' ? costume['name'] : `造型 ${index + 1}`,
-            md5ext: typeof costume['md5ext'] === 'string' ? costume['md5ext'] : '',
-            dataFormat: typeof costume['dataFormat'] === 'string' ? costume['dataFormat'] : ''
-        })
-    )
+/**
+ * 当前目标的造型名。
+ */
+const costumes = computed(() =>
+    (selected.value?.costumes ?? []).map((costume, index) => costume.name ?? `造型 ${index + 1}`)
 );
 
-/** 当前目标是否舞台。 */
+/**
+ * 造型列表条目（带素材键与格式，画板与缩略图用）。
+ */
+const costumeEntries = computed<ReadonlyArray<{name: string; md5ext: string; dataFormat: string}>>(
+    () =>
+        ((selected.value?.costumes ?? []) as ReadonlyArray<Record<string, unknown>>).map(
+            (costume, index) => ({
+                name: typeof costume['name'] === 'string' ? costume['name'] : `造型 ${index + 1}`,
+                md5ext: typeof costume['md5ext'] === 'string' ? costume['md5ext'] : '',
+                dataFormat: typeof costume['dataFormat'] === 'string' ? costume['dataFormat'] : ''
+            })
+        )
+);
+
+/**
+ * 当前目标是否舞台。
+ */
 const isStage = computed(() => selected.value?.isStage === true);
 
-/** 调色板字面量输入：`[1, [4|10, 值]]`。 */
+/**
+ * 调色板字面量输入：`[1, [4|10, 值]]`。
+ */
 type LiteralInput = readonly [1, readonly [number, string]];
 
-/** 菜单影子块：主积木的输入指向它。 */
+/**
+ * 菜单影子块：主积木的输入指向它。
+ */
 interface PaletteMenu {
     readonly opcode: string;
     readonly input: string;
@@ -501,7 +573,9 @@ interface PaletteMenu {
     readonly value: string;
 }
 
-/** 一个可加入工作区的积木。 */
+/**
+ * 一个可加入工作区的积木。
+ */
 interface PaletteEntry {
     readonly opcode: string;
     readonly label: string;
@@ -512,7 +586,9 @@ interface PaletteEntry {
     readonly reporter?: boolean;
 }
 
-/** 调色板分组。 */
+/**
+ * 调色板分组。
+ */
 interface PaletteGroup {
     readonly name: string;
     readonly entries: readonly PaletteEntry[];
@@ -520,24 +596,61 @@ interface PaletteGroup {
     readonly hint?: string;
 }
 
-/** 静态调色板（变量/声音按当前目标动态生成）。 */
+/**
+ * 静态调色板（变量/声音按当前目标动态生成）。
+ */
 const staticPalette: readonly PaletteGroup[] = [
     {
         name: '运动',
         entries: [
-            {opcode: 'motion_movesteps', label: '移动 10 步', color: '#4c97ff', inputs: {STEPS: [1, [4, '10']]}},
-            {opcode: 'motion_turnright', label: '右转 15 度', color: '#4c97ff', inputs: {DEGREES: [1, [4, '15']]}},
-            {opcode: 'motion_turnleft', label: '左转 15 度', color: '#4c97ff', inputs: {DEGREES: [1, [4, '15']]}},
-            {opcode: 'motion_gotoxy', label: '移到 x:0 y:0', color: '#4c97ff', inputs: {X: [1, [4, '0']], Y: [1, [4, '0']]}},
-            {opcode: 'motion_pointindirection', label: '面向 90 方向', color: '#4c97ff', inputs: {DIRECTION: [1, [4, '90']]}},
+            {
+                opcode: 'motion_movesteps',
+                label: '移动 10 步',
+                color: '#4c97ff',
+                inputs: {STEPS: [1, [4, '10']]}
+            },
+            {
+                opcode: 'motion_turnright',
+                label: '右转 15 度',
+                color: '#4c97ff',
+                inputs: {DEGREES: [1, [4, '15']]}
+            },
+            {
+                opcode: 'motion_turnleft',
+                label: '左转 15 度',
+                color: '#4c97ff',
+                inputs: {DEGREES: [1, [4, '15']]}
+            },
+            {
+                opcode: 'motion_gotoxy',
+                label: '移到 x:0 y:0',
+                color: '#4c97ff',
+                inputs: {X: [1, [4, '0']], Y: [1, [4, '0']]}
+            },
+            {
+                opcode: 'motion_pointindirection',
+                label: '面向 90 方向',
+                color: '#4c97ff',
+                inputs: {DIRECTION: [1, [4, '90']]}
+            },
             {opcode: 'motion_ifonedgebounce', label: '碰到边缘就反弹', color: '#4c97ff', inputs: {}}
         ]
     },
     {
         name: '外观',
         entries: [
-            {opcode: 'looks_say', label: '说 你好！', color: '#9966ff', inputs: {MESSAGE: [1, [10, '你好！']]}},
-            {opcode: 'looks_sayforsecs', label: '说 你好！ 2 秒', color: '#9966ff', inputs: {TEXT: [1, [10, '你好！']], SECS: [1, [4, '2']]}},
+            {
+                opcode: 'looks_say',
+                label: '说 你好！',
+                color: '#9966ff',
+                inputs: {MESSAGE: [1, [10, '你好！']]}
+            },
+            {
+                opcode: 'looks_sayforsecs',
+                label: '说 你好！ 2 秒',
+                color: '#9966ff',
+                inputs: {TEXT: [1, [10, '你好！']], SECS: [1, [4, '2']]}
+            },
             {opcode: 'looks_nextcostume', label: '下一个造型', color: '#9966ff', inputs: {}},
             {opcode: 'looks_show', label: '显示', color: '#9966ff', inputs: {}},
             {opcode: 'looks_hide', label: '隐藏', color: '#9966ff', inputs: {}}
@@ -547,14 +660,29 @@ const staticPalette: readonly PaletteGroup[] = [
         name: '事件',
         entries: [
             {opcode: 'event_whenflagclicked', label: '当 ⚑ 被点击', color: '#ffbf00', inputs: {}},
-            {opcode: 'event_whenthisspriteclicked', label: '当角色被点击', color: '#ffbf00', inputs: {}}
+            {
+                opcode: 'event_whenthisspriteclicked',
+                label: '当角色被点击',
+                color: '#ffbf00',
+                inputs: {}
+            }
         ]
     },
     {
         name: '控制',
         entries: [
-            {opcode: 'control_wait', label: '等待 1 秒', color: '#ffab19', inputs: {DURATION: [1, [4, '1']]}},
-            {opcode: 'control_repeat', label: '重复执行 10 次', color: '#ffab19', inputs: {TIMES: [1, [4, '10']]}},
+            {
+                opcode: 'control_wait',
+                label: '等待 1 秒',
+                color: '#ffab19',
+                inputs: {DURATION: [1, [4, '1']]}
+            },
+            {
+                opcode: 'control_repeat',
+                label: '重复执行 10 次',
+                color: '#ffab19',
+                inputs: {TIMES: [1, [4, '10']]}
+            },
             {opcode: 'control_forever', label: '重复执行', color: '#ffab19', inputs: {}},
             {opcode: 'control_if', label: '如果…那么', color: '#ffab19', inputs: {}},
             {opcode: 'control_wait_until', label: '等待直到', color: '#ffab19', inputs: {}},
@@ -562,31 +690,114 @@ const staticPalette: readonly PaletteGroup[] = [
             {opcode: 'control_all_at_once', label: '运行一次', color: '#ffab19', inputs: {}},
             {opcode: 'control_incr_counter', label: '计数器加一', color: '#ffab19', inputs: {}},
             {opcode: 'control_clear_counter', label: '清零计数器', color: '#ffab19', inputs: {}},
-            {opcode: 'control_get_counter', label: '计数器', color: '#ffab19', inputs: {}, reporter: true}
+            {
+                opcode: 'control_get_counter',
+                label: '计数器',
+                color: '#ffab19',
+                inputs: {},
+                reporter: true
+            }
         ]
     },
     {
         name: '侦测',
         entries: [
-            {opcode: 'motion_xposition', label: 'x 坐标', color: '#5cb1d6', inputs: {}, reporter: true},
-            {opcode: 'motion_yposition', label: 'y 坐标', color: '#5cb1d6', inputs: {}, reporter: true},
-            {opcode: 'sensing_askandwait', label: '询问 你叫什么名字？ 并等待', color: '#5cb1d6', inputs: {QUESTION: [1, [10, '你叫什么名字？']]}},
+            {
+                opcode: 'motion_xposition',
+                label: 'x 坐标',
+                color: '#5cb1d6',
+                inputs: {},
+                reporter: true
+            },
+            {
+                opcode: 'motion_yposition',
+                label: 'y 坐标',
+                color: '#5cb1d6',
+                inputs: {},
+                reporter: true
+            },
+            {
+                opcode: 'sensing_askandwait',
+                label: '询问 你叫什么名字？ 并等待',
+                color: '#5cb1d6',
+                inputs: {QUESTION: [1, [10, '你叫什么名字？']]}
+            },
             {opcode: 'sensing_answer', label: '回答', color: '#5cb1d6', inputs: {}, reporter: true},
-            {opcode: 'sensing_timer', label: '计时器', color: '#5cb1d6', inputs: {}, reporter: true},
-            {opcode: 'sensing_mousex', label: '鼠标 x 坐标', color: '#5cb1d6', inputs: {}, reporter: true}
+            {
+                opcode: 'sensing_timer',
+                label: '计时器',
+                color: '#5cb1d6',
+                inputs: {},
+                reporter: true
+            },
+            {
+                opcode: 'sensing_mousex',
+                label: '鼠标 x 坐标',
+                color: '#5cb1d6',
+                inputs: {},
+                reporter: true
+            }
         ]
     },
     {
         name: '运算',
         entries: [
-            {opcode: 'operator_add', label: '加法', color: '#59c059', inputs: {NUM1: [1, [4, '0']], NUM2: [1, [4, '0']]}, reporter: true},
-            {opcode: 'operator_subtract', label: '减法', color: '#59c059', inputs: {NUM1: [1, [4, '0']], NUM2: [1, [4, '0']]}, reporter: true},
-            {opcode: 'operator_multiply', label: '乘法', color: '#59c059', inputs: {NUM1: [1, [4, '1']], NUM2: [1, [4, '1']]}, reporter: true},
-            {opcode: 'operator_divide', label: '除法', color: '#59c059', inputs: {NUM1: [1, [4, '1']], NUM2: [1, [4, '1']]}, reporter: true},
-            {opcode: 'operator_random', label: '随机数', color: '#59c059', inputs: {FROM: [1, [4, '1']], TO: [1, [4, '10']]}, reporter: true},
-            {opcode: 'operator_gt', label: '大于', color: '#59c059', inputs: {OPERAND1: [1, [10, '']], OPERAND2: [1, [10, '']]}, reporter: true},
-            {opcode: 'operator_lt', label: '小于', color: '#59c059', inputs: {OPERAND1: [1, [10, '']], OPERAND2: [1, [10, '']]}, reporter: true},
-            {opcode: 'operator_equals', label: '等于', color: '#59c059', inputs: {OPERAND1: [1, [10, '']], OPERAND2: [1, [10, '']]}, reporter: true}
+            {
+                opcode: 'operator_add',
+                label: '加法',
+                color: '#59c059',
+                inputs: {NUM1: [1, [4, '0']], NUM2: [1, [4, '0']]},
+                reporter: true
+            },
+            {
+                opcode: 'operator_subtract',
+                label: '减法',
+                color: '#59c059',
+                inputs: {NUM1: [1, [4, '0']], NUM2: [1, [4, '0']]},
+                reporter: true
+            },
+            {
+                opcode: 'operator_multiply',
+                label: '乘法',
+                color: '#59c059',
+                inputs: {NUM1: [1, [4, '1']], NUM2: [1, [4, '1']]},
+                reporter: true
+            },
+            {
+                opcode: 'operator_divide',
+                label: '除法',
+                color: '#59c059',
+                inputs: {NUM1: [1, [4, '1']], NUM2: [1, [4, '1']]},
+                reporter: true
+            },
+            {
+                opcode: 'operator_random',
+                label: '随机数',
+                color: '#59c059',
+                inputs: {FROM: [1, [4, '1']], TO: [1, [4, '10']]},
+                reporter: true
+            },
+            {
+                opcode: 'operator_gt',
+                label: '大于',
+                color: '#59c059',
+                inputs: {OPERAND1: [1, [10, '']], OPERAND2: [1, [10, '']]},
+                reporter: true
+            },
+            {
+                opcode: 'operator_lt',
+                label: '小于',
+                color: '#59c059',
+                inputs: {OPERAND1: [1, [10, '']], OPERAND2: [1, [10, '']]},
+                reporter: true
+            },
+            {
+                opcode: 'operator_equals',
+                label: '等于',
+                color: '#59c059',
+                inputs: {OPERAND1: [1, [10, '']], OPERAND2: [1, [10, '']]},
+                reporter: true
+            }
         ]
     },
     {
@@ -595,20 +806,39 @@ const staticPalette: readonly PaletteGroup[] = [
             {opcode: 'pen_clear', label: '全部擦除', color: '#0fbd8c', inputs: {}},
             {opcode: 'pen_penDown', label: '落笔', color: '#0fbd8c', inputs: {}},
             {opcode: 'pen_penUp', label: '抬笔', color: '#0fbd8c', inputs: {}},
-            {opcode: 'pen_setPenColorToColor', label: '将笔的颜色设为 红色', color: '#0fbd8c', inputs: {COLOR: [1, [9, '#ff0000']]}},
-            {opcode: 'pen_setPenSizeTo', label: '将笔的粗细设为 4', color: '#0fbd8c', inputs: {SIZE: [1, [4, '4']]}},
-            {opcode: 'pen_changePenSizeBy', label: '将笔的粗细增加 1', color: '#0fbd8c', inputs: {SIZE: [1, [4, '1']]}}
+            {
+                opcode: 'pen_setPenColorToColor',
+                label: '将笔的颜色设为 红色',
+                color: '#0fbd8c',
+                inputs: {COLOR: [1, [9, '#ff0000']]}
+            },
+            {
+                opcode: 'pen_setPenSizeTo',
+                label: '将笔的粗细设为 4',
+                color: '#0fbd8c',
+                inputs: {SIZE: [1, [4, '4']]}
+            },
+            {
+                opcode: 'pen_changePenSizeBy',
+                label: '将笔的粗细增加 1',
+                color: '#0fbd8c',
+                inputs: {SIZE: [1, [4, '1']]}
+            }
         ]
     }
 ];
 
-/** 一个变量的名字与 ID。 */
+/**
+ * 一个变量的名字与 ID。
+ */
 interface VariableInfo {
     readonly id: string;
     readonly name: string;
 }
 
-/** 舞台上的全局变量。 */
+/**
+ * 舞台上的全局变量。
+ */
 const variables = computed<VariableInfo[]>(() => {
     const stage = working.value.targets.find(target => target.isStage === true);
     const raw = stage?.variables;
@@ -624,64 +854,80 @@ const variables = computed<VariableInfo[]>(() => {
     return result;
 });
 
-/** 当前角色的声音（名称 + 素材键）。 */
-const soundItems = computed(() => (selected.value?.sounds ?? []).map((sound, index) => ({
-    name: sound.name ?? `声音 ${index + 1}`,
-    md5ext: sound.md5ext ?? ''
-})));
+/**
+ * 当前角色的声音（名称 + 素材键）。
+ */
+const soundItems = computed(() =>
+    (selected.value?.sounds ?? []).map((sound, index) => ({
+        name: sound.name ?? `声音 ${index + 1}`,
+        md5ext: sound.md5ext ?? ''
+    }))
+);
 
-/** 当前角色的声音名。 */
+/**
+ * 当前角色的声音名。
+ */
 const sounds = computed(() => soundItems.value.map(sound => sound.name));
 
-/** 当前编辑的声音下标（声音编辑器回写）。 */
+/**
+ * 当前编辑的声音下标（声音编辑器回写）。
+ */
 const selectedSoundIndex = ref(0);
 
-/** 选择声音（声音编辑器列表回调）。 */
+/**
+ * 选择声音（声音编辑器列表回调）。
+ */
 const selectSound = (index: number): void => {
     selectedSoundIndex.value = index;
 };
 
-/** 变量积木（每个变量一组）。 */
-const variableEntries = computed<PaletteEntry[]>(() => variables.value.flatMap((variable): PaletteEntry[] => [
-    {
-        opcode: 'data_setvariableto',
-        label: `将 ${variable.name} 设为 0`,
-        color: '#ff8c1a',
-        inputs: {VALUE: [1, [10, '0']]},
-        fields: {VARIABLE: [variable.name, variable.id]}
-    },
-    {
-        opcode: 'data_changevariableby',
-        label: `将 ${variable.name} 增加 1`,
-        color: '#ff8c1a',
-        inputs: {VALUE: [1, [10, '1']]},
-        fields: {VARIABLE: [variable.name, variable.id]}
-    },
-    {
-        opcode: 'data_showvariable',
-        label: `显示 ${variable.name}`,
-        color: '#ff8c1a',
-        inputs: {},
-        fields: {VARIABLE: [variable.name, variable.id]}
-    },
-    {
-        opcode: 'data_hidevariable',
-        label: `隐藏 ${variable.name}`,
-        color: '#ff8c1a',
-        inputs: {},
-        fields: {VARIABLE: [variable.name, variable.id]}
-    },
-    {
-        opcode: 'data_variable',
-        label: `${variable.name} 的值`,
-        color: '#ff8c1a',
-        inputs: {},
-        fields: {VARIABLE: [variable.name, variable.id]},
-        reporter: true
-    }
-]));
+/**
+ * 变量积木（每个变量一组）。
+ */
+const variableEntries = computed<PaletteEntry[]>(() =>
+    variables.value.flatMap((variable): PaletteEntry[] => [
+        {
+            opcode: 'data_setvariableto',
+            label: `将 ${variable.name} 设为 0`,
+            color: '#ff8c1a',
+            inputs: {VALUE: [1, [10, '0']]},
+            fields: {VARIABLE: [variable.name, variable.id]}
+        },
+        {
+            opcode: 'data_changevariableby',
+            label: `将 ${variable.name} 增加 1`,
+            color: '#ff8c1a',
+            inputs: {VALUE: [1, [10, '1']]},
+            fields: {VARIABLE: [variable.name, variable.id]}
+        },
+        {
+            opcode: 'data_showvariable',
+            label: `显示 ${variable.name}`,
+            color: '#ff8c1a',
+            inputs: {},
+            fields: {VARIABLE: [variable.name, variable.id]}
+        },
+        {
+            opcode: 'data_hidevariable',
+            label: `隐藏 ${variable.name}`,
+            color: '#ff8c1a',
+            inputs: {},
+            fields: {VARIABLE: [variable.name, variable.id]}
+        },
+        {
+            opcode: 'data_variable',
+            label: `${variable.name} 的值`,
+            color: '#ff8c1a',
+            inputs: {},
+            fields: {VARIABLE: [variable.name, variable.id]},
+            reporter: true
+        }
+    ])
+);
 
-/** 声音积木（用角色第一个声音做菜单影子）。 */
+/**
+ * 声音积木（用角色第一个声音做菜单影子）。
+ */
 const soundEntries = computed<PaletteEntry[]>(() => {
     const name = sounds.value[0];
     if (name === undefined) {
@@ -711,7 +957,9 @@ const soundEntries = computed<PaletteEntry[]>(() => {
     ];
 });
 
-/** 调色板：按 Scratch 顺序（运动/外观/声音/事件/控制/侦测/运算/变量/画笔）。 */
+/**
+ * 调色板：按 Scratch 顺序（运动/外观/声音/事件/控制/侦测/运算/变量/画笔）。
+ */
 const palette = computed<readonly PaletteGroup[]>(() => {
     const sound: PaletteGroup = {
         name: '声音',
@@ -729,7 +977,9 @@ const palette = computed<readonly PaletteGroup[]>(() => {
     return [...rest.slice(0, 2), sound, ...rest.slice(2), variable, ...pen];
 });
 
-/** 调色板积木的 Rust 布局预览（key = 分类:opcode）。 */
+/**
+ * 调色板积木的 Rust 布局预览（key = 分类:opcode）。
+ */
 const palettePreviews = ref<Record<string, readonly BlockElement[]>>({});
 
 /**
@@ -780,7 +1030,9 @@ const refreshPalettePreviews = (): void => {
     palettePreviews.value = next;
 };
 
-/** 分类颜色（Scratch 分类色）。 */
+/**
+ * 分类颜色（Scratch 分类色）。
+ */
 const CATEGORY_COLORS: Readonly<Record<string, string>> = {
     运动: '#4c97ff',
     外观: '#9966ff',
@@ -793,17 +1045,27 @@ const CATEGORY_COLORS: Readonly<Record<string, string>> = {
     画笔: '#0fbd8c'
 };
 
-/** 分类栏与积木标题用色。 */
+/**
+ * 分类栏与积木标题用色。
+ */
 const categoryColor = (name: string): string => CATEGORY_COLORS[name] ?? '#855cd6';
 
-/** 官方图标 URL（相对打包根）。 */
+/**
+ * 官方图标 URL（相对打包根）。
+ */
 const iconUrl = (name: string): string => new URL(`icons/${name}`, document.baseURI).href;
 
-/** 预览里是否已经有 Rust 布局的文字（C 形积木可能没有）。 */
+/**
+ * 预览里是否已经有 Rust 布局的文字（C 形积木可能没有）。
+ */
 const previewHasText = (elements: readonly BlockElement[]): boolean =>
-    elements.some(element => element.kind === 'text' || (element.kind === 'slot' && element.text !== ''));
+    elements.some(
+        element => element.kind === 'text' || (element.kind === 'slot' && element.text !== '')
+    );
 
-/** 积木调色板滚动容器。 */
+/**
+ * 积木调色板滚动容器。
+ */
 const paletteScroll = ref<HTMLElement | null>(null);
 /**
  * 跳到分类。
@@ -816,7 +1078,9 @@ const jumpToGroup = (name: string): void => {
     target?.scrollIntoView({block: 'start'});
 };
 
-/** 新建一个全局变量（自动命名，避免模拟器上打字）。 */
+/**
+ * 新建一个全局变量（自动命名，避免模拟器上打字）。
+ */
 const addVariable = (): void => {
     const project = cloneProject();
     const stage = project.targets.find(target => target.isStage === true);
@@ -824,9 +1088,11 @@ const addVariable = (): void => {
         return;
     }
     const existing = (stage.variables ?? {}) as Record<string, unknown>;
-    const names = new Set(Object.values(existing).flatMap(value =>
-        Array.isArray(value) && typeof value[0] === 'string' ? [value[0]] : []
-    ));
+    const names = new Set(
+        Object.values(existing).flatMap(value =>
+            Array.isArray(value) && typeof value[0] === 'string' ? [value[0]] : []
+        )
+    );
     let index = 1;
     while (names.has(`变量${index}`)) {
         index += 1;
@@ -849,17 +1115,29 @@ const addVariable = (): void => {
     commit(project);
 };
 
-/** 当前目标的积木 JSON（布局输入）。 */
+/**
+ * 当前目标的积木 JSON（布局输入）。
+ */
 const selectedBlocksJson = computed(() => JSON.stringify(selected.value?.blocks ?? {}));
 
-/** 帽子积木 ID（事件类，轮廓不画顶部凹槽）。 */
-const hatBlockIds = computed<ReadonlySet<string>>(() => new Set(
-    Object.entries((selected.value?.blocks ?? {}) as Record<string, {opcode?: unknown}>)
-        .filter(([, block]) => typeof block.opcode === 'string' && block.opcode.startsWith('event_when'))
-        .map(([id]) => id)
-));
+/**
+ * 帽子积木 ID（事件类，轮廓不画顶部凹槽）。
+ */
+const hatBlockIds = computed<ReadonlySet<string>>(
+    () =>
+        new Set(
+            Object.entries((selected.value?.blocks ?? {}) as Record<string, {opcode?: unknown}>)
+                .filter(
+                    ([, block]) =>
+                        typeof block.opcode === 'string' && block.opcode.startsWith('event_when')
+                )
+                .map(([id]) => id)
+        )
+);
 
-/** 刷新积木显示列表。 */
+/**
+ * 刷新积木显示列表。
+ */
 const refreshBlocks = (): void => {
     blockElements.value = player?.layoutBlocks(selectedBlocksJson.value) ?? [];
 };
@@ -868,9 +1146,13 @@ watch(selectedBlocksJson, refreshBlocks);
 watch(palette, refreshPalettePreviews, {deep: true});
 
 // 切换目标时清掉积木选择。
-watch(() => working.value.targets, () => {
-    void refreshSpriteThumbs();
-}, {deep: true});
+watch(
+    () => working.value.targets,
+    () => {
+        void refreshSpriteThumbs();
+    },
+    {deep: true}
+);
 
 watch(soundItems, items => {
     if (selectedSoundIndex.value >= items.length) {
@@ -890,7 +1172,9 @@ watch(selectedIndex, () => {
     pendingInsert.value = null;
 });
 
-/** 选择器条目（统一成缩略图 + 名称）。 */
+/**
+ * 选择器条目（统一成缩略图 + 名称）。
+ */
 interface PickerItem {
     readonly key: string;
     readonly name: string;
@@ -900,7 +1184,9 @@ interface PickerItem {
     readonly sound?: LibrarySound;
 }
 
-/** 当前选择器要展示的条目。 */
+/**
+ * 当前选择器要展示的条目。
+ */
 const pickerItems = computed<readonly PickerItem[]>(() => {
     const data = library.value;
     if (data === null || picker.value === null) {
@@ -927,8 +1213,9 @@ const pickerItems = computed<readonly PickerItem[]>(() => {
                 sprite
             }));
     }
-    const items = (picker.value === 'backdrop' ? data.backdrops : data.costumes)
-        .filter(item => matches(item.name));
+    const items = (picker.value === 'backdrop' ? data.backdrops : data.costumes).filter(item =>
+        matches(item.name)
+    );
     return items.map(item => ({
         key: `costume-${item.name}`,
         name: item.name,
@@ -937,7 +1224,9 @@ const pickerItems = computed<readonly PickerItem[]>(() => {
     }));
 });
 
-/** 屏幕坐标 → 舞台坐标。 */
+/**
+ * 屏幕坐标 → 舞台坐标。
+ */
 const stagePoint = (event: PointerEvent): {x: number; y: number} | null => {
     const element = canvas.value;
     if (element === null) {
@@ -953,7 +1242,9 @@ const stagePoint = (event: PointerEvent): {x: number; y: number} | null => {
     };
 };
 
-/** 按下舞台：命中角色则准备拖拽。 */
+/**
+ * 按下舞台：命中角色则准备拖拽。
+ */
 const stagePointerDown = (event: PointerEvent): void => {
     const point = stagePoint(event);
     if (point === null) {
@@ -976,7 +1267,9 @@ const stagePointerDown = (event: PointerEvent): void => {
     };
 };
 
-/** 拖动中：更新虚影。 */
+/**
+ * 拖动中：更新虚影。
+ */
 const stagePointerMove = (event: PointerEvent): void => {
     const drag = stageDrag.value;
     const point = stagePoint(event);
@@ -989,7 +1282,9 @@ const stagePointerMove = (event: PointerEvent): void => {
     player?.setDragOverride(drag.id, drag.x, drag.y);
 };
 
-/** 松开：落点写回工程并重载。 */
+/**
+ * 松开：落点写回工程并重载。
+ */
 const stagePointerUp = (): void => {
     const drag = stageDrag.value;
     stageDrag.value = null;
@@ -1016,8 +1311,7 @@ const stagePointerUp = (): void => {
 /**
  * 应用画板导出：覆盖原 PNG 素材或追加为新造型。
  *
- * 素材键在入口解析（不依赖后续 currentCostume 变化）；写盘后用最新工程
- * 状态提交，触发现有自动保存。
+ * 素材键在入口解析（不依赖后续 currentCostume 变化）；写盘后用最新工程 状态提交，触发现有自动保存。
  *
  * @param payload - 画板导出载荷。
  */
@@ -1048,7 +1342,8 @@ const applyPaint = async (payload: PaintApplyPayload): Promise<void> => {
         const names = list.map(item => String(item['name'] ?? ''));
         const base = `${isStage.value ? '背景' : '造型'}${list.length + 1}`;
         name = `${Array.from(crypto.getRandomValues(new Uint8Array(16)), byte =>
-            byte.toString(16).padStart(2, '0')).join('')}.png`;
+            byte.toString(16).padStart(2, '0')
+        ).join('')}.png`;
         const entry: Record<string, unknown> = {
             name: uniqueAssetName(names, base),
             md5ext: name,
@@ -1096,7 +1391,9 @@ const activatePaint = (tool: PaintTool): void => {
     paintToolRequest.value = {tool, token: paintToolToken};
 };
 
-/** 运行时实例访问器（PaintEditor 用 wasm 画板出口）。 */
+/**
+ * 运行时实例访问器（PaintEditor 用 wasm 画板出口）。
+ */
 const getPlayer = (): Player | null => player;
 
 onMounted(async () => {
@@ -1124,13 +1421,18 @@ onMounted(async () => {
     }
 });
 
-watch(() => props.paused, paused => {
-    if (paused === true) {
-        player?.stop();
+watch(
+    () => props.paused,
+    paused => {
+        if (paused === true) {
+            player?.stop();
+        }
     }
-});
+);
 
-/** 撤销/重做快捷键（输入控件内不拦截）。 */
+/**
+ * 撤销/重做快捷键（输入控件内不拦截）。
+ */
 const onEditorKey = (event: KeyboardEvent): void => {
     if (event.key === 'Escape') {
         // Esc 逐层关闭：先步骤卡，再教程库弹层，最后各菜单/选择器
@@ -1179,23 +1481,31 @@ onBeforeUnmount(() => {
     player = null;
 });
 
-/** 绿旗。 */
+/**
+ * 绿旗。
+ */
 const start = (): void => {
     failure.value = '';
     player?.start();
 };
 
-/** 停止全部。 */
+/**
+ * 停止全部。
+ */
 const stop = (): void => {
     player?.stop();
 };
 
-/** 切换加速模式。 */
+/**
+ * 切换加速模式。
+ */
 const toggleTurbo = (): void => {
     player?.setTurbo(!state.value.turbo);
 };
 
-/** 保存当前工程（含本页编辑）。 */
+/**
+ * 保存当前工程（含本页编辑）。
+ */
 const save = (): void => {
     emit('save', player?.thumbnail() ?? null);
 };
@@ -1207,9 +1517,10 @@ defineExpose({
     }
 });
 
-/** 深拷贝当前工程（working 是 Vue 代理，不能用 structuredClone）。 */
-const cloneProject = (): ProjectJson =>
-    JSON.parse(JSON.stringify(working.value)) as ProjectJson;
+/**
+ * 深拷贝当前工程（working 是 Vue 代理，不能用 structuredClone）。
+ */
+const cloneProject = (): ProjectJson => JSON.parse(JSON.stringify(working.value)) as ProjectJson;
 
 /**
  * 应用工程改动：同步父组件、刷新舞台（不记历史）。
@@ -1234,7 +1545,9 @@ const commit = (project: ProjectJson): void => {
     applyProject(project);
 };
 
-/** 撤销上一步编辑。 */
+/**
+ * 撤销上一步编辑。
+ */
 const undo = (): void => {
     const previous = history.value[history.value.length - 1];
     if (previous === undefined) {
@@ -1246,7 +1559,9 @@ const undo = (): void => {
     selectedBlock.value = null;
 };
 
-/** 重做上一步编辑。 */
+/**
+ * 重做上一步编辑。
+ */
 const redo = (): void => {
     const next = future.value[future.value.length - 1];
     if (next === undefined) {
@@ -1258,13 +1573,19 @@ const redo = (): void => {
     selectedBlock.value = null;
 };
 
-/** 当前选中积木的 ID（传给画布高亮）。 */
+/**
+ * 当前选中积木的 ID（传给画布高亮）。
+ */
 const selectedBlockId = computed(() => selectedBlock.value?.blockId ?? '');
 
-/** 选中的积木是否可以走“插入到…”（嵌套的会先拆出）。 */
+/**
+ * 选中的积木是否可以走“插入到…”（嵌套的会先拆出）。
+ */
 const canInsertSelected = computed(() => selectedBlock.value !== null);
 
-/** 进入“插入到…”模式：下一次点击目标积木时把脚本插到它前面。 */
+/**
+ * 进入“插入到…”模式：下一次点击目标积木时把脚本插到它前面。
+ */
 const startInsert = (): void => {
     const selected = selectedBlock.value;
     if (selected === null) {
@@ -1272,7 +1593,8 @@ const startInsert = (): void => {
     }
     const project = cloneProject();
     const blocks = project.targets[selectedIndex.value]?.blocks as
-        Record<string, Record<string, unknown>> | undefined;
+        | Record<string, Record<string, unknown>>
+        | undefined;
     const block = blocks?.[selected.blockId];
     if (blocks === undefined || block === undefined) {
         return;
@@ -1332,7 +1654,9 @@ const selectBlock = (blockId: string, scriptId: string, x: number, y: number): v
     selectedBlock.value = {blockId, scriptId, x, y};
 };
 
-/** 删除选中的积木及其内部嵌套；后续积木重新接上或独立。 */
+/**
+ * 删除选中的积木及其内部嵌套；后续积木重新接上或独立。
+ */
 const deleteSelected = (): void => {
     const selected = selectedBlock.value;
     if (selected === null) {
@@ -1422,7 +1746,9 @@ const deleteSelected = (): void => {
     selectedBlock.value = null;
 };
 
-/** 把选中的积木从所在堆叠/嘴部拆出来，变成独立脚本。 */
+/**
+ * 把选中的积木从所在堆叠/嘴部拆出来，变成独立脚本。
+ */
 const detachSelected = (): void => {
     const selected = selectedBlock.value;
     if (selected === null) {
@@ -1534,7 +1860,9 @@ const writeAssets = async (names: readonly string[]): Promise<void> => {
     }
 };
 
-/** 打开素材选择器（首次打开时加载清单）。 */
+/**
+ * 打开素材选择器（首次打开时加载清单）。
+ */
 const openPicker = async (mode: 'sprite' | 'backdrop' | 'costume' | 'sound'): Promise<void> => {
     failure.value = '';
     try {
@@ -1548,12 +1876,16 @@ const openPicker = async (mode: 'sprite' | 'backdrop' | 'costume' | 'sound'): Pr
     }
 };
 
-/** 打开教程库弹层。 */
+/**
+ * 打开教程库弹层。
+ */
 const openTutorials = (): void => {
     tutorialsOpen.value = true;
 };
 
-/** 步骤卡“全部教程”：打开教程库并关闭步骤卡（对齐官方 onShowAll）。 */
+/**
+ * 步骤卡“全部教程”：打开教程库并关闭步骤卡（对齐官方 onShowAll）。
+ */
 const showAll = (): void => {
     closeCards();
     openTutorials();
@@ -1571,17 +1903,23 @@ const activateDeck = (deckId: string): void => {
     cardsExpanded.value = true;
 };
 
-/** 关闭教程库弹层（不影响已打开的步骤卡）。 */
+/**
+ * 关闭教程库弹层（不影响已打开的步骤卡）。
+ */
 const closeTutorials = (): void => {
     tutorialsOpen.value = false;
 };
 
-/** 关闭步骤卡。 */
+/**
+ * 关闭步骤卡。
+ */
 const closeCards = (): void => {
     activeDeckId.value = null;
 };
 
-/** 步骤卡：下一步。 */
+/**
+ * 步骤卡：下一步。
+ */
 const nextStep = (): void => {
     const deck = activeDeck.value;
     if (deck === undefined) {
@@ -1590,22 +1928,33 @@ const nextStep = (): void => {
     activeStep.value = Math.min(activeStep.value + 1, deck.steps.length - 1);
 };
 
-/** 步骤卡：上一步。 */
+/**
+ * 步骤卡：上一步。
+ */
 const prevStep = (): void => {
     activeStep.value = Math.max(activeStep.value - 1, 0);
 };
 
-/** 添加角色。 */
-/** 读取图片尺寸（上传角色用）。 */
-const imageSize = async (bytes: ArrayBuffer, mime: string): Promise<{width: number; height: number}> => {
+/**
+ * 添加角色。
+ */
+/**
+ * 读取图片尺寸（上传角色用）。
+ */
+const imageSize = async (
+    bytes: ArrayBuffer,
+    mime: string
+): Promise<{width: number; height: number}> => {
     const url = URL.createObjectURL(new Blob([bytes], {type: mime}));
     try {
         return await new Promise((resolve, reject) => {
             const image = new Image();
-            image.addEventListener('load', () => resolve({
-                width: image.naturalWidth || 32,
-                height: image.naturalHeight || 32
-            }));
+            image.addEventListener('load', () =>
+                resolve({
+                    width: image.naturalWidth || 32,
+                    height: image.naturalHeight || 32
+                })
+            );
             image.addEventListener('error', () => reject(new Error('图片读取失败')));
             image.src = url;
         });
@@ -1614,16 +1963,13 @@ const imageSize = async (bytes: ArrayBuffer, mime: string): Promise<{width: numb
     }
 };
 
-/** 追加一个单造型角色。 */
-const pushSprite = (
-    project: ProjectJson,
-    name: string,
-    costume: Record<string, unknown>
-): void => {
-    const layer = project.targets.reduce(
-        (max, target) => Math.max(max, Number(target.layerOrder ?? 0)),
-        0
-    ) + 1;
+/**
+ * 追加一个单造型角色。
+ */
+const pushSprite = (project: ProjectJson, name: string, costume: Record<string, unknown>): void => {
+    const layer =
+        project.targets.reduce((max, target) => Math.max(max, Number(target.layerOrder ?? 0)), 0) +
+        1;
     project.targets.push({
         isStage: false,
         id: `sprite-${Date.now().toString(36)}-${nextTarget}`,
@@ -1649,13 +1995,16 @@ const pushSprite = (
     nextTarget += 1;
 };
 
-/** 新建空白角色并切到造型 tab 激活画笔。 */
+/**
+ * 新建空白角色并切到造型 tab 激活画笔。
+ */
 const addBlankSprite = async (): Promise<void> => {
     spriteMenuOpen.value = false;
     const random = new Uint8Array(16);
     crypto.getRandomValues(random);
     const name = `${Array.from(random, byte => byte.toString(16).padStart(2, '0')).join('')}.svg`;
-    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2"><rect width="2" height="2" fill="#ffffff"/></svg>';
+    const svg =
+        '<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2"><rect width="2" height="2" fill="#ffffff"/></svg>';
     const bytes = new TextEncoder().encode(svg).buffer;
     const project = cloneProject();
     pushSprite(project, '角色', {
@@ -1678,11 +2027,13 @@ const addBlankSprite = async (): Promise<void> => {
     }
 };
 
-/** 随机添加一个素材库角色。 */
+/**
+ * 随机添加一个素材库角色。
+ */
 const addRandomSprite = async (): Promise<void> => {
     spriteMenuOpen.value = false;
     try {
-        const libraryData = library.value ?? await loadMediaLibrary();
+        const libraryData = library.value ?? (await loadMediaLibrary());
         library.value = libraryData;
         const sprite = libraryData.sprites[Math.floor(Math.random() * libraryData.sprites.length)];
         if (sprite !== undefined) {
@@ -1693,7 +2044,9 @@ const addRandomSprite = async (): Promise<void> => {
     }
 };
 
-/** 从本地上传一个角色。 */
+/**
+ * 从本地上传一个角色。
+ */
 const uploadSprite = async (event: Event): Promise<void> => {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
@@ -1702,10 +2055,13 @@ const uploadSprite = async (event: Event): Promise<void> => {
         return;
     }
     spriteMenuOpen.value = false;
-    const extension = file.name.toLowerCase().endsWith('.svg') ? '.svg'
-        : file.name.toLowerCase().endsWith('.jpg') || file.name.toLowerCase().endsWith('.jpeg') ? '.jpg'
-            : '.png';
-    const mime = extension === '.svg' ? 'image/svg+xml' : extension === '.jpg' ? 'image/jpeg' : 'image/png';
+    const extension = file.name.toLowerCase().endsWith('.svg')
+        ? '.svg'
+        : file.name.toLowerCase().endsWith('.jpg') || file.name.toLowerCase().endsWith('.jpeg')
+          ? '.jpg'
+          : '.png';
+    const mime =
+        extension === '.svg' ? 'image/svg+xml' : extension === '.jpg' ? 'image/jpeg' : 'image/png';
     try {
         const bytes = await file.arrayBuffer();
         const size = await imageSize(bytes, mime);
@@ -1733,10 +2089,9 @@ const uploadSprite = async (event: Event): Promise<void> => {
 const addSprite = async (sprite: LibrarySprite): Promise<void> => {
     const project = cloneProject();
     const costumes = sprite.costumes.map(costume => ({...costume}));
-    const layer = project.targets.reduce(
-        (max, target) => Math.max(max, Number(target.layerOrder ?? 0)),
-        0
-    ) + 1;
+    const layer =
+        project.targets.reduce((max, target) => Math.max(max, Number(target.layerOrder ?? 0)), 0) +
+        1;
     project.targets.push({
         isStage: false,
         id: `sprite-${Date.now().toString(36)}-${nextTarget}`,
@@ -1770,7 +2125,9 @@ const addSprite = async (sprite: LibrarySprite): Promise<void> => {
     }
 };
 
-/** 添加背景（舞台）。 */
+/**
+ * 添加背景（舞台）。
+ */
 const addBackdrop = async (costume: LibraryCostume): Promise<void> => {
     const project = cloneProject();
     const stage = project.targets.find(target => target.isStage === true);
@@ -1789,7 +2146,9 @@ const addBackdrop = async (costume: LibraryCostume): Promise<void> => {
     }
 };
 
-/** 给当前角色添加造型。 */
+/**
+ * 给当前角色添加造型。
+ */
 const addCostume = async (costume: LibraryCostume): Promise<void> => {
     const project = cloneProject();
     const target = project.targets[selectedIndex.value];
@@ -1856,9 +2215,10 @@ const addBlock = (entry: PaletteEntry): void => {
     }
     // 当前画布最低点再往下放，避免新积木压在已有脚本上。
     const bottom = blockElements.value.reduce(
-        (max, element) => element.kind === 'block' || element.kind === 'c-open-foot'
-            ? Math.max(max, element.y + element.h)
-            : max,
+        (max, element) =>
+            element.kind === 'block' || element.kind === 'c-open-foot'
+                ? Math.max(max, element.y + element.h)
+                : max,
         0
     );
     nextY = Math.max(nextY, bottom + 40);
@@ -1893,14 +2253,18 @@ const addBlock = (entry: PaletteEntry): void => {
     commit(project);
 };
 
-/** 菜单输入对应的影子块 opcode 与字段名。 */
+/**
+ * 菜单输入对应的影子块 opcode 与字段名。
+ */
 const MENU_META: Readonly<Record<string, {opcode: string; field: string}>> = {
     SOUND_MENU: {opcode: 'sound_sounds_menu', field: 'SOUND_MENU'},
     COSTUME_MENU: {opcode: 'looks_costume', field: 'COSTUME'},
     BROADCAST_OPTION: {opcode: 'event_broadcast_menu', field: 'BROADCAST_OPTION'}
 };
 
-/** 菜单槽的可选项。 */
+/**
+ * 菜单槽的可选项。
+ */
 const slotOptions = computed<string[]>(() => {
     const slot = slotEditor.value;
     if (slot === null) {
@@ -1915,7 +2279,9 @@ const slotOptions = computed<string[]>(() => {
     return [];
 });
 
-/** 报告器输入名 → 中文标签。 */
+/**
+ * 报告器输入名 → 中文标签。
+ */
 const INPUT_LABELS: Readonly<Record<string, string>> = {
     NUM1: '第一个数',
     NUM2: '第二个数',
@@ -1935,7 +2301,9 @@ const INPUT_LABELS: Readonly<Record<string, string>> = {
     MESSAGE: '内容'
 };
 
-/** 报告器 opcode → 中文标签。 */
+/**
+ * 报告器 opcode → 中文标签。
+ */
 const REPORTER_LABELS: Readonly<Record<string, string>> = {
     motion_xposition: 'x 坐标',
     motion_yposition: 'y 坐标',
@@ -1952,36 +2320,44 @@ const REPORTER_LABELS: Readonly<Record<string, string>> = {
     data_variable: '变量的值'
 };
 
-/** 当前目标的积木表。 */
+/**
+ * 当前目标的积木表。
+ */
 const currentBlocks = (): Record<string, Record<string, unknown>> | undefined => {
     const target = working.value.targets[selectedIndex.value];
     return target?.blocks as Record<string, Record<string, unknown>> | undefined;
 };
 
-/** 报告器可编辑的字面量参数。 */
-const reporterRows = computed<Array<{name: string; label: string; value: string; type: number}>>(() => {
-    const editor = reporterEditor.value;
-    if (editor === null) {
-        return [];
-    }
-    const child = currentBlocks()?.[editor.childBlockId];
-    const inputs = child?.['inputs'] as Record<string, unknown> | undefined;
-    const rows: Array<{name: string; label: string; value: string; type: number}> = [];
-    for (const [name, raw] of Object.entries(inputs ?? {})) {
-        if (!Array.isArray(raw) || !Array.isArray(raw[1])) {
-            continue;
+/**
+ * 报告器可编辑的字面量参数。
+ */
+const reporterRows = computed<Array<{name: string; label: string; value: string; type: number}>>(
+    () => {
+        const editor = reporterEditor.value;
+        if (editor === null) {
+            return [];
         }
-        rows.push({
-            name,
-            label: INPUT_LABELS[name] ?? name,
-            value: String(raw[1][1]),
-            type: Number(raw[1][0])
-        });
+        const child = currentBlocks()?.[editor.childBlockId];
+        const inputs = child?.['inputs'] as Record<string, unknown> | undefined;
+        const rows: Array<{name: string; label: string; value: string; type: number}> = [];
+        for (const [name, raw] of Object.entries(inputs ?? {})) {
+            if (!Array.isArray(raw) || !Array.isArray(raw[1])) {
+                continue;
+            }
+            rows.push({
+                name,
+                label: INPUT_LABELS[name] ?? name,
+                value: String(raw[1][1]),
+                type: Number(raw[1][0])
+            });
+        }
+        return rows;
     }
-    return rows;
-});
+);
 
-/** 改报告器内部字面量。 */
+/**
+ * 改报告器内部字面量。
+ */
 const setReporterLiteral = (name: string, value: string, type: number): void => {
     const editor = reporterEditor.value;
     if (editor === null) {
@@ -1989,7 +2365,8 @@ const setReporterLiteral = (name: string, value: string, type: number): void => 
     }
     const project = cloneProject();
     const blocks = project.targets[selectedIndex.value]?.blocks as
-        Record<string, Record<string, unknown>> | undefined;
+        | Record<string, Record<string, unknown>>
+        | undefined;
     const child = blocks?.[editor.childBlockId];
     if (child === undefined) {
         return;
@@ -2000,7 +2377,9 @@ const setReporterLiteral = (name: string, value: string, type: number): void => 
     commit(project);
 };
 
-/** 数字参数加减。 */
+/**
+ * 数字参数加减。
+ */
 const adjustReporter = (name: string, delta: number, type: number): void => {
     const row = reporterRows.value.find(candidate => candidate.name === name);
     if (row === undefined) {
@@ -2010,12 +2389,16 @@ const adjustReporter = (name: string, delta: number, type: number): void => {
     setReporterLiteral(name, String((Number.isFinite(current) ? current : 0) + delta), type);
 };
 
-/** 报告器文本参数提交。 */
+/**
+ * 报告器文本参数提交。
+ */
 const applyReporterValue = (name: string, event: Event, type: number): void => {
     setReporterLiteral(name, (event.target as HTMLInputElement).value, type);
 };
 
-/** 取出报告器，恢复空字面量。 */
+/**
+ * 取出报告器，恢复空字面量。
+ */
 const removeReporter = (): void => {
     const editor = reporterEditor.value;
     if (editor === null) {
@@ -2023,7 +2406,8 @@ const removeReporter = (): void => {
     }
     const project = cloneProject();
     const blocks = project.targets[selectedIndex.value]?.blocks as
-        Record<string, Record<string, unknown>> | undefined;
+        | Record<string, Record<string, unknown>>
+        | undefined;
     const owner = blocks?.[editor.ownerBlockId];
     if (blocks === undefined || owner === undefined) {
         return;
@@ -2053,12 +2437,18 @@ const removeReporter = (): void => {
     commit(project);
 };
 
-/** 当前选中积木上的输入槽（大按钮，触摸更容易点）。 */
-const selectedSlots = computed(() => blockElements.value.filter(
-    element => element.kind === 'slot' && element.blockId === selectedBlock.value?.blockId
-));
+/**
+ * 当前选中积木上的输入槽（大按钮，触摸更容易点）。
+ */
+const selectedSlots = computed(() =>
+    blockElements.value.filter(
+        element => element.kind === 'slot' && element.blockId === selectedBlock.value?.blockId
+    )
+);
 
-/** 打开一个槽位的编辑器。 */
+/**
+ * 打开一个槽位的编辑器。
+ */
 const openSlot = (slot: {
     blockId: string;
     input: string;
@@ -2085,7 +2475,9 @@ const openSlot = (slot: {
     slotEditor.value = slot;
 };
 
-/** 画布点选槽位：有待插入报告器时先插入。 */
+/**
+ * 画布点选槽位：有待插入报告器时先插入。
+ */
 const selectSlot = (slot: {
     blockId: string;
     input: string;
@@ -2105,7 +2497,9 @@ const selectSlot = (slot: {
     openSlot(slot);
 };
 
-/** 选中积木的槽位按钮 → 打开编辑器。 */
+/**
+ * 选中积木的槽位按钮 → 打开编辑器。
+ */
 const openSlotFromElement = (element: BlockElement): void => {
     selectSlot({
         blockId: element.blockId,
@@ -2164,7 +2558,9 @@ const insertReporter = (
     commit(project);
 };
 
-/** 把槽位写成字面量。 */
+/**
+ * 把槽位写成字面量。
+ */
 const setLiteral = (blockId: string, input: string, value: string, type: number): void => {
     const project = cloneProject();
     const target = project.targets[selectedIndex.value];
@@ -2186,7 +2582,9 @@ const setLiteral = (blockId: string, input: string, value: string, type: number)
     commit(project);
 };
 
-/** 把菜单槽写成影子菜单块。 */
+/**
+ * 把菜单槽写成影子菜单块。
+ */
 const setMenu = (blockId: string, input: string, value: string): void => {
     const meta = MENU_META[input];
     if (meta === undefined) {
@@ -2206,7 +2604,10 @@ const setMenu = (blockId: string, input: string, value: string): void => {
         const child = blocks[existing[1]];
         if (child !== undefined) {
             menuId = existing[1];
-            child['fields'] = {...((child['fields'] as Record<string, unknown> | undefined) ?? {}), [meta.field]: [value, null]};
+            child['fields'] = {
+                ...((child['fields'] as Record<string, unknown> | undefined) ?? {}),
+                [meta.field]: [value, null]
+            };
         }
     }
     if (menuId === undefined) {
@@ -2226,7 +2627,9 @@ const setMenu = (blockId: string, input: string, value: string): void => {
     commit(project);
 };
 
-/** 数字槽位加减。 */
+/**
+ * 数字槽位加减。
+ */
 const adjustSlot = (delta: number): void => {
     const slot = slotEditor.value;
     if (slot === null || slot.kind !== 'literal' || slot.inputType !== 4) {
@@ -2238,7 +2641,9 @@ const adjustSlot = (delta: number): void => {
     slotEditor.value = {...slot, text: next};
 };
 
-/** 文本槽位提交。 */
+/**
+ * 文本槽位提交。
+ */
 const applySlotText = (event: Event): void => {
     const slot = slotEditor.value;
     if (slot === null) {
@@ -2249,7 +2654,9 @@ const applySlotText = (event: Event): void => {
     slotEditor.value = {...slot, text: value};
 };
 
-/** 菜单选择。 */
+/**
+ * 菜单选择。
+ */
 const chooseSlotOption = (event: Event): void => {
     const slot = slotEditor.value;
     if (slot === null) {
@@ -2309,7 +2716,11 @@ const insertScript = (
     }
     if (role === 'before') {
         // 插到目标积木前面：把目标接到被拖脚本的末尾。
-        if (/^(event_when|control_start_as_clone|procedures_definition)/.test(String(container['opcode']))) {
+        if (
+            /^(event_when|control_start_as_clone|procedures_definition)/.test(
+                String(container['opcode'])
+            )
+        ) {
             return;
         }
         let tailId = scriptId;
@@ -2406,7 +2817,9 @@ const insertScript = (
     commit(project);
 };
 
-/** 选择器点击：按模式分发。 */
+/**
+ * 选择器点击：按模式分发。
+ */
 const choose = (item: PickerItem): void => {
     const mode = picker.value;
     if (mode === 'sound' && item.sound !== undefined) {
@@ -2426,13 +2839,17 @@ const choose = (item: PickerItem): void => {
     }
 };
 
-/** 读数输入（非法/空值忽略）。 */
+/**
+ * 读数输入（非法/空值忽略）。
+ */
 const readNumber = (event: Event): number | null => {
     const value = Number((event.target as HTMLInputElement).value);
     return Number.isFinite(value) ? value : null;
 };
 
-/** 改名。 */
+/**
+ * 改名。
+ */
 const rename = (event: Event): void => {
     const value = (event.target as HTMLInputElement).value.trim();
     if (value === '') {
@@ -2443,58 +2860,88 @@ const rename = (event: Event): void => {
     });
 };
 
-/** 改坐标。 */
+/**
+ * 改坐标。
+ */
 const moveTo = (axis: 'x' | 'y', event: Event): void => {
     const value = readNumber(event);
     if (value === null) {
         return;
     }
-    applyLive(target => {
-        target[axis] = value;
-    }, axis, value);
+    applyLive(
+        target => {
+            target[axis] = value;
+        },
+        axis,
+        value
+    );
 };
 
-/** 改方向。 */
+/**
+ * 改方向。
+ */
 const turnTo = (event: Event): void => {
     const value = readNumber(event);
     if (value === null) {
         return;
     }
-    applyLive(target => {
-        target.direction = value;
-    }, 'direction', value);
+    applyLive(
+        target => {
+            target.direction = value;
+        },
+        'direction',
+        value
+    );
 };
 
-/** 改大小。 */
+/**
+ * 改大小。
+ */
 const resizeTo = (event: Event): void => {
     const value = readNumber(event);
     if (value === null) {
         return;
     }
     const size = Math.min(1000, Math.max(1, value));
-    applyLive(target => {
-        target.size = size;
-    }, 'size', size);
+    applyLive(
+        target => {
+            target.size = size;
+        },
+        'size',
+        size
+    );
 };
 
-/** 显示 / 隐藏。 */
+/**
+ * 显示 / 隐藏。
+ */
 const setVisible = (event: Event): void => {
     const visible = (event.target as HTMLInputElement).checked;
-    applyLive(target => {
-        target.visible = visible;
-    }, 'visible', visible ? 1 : 0);
+    applyLive(
+        target => {
+            target.visible = visible;
+        },
+        'visible',
+        visible ? 1 : 0
+    );
 };
 
-/** 切换造型 / 背景。 */
+/**
+ * 切换造型 / 背景。
+ */
 /**
  * 选中某个造型。
  *
  * @param index - 造型下标。
  */
 const selectCostume = (index: number): void => {
-    applyLive(target => {
-        target.currentCostume = index;
-    }, 'costume', index);
+    applyLive(
+        target => {
+            target.currentCostume = index;
+        },
+        'costume',
+        index
+    );
 };
 
 /**
@@ -2530,7 +2977,13 @@ const duplicateCostume = (index: number): void => {
         return;
     }
     const name = typeof source['name'] === 'string' ? source['name'] : '造型';
-    list.splice(index + 1, 0, {...source, name: uniqueAssetName(list.map(item => String(item['name'] ?? '')), name)});
+    list.splice(index + 1, 0, {
+        ...source,
+        name: uniqueAssetName(
+            list.map(item => String(item['name'] ?? '')),
+            name
+        )
+    });
     target.costumes = list;
     target.currentCostume = index + 1;
     commit(project);
@@ -2585,7 +3038,13 @@ const duplicateSound = (index: number): void => {
         return;
     }
     const name = typeof source['name'] === 'string' ? source['name'] : '声音';
-    list.splice(index + 1, 0, {...source, name: uniqueAssetName(list.map(item => String(item['name'] ?? '')), name)});
+    list.splice(index + 1, 0, {
+        ...source,
+        name: uniqueAssetName(
+            list.map(item => String(item['name'] ?? '')),
+            name
+        )
+    });
     target.sounds = list;
     selectedSoundIndex.value = index + 1;
     commit(project);
@@ -2594,8 +3053,7 @@ const duplicateSound = (index: number): void => {
 /**
  * 应用声音编辑：重编码的 WAV 按内容寻址写盘，并更新声音条目。
  *
- * 编辑后的声音按官方行为落成 WAV；条目名不变，`md5ext` / `rate` /
- * `sampleCount` 指向新素材，走现有自动保存。
+ * 编辑后的声音按官方行为落成 WAV；条目名不变，`md5ext` / `rate` / `sampleCount` 指向新素材，走现有自动保存。
  *
  * @param payload - 声音编辑落盘载荷。
  */
@@ -2631,7 +3089,9 @@ const applySound = async (payload: SoundApplyPayload): Promise<void> => {
     }
 };
 
-/** 旋转方式。 */
+/**
+ * 旋转方式。
+ */
 const setRotationStyle = (event: Event): void => {
     const style = (event.target as HTMLSelectElement).value;
     const project = cloneProject();
@@ -2655,9 +3115,13 @@ const switchCostume = (event: Event): void => {
     if (!Number.isInteger(index)) {
         return;
     }
-    applyLive(target => {
-        target.currentCostume = index;
-    }, 'costume', index);
+    applyLive(
+        target => {
+            target.currentCostume = index;
+        },
+        'costume',
+        index
+    );
 };
 </script>
 
@@ -2682,34 +3146,42 @@ const switchCostume = (event: Event): void => {
                     >
                         文件
                     </button>
-                    <div
-                        v-if="openMenu === 'file'"
-                        class="scratch-menu-popup"
-                        @click.stop
-                    >
+                    <div v-if="openMenu === 'file'" class="scratch-menu-popup" @click.stop>
                         <button
                             type="button"
                             :disabled="!props.canSave"
-                            @click="save(); closeMenu()"
+                            @click="
+                                save();
+                                closeMenu();
+                            "
                         >
                             保存
                         </button>
                         <button
                             type="button"
                             :disabled="!props.canSave"
-                            @click="emit('export'); closeMenu()"
+                            @click="
+                                emit('export');
+                                closeMenu();
+                            "
                         >
                             导出 .sb3
                         </button>
                         <button
                             type="button"
-                            @click="emit('exportHtml'); closeMenu()"
+                            @click="
+                                emit('exportHtml');
+                                closeMenu();
+                            "
                         >
                             导出 HTML
                         </button>
                         <button
                             type="button"
-                            @click="emit('back'); closeMenu()"
+                            @click="
+                                emit('back');
+                                closeMenu();
+                            "
                         >
                             作品库
                         </button>
@@ -2724,32 +3196,30 @@ const switchCostume = (event: Event): void => {
                     >
                         编辑
                     </button>
-                    <div
-                        v-if="openMenu === 'edit'"
-                        class="scratch-menu-popup"
-                        @click.stop
-                    >
+                    <div v-if="openMenu === 'edit'" class="scratch-menu-popup" @click.stop>
                         <button
                             type="button"
                             :disabled="history.length === 0"
-                            @click="undo(); closeMenu()"
+                            @click="
+                                undo();
+                                closeMenu();
+                            "
                         >
                             撤销
                         </button>
                         <button
                             type="button"
                             :disabled="future.length === 0"
-                            @click="redo(); closeMenu()"
+                            @click="
+                                redo();
+                                closeMenu();
+                            "
                         >
                             重做
                         </button>
                     </div>
                 </div>
-                <button
-                    type="button"
-                    class="scratch-menu-item"
-                    @click="openTutorials()"
-                >
+                <button type="button" class="scratch-menu-item" @click="openTutorials()">
                     教程
                 </button>
             </div>
@@ -2760,22 +3230,14 @@ const switchCostume = (event: Event): void => {
                     aria-label="作品名称"
                     @change="emit('rename', ($event.target as HTMLInputElement).value.trim())"
                     @keydown.enter="($event.target as HTMLInputElement).blur()"
-                >
+                />
                 <small v-if="props.savedLabel">{{ props.savedLabel }}</small>
             </div>
             <div class="scratch-menu-bar__right">
-                <button
-                    type="button"
-                    class="scratch-menu-item"
-                    @click="emit('devices')"
-                >
+                <button type="button" class="scratch-menu-item" @click="emit('devices')">
                     设备
                 </button>
-                <button
-                    type="button"
-                    class="scratch-menu-item"
-                    @click="emit('history')"
-                >
+                <button type="button" class="scratch-menu-item" @click="emit('history')">
                     历史
                 </button>
                 <button
@@ -2785,11 +3247,7 @@ const switchCostume = (event: Event): void => {
                 >
                     播放
                 </button>
-                <button
-                    type="button"
-                    class="scratch-menu-item"
-                    @click="emit('back')"
-                >
+                <button type="button" class="scratch-menu-item" @click="emit('back')">
                     作品库
                 </button>
             </div>
@@ -2803,11 +3261,7 @@ const switchCostume = (event: Event): void => {
                         :class="['scratch-tab', {'scratch-tab--active': activeTab === 'code'}]"
                         @click="activeTab = 'code'"
                     >
-                        <img
-                            class="scratch-tab__icon"
-                            :src="iconUrl('code.svg')"
-                            alt=""
-                        >
+                        <img class="scratch-tab__icon" :src="iconUrl('code.svg')" alt="" />
                         代码
                     </button>
                     <button
@@ -2815,11 +3269,7 @@ const switchCostume = (event: Event): void => {
                         :class="['scratch-tab', {'scratch-tab--active': activeTab === 'costume'}]"
                         @click="activeTab = 'costume'"
                     >
-                        <img
-                            class="scratch-tab__icon"
-                            :src="iconUrl('costumes.svg')"
-                            alt=""
-                        >
+                        <img class="scratch-tab__icon" :src="iconUrl('costumes.svg')" alt="" />
                         {{ isStage ? '背景' : '造型' }}
                     </button>
                     <button
@@ -2827,29 +3277,22 @@ const switchCostume = (event: Event): void => {
                         :class="['scratch-tab', {'scratch-tab--active': activeTab === 'sound'}]"
                         @click="activeTab = 'sound'"
                     >
-                        <img
-                            class="scratch-tab__icon"
-                            :src="iconUrl('sounds.svg')"
-                            alt=""
-                        >
+                        <img class="scratch-tab__icon" :src="iconUrl('sounds.svg')" alt="" />
                         声音
                     </button>
                 </div>
 
-                <div
-                    v-show="activeTab === 'code'"
-                    class="scratch-editor__main"
-                >
-                    <nav
-                        class="scratch-categories"
-                        aria-label="积木分类"
-                    >
+                <div v-show="activeTab === 'code'" class="scratch-editor__main">
+                    <nav class="scratch-categories" aria-label="积木分类">
                         <button
                             v-for="group in palette"
                             :key="group.name"
                             type="button"
-                            :class="['scratch-category', {'scratch-category--active': group.name === activeGroup}]"
-                            :style="{ '--category-color': categoryColor(group.name) }"
+                            :class="[
+                                'scratch-category',
+                                {'scratch-category--active': group.name === activeGroup}
+                            ]"
+                            :style="{'--category-color': categoryColor(group.name)}"
                             @click="jumpToGroup(group.name)"
                         >
                             <span class="scratch-category__dot" />
@@ -2857,17 +3300,14 @@ const switchCostume = (event: Event): void => {
                         </button>
                     </nav>
 
-                    <div
-                        ref="paletteScroll"
-                        class="scratch-palette"
-                    >
+                    <div ref="paletteScroll" class="scratch-palette">
                         <section
                             v-for="group in palette"
                             :key="group.name"
                             class="scratch-palette__group"
                             :data-group="group.name"
                         >
-                            <h3 :style="{ color: categoryColor(group.name) }">
+                            <h3 :style="{color: categoryColor(group.name)}">
                                 {{ group.name }}
                             </h3>
                             <button
@@ -2878,33 +3318,56 @@ const switchCostume = (event: Event): void => {
                             >
                                 创建变量
                             </button>
-                            <p
-                                v-if="group.hint"
-                                class="scratch-palette__hint"
-                            >
+                            <p v-if="group.hint" class="scratch-palette__hint">
                                 {{ group.hint }}
                             </p>
                             <button
                                 v-for="entry in group.entries"
                                 :key="entry.opcode"
                                 type="button"
-                                :class="['scratch-block', {'scratch-block--preview': palettePreviews[`${group.name}:${entry.opcode}`] !== undefined}]"
-                                :style="palettePreviews[`${group.name}:${entry.opcode}`] === undefined ? {backgroundColor: entry.color} : undefined"
+                                :class="[
+                                    'scratch-block',
+                                    {
+                                        'scratch-block--preview':
+                                            palettePreviews[`${group.name}:${entry.opcode}`] !==
+                                            undefined
+                                    }
+                                ]"
+                                :style="
+                                    palettePreviews[`${group.name}:${entry.opcode}`] === undefined
+                                        ? {backgroundColor: entry.color}
+                                        : undefined
+                                "
                                 @click="addBlock(entry)"
                             >
                                 <BlockPreview
-                                    v-if="palettePreviews[`${group.name}:${entry.opcode}`] !== undefined"
-                                    :elements="palettePreviews[`${group.name}:${entry.opcode}`] ?? []"
+                                    v-if="
+                                        palettePreviews[`${group.name}:${entry.opcode}`] !==
+                                        undefined
+                                    "
+                                    :elements="
+                                        palettePreviews[`${group.name}:${entry.opcode}`] ?? []
+                                    "
                                     :hat="entry.opcode.startsWith('event_when')"
                                 />
                                 <span
-                                    v-if="palettePreviews[`${group.name}:${entry.opcode}`] !== undefined
-                                        && !previewHasText(palettePreviews[`${group.name}:${entry.opcode}`] ?? [])"
+                                    v-if="
+                                        palettePreviews[`${group.name}:${entry.opcode}`] !==
+                                            undefined &&
+                                        !previewHasText(
+                                            palettePreviews[`${group.name}:${entry.opcode}`] ?? []
+                                        )
+                                    "
                                     class="scratch-block__label"
                                 >
                                     {{ entry.label }}
                                 </span>
-                                <template v-else-if="palettePreviews[`${group.name}:${entry.opcode}`] === undefined">
+                                <template
+                                    v-else-if="
+                                        palettePreviews[`${group.name}:${entry.opcode}`] ===
+                                        undefined
+                                    "
+                                >
                                     {{ entry.label }}
                                 </template>
                             </button>
@@ -2912,10 +3375,7 @@ const switchCostume = (event: Event): void => {
                     </div>
 
                     <div class="scratch-workspace">
-                        <div
-                            v-if="pendingInsert !== null"
-                            class="scratch-hint"
-                        >
+                        <div v-if="pendingInsert !== null" class="scratch-hint">
                             <span>点击目标积木：把选中的脚本插到它前面</span>
                             <button
                                 type="button"
@@ -2925,10 +3385,7 @@ const switchCostume = (event: Event): void => {
                                 取消
                             </button>
                         </div>
-                        <div
-                            v-if="pendingReporter !== null"
-                            class="scratch-hint"
-                        >
+                        <div v-if="pendingReporter !== null" class="scratch-hint">
                             <span>点击一个输入槽插入“{{ pendingReporter.label }}”</span>
                             <button
                                 type="button"
@@ -2950,14 +3407,14 @@ const switchCostume = (event: Event): void => {
                                 class="scratch-hint__action"
                                 @click="openSlotFromElement(element)"
                             >
-                                {{ INPUT_LABELS[element.input] ?? element.input }}{{ element.text === '' ? '' : `：${element.text}` }}
+                                {{ INPUT_LABELS[element.input] ?? element.input
+                                }}{{ element.text === '' ? '' : `：${element.text}` }}
                             </button>
                         </div>
-                        <div
-                            v-if="reporterEditor !== null"
-                            class="scratch-popover"
-                        >
-                            <span class="scratch-popover__title">报告器：{{ reporterEditor.label }}</span>
+                        <div v-if="reporterEditor !== null" class="scratch-popover">
+                            <span class="scratch-popover__title"
+                                >报告器：{{ reporterEditor.label }}</span
+                            >
                             <div
                                 v-for="row in reporterRows"
                                 :key="row.name"
@@ -2977,7 +3434,7 @@ const switchCostume = (event: Event): void => {
                                     type="text"
                                     :value="row.value"
                                     @change="applyReporterValue(row.name, $event, row.type)"
-                                >
+                                />
                                 <button
                                     v-if="row.type === 4"
                                     type="button"
@@ -2987,10 +3444,7 @@ const switchCostume = (event: Event): void => {
                                     +1
                                 </button>
                             </div>
-                            <span
-                                v-if="reporterRows.length === 0"
-                                class="scratch-popover__hint"
-                            >
+                            <span v-if="reporterRows.length === 0" class="scratch-popover__hint">
                                 该报告器没有可编辑参数
                             </span>
                             <div class="scratch-popover__actions">
@@ -3010,10 +3464,7 @@ const switchCostume = (event: Event): void => {
                                 </button>
                             </div>
                         </div>
-                        <div
-                            v-if="slotEditor !== null"
-                            class="scratch-popover"
-                        >
+                        <div v-if="slotEditor !== null" class="scratch-popover">
                             <span class="scratch-popover__title">输入 {{ slotEditor.input }}</span>
                             <template v-if="slotEditor.kind === 'menu'">
                                 <select
@@ -3029,10 +3480,7 @@ const switchCostume = (event: Event): void => {
                                         {{ option }}
                                     </option>
                                 </select>
-                                <span
-                                    v-if="slotOptions.length === 0"
-                                    class="scratch-popover__hint"
-                                >
+                                <span v-if="slotOptions.length === 0" class="scratch-popover__hint">
                                     没有可选项
                                 </span>
                             </template>
@@ -3059,7 +3507,7 @@ const switchCostume = (event: Event): void => {
                                         type="text"
                                         :value="slotEditor.text"
                                         @change="applySlotText"
-                                    >
+                                    />
                                     <button
                                         v-if="slotEditor.inputType === 4"
                                         type="button"
@@ -3078,10 +3526,7 @@ const switchCostume = (event: Event): void => {
                                     </button>
                                 </div>
                             </template>
-                            <span
-                                v-else
-                                class="scratch-popover__hint"
-                            >
+                            <span v-else class="scratch-popover__hint">
                                 报告器输入暂不支持编辑
                             </span>
                             <div class="scratch-popover__actions">
@@ -3114,7 +3559,7 @@ const switchCostume = (event: Event): void => {
                     :assets="assets"
                     :write-asset="writeAsset"
                     :costumes="costumeEntries"
-                    :current-index="(selected?.currentCostume ?? 0)"
+                    :current-index="selected?.currentCostume ?? 0"
                     :is-stage="isStage"
                     :tool-request="paintToolRequest"
                     @select-costume="selectCostume"
@@ -3150,40 +3595,20 @@ const switchCostume = (event: Event): void => {
                 :style="{left: `${spriteMenuPos.x}px`, top: `${spriteMenuPos.y}px`}"
                 @click.stop
             >
-                <button
-                    type="button"
-                    @click="duplicateSprite(spriteMenuIndex)"
-                >
-                    复制角色
-                </button>
-                <button
-                    type="button"
-                    @click="deleteSprite(spriteMenuIndex)"
-                >
-                    删除角色
-                </button>
+                <button type="button" @click="duplicateSprite(spriteMenuIndex)">复制角色</button>
+                <button type="button" @click="deleteSprite(spriteMenuIndex)">删除角色</button>
             </div>
             <section :class="['scratch-stage-column', {'scratch-stage-column--small': stageSmall}]">
                 <div class="scratch-stage-header">
                     <div class="scratch-stage-header__left">
-                        <button
-                            type="button"
-                            class="scratch-flag"
-                            aria-label="绿旗"
-                            @click="start"
-                        >
+                        <button type="button" class="scratch-flag" aria-label="绿旗" @click="start">
                             <img
                                 class="scratch-flag__icon"
                                 :src="iconUrl('green-flag.svg')"
                                 alt=""
-                            >
+                            />
                         </button>
-                        <button
-                            type="button"
-                            class="scratch-stop"
-                            aria-label="停止"
-                            @click="stop"
-                        >
+                        <button type="button" class="scratch-stop" aria-label="停止" @click="stop">
                             <span class="scratch-stop__glyph" />
                         </button>
                     </div>
@@ -3198,7 +3623,7 @@ const switchCostume = (event: Event): void => {
                                 class="scratch-icon-button__icon"
                                 :src="iconUrl(stageSmall ? 'large-stage.svg' : 'small-stage.svg')"
                                 alt=""
-                            >
+                            />
                         </button>
                         <button
                             type="button"
@@ -3211,7 +3636,7 @@ const switchCostume = (event: Event): void => {
                                 class="scratch-icon-button__icon"
                                 :src="iconUrl('turbo.svg')"
                                 alt=""
-                            >
+                            />
                         </button>
                         <button
                             v-if="selectedBlock !== null && canInsertSelected"
@@ -3251,13 +3676,19 @@ const switchCostume = (event: Event): void => {
                                 class="scratch-icon-button__icon"
                                 :src="iconUrl('fullscreen.svg')"
                                 alt=""
-                            >
+                            />
                         </button>
                     </div>
                 </div>
 
                 <div
-                    :class="['scratch-stage', {'scratch-stage--fullscreen': stageFullscreen, 'scratch-stage--small': stageSmall}]"
+                    :class="[
+                        'scratch-stage',
+                        {
+                            'scratch-stage--fullscreen': stageFullscreen,
+                            'scratch-stage--small': stageSmall
+                        }
+                    ]"
                 >
                     <canvas
                         ref="canvas"
@@ -3266,11 +3697,7 @@ const switchCostume = (event: Event): void => {
                         @pointerup="stagePointerUp"
                         @pointercancel="stagePointerUp"
                     />
-                    <form
-                        v-if="state.ask"
-                        class="scratch-ask"
-                        @submit.prevent="submitAnswer"
-                    >
+                    <form v-if="state.ask" class="scratch-ask" @submit.prevent="submitAnswer">
                         <p>{{ state.ask }}</p>
                         <div>
                             <input
@@ -3279,13 +3706,8 @@ const switchCostume = (event: Event): void => {
                                 autofocus
                                 aria-label="回答"
                                 @keydown.enter.prevent="submitAnswer"
-                            >
-                            <button
-                                type="button"
-                                @click="submitAnswer"
-                            >
-                                确认
-                            </button>
+                            />
+                            <button type="button" @click="submitAnswer">确认</button>
                         </div>
                     </form>
                     <div class="scratch-monitors">
@@ -3295,12 +3717,22 @@ const switchCostume = (event: Event): void => {
                             :class="['scratch-monitor', `scratch-monitor--${monitor.mode}`]"
                             :style="{left: monitor.left, top: monitor.top}"
                             @pointerdown="startMonitorDrag($event, monitor.id)"
-                            @dblclick.stop="setMonitorMode(monitor.id, working.monitors?.find(item => item.id === monitor.id)?.mode === 'large' ? 'default' : 'large')"
+                            @dblclick.stop="
+                                setMonitorMode(
+                                    monitor.id,
+                                    working.monitors?.find(item => item.id === monitor.id)?.mode ===
+                                        'large'
+                                        ? 'default'
+                                        : 'large'
+                                )
+                            "
                             @contextmenu.prevent.stop="monitorMenuId = monitor.id"
                         >
                             <span>
                                 {{ monitor.name }}
-                                <template v-if="monitor.mode === 'slider'">· {{ monitor.value }}</template>
+                                <template v-if="monitor.mode === 'slider'"
+                                    >· {{ monitor.value }}</template
+                                >
                             </span>
                             <b v-if="monitor.mode !== 'slider'">{{ monitor.value }}</b>
                             <input
@@ -3310,7 +3742,7 @@ const switchCostume = (event: Event): void => {
                                 :max="monitor.max"
                                 :value="Number(monitor.value)"
                                 @input="setMonitorValue(monitor.id, $event)"
-                            >
+                            />
                             <div
                                 v-if="monitorMenuId === monitor.id"
                                 class="scratch-monitor-menu"
@@ -3322,24 +3754,13 @@ const switchCostume = (event: Event): void => {
                                 >
                                     默认
                                 </button>
-                                <button
-                                    type="button"
-                                    @click="setMonitorMode(monitor.id, 'large')"
-                                >
+                                <button type="button" @click="setMonitorMode(monitor.id, 'large')">
                                     大字
                                 </button>
-                                <button
-                                    type="button"
-                                    @click="setMonitorMode(monitor.id, 'slider')"
-                                >
+                                <button type="button" @click="setMonitorMode(monitor.id, 'slider')">
                                     滑杆
                                 </button>
-                                <button
-                                    type="button"
-                                    @click="hideMonitor(monitor.id)"
-                                >
-                                    隐藏
-                                </button>
+                                <button type="button" @click="hideMonitor(monitor.id)">隐藏</button>
                             </div>
                         </div>
                     </div>
@@ -3354,10 +3775,7 @@ const switchCostume = (event: Event): void => {
                 </div>
 
                 <aside class="scratch-sprite-pane">
-                    <div
-                        v-if="selected"
-                        class="scratch-sprite-info"
-                    >
+                    <div v-if="selected" class="scratch-sprite-info">
                         <div class="scratch-sprite-info__row">
                             <label class="scratch-sprite-info__name">
                                 <span>{{ isStage ? '舞台' : '角色' }}</span>
@@ -3366,24 +3784,18 @@ const switchCostume = (event: Event): void => {
                                     :value="selected.name ?? ''"
                                     maxlength="120"
                                     @change="rename"
-                                >
+                                />
                             </label>
-                            <label
-                                v-if="!isStage"
-                                class="scratch-sprite-info__toggle"
-                            >
+                            <label v-if="!isStage" class="scratch-sprite-info__toggle">
                                 <input
                                     type="checkbox"
                                     :checked="selected.visible !== false"
                                     @change="setVisible"
-                                >
+                                />
                                 <span>显示</span>
                             </label>
                         </div>
-                        <div
-                            v-if="!isStage"
-                            class="scratch-sprite-info__grid"
-                        >
+                        <div v-if="!isStage" class="scratch-sprite-info__grid">
                             <label>
                                 <span>X</span>
                                 <input
@@ -3391,7 +3803,7 @@ const switchCostume = (event: Event): void => {
                                     step="1"
                                     :value="selected.x ?? 0"
                                     @change="moveTo('x', $event)"
-                                >
+                                />
                             </label>
                             <label>
                                 <span>Y</span>
@@ -3400,7 +3812,7 @@ const switchCostume = (event: Event): void => {
                                     step="1"
                                     :value="selected.y ?? 0"
                                     @change="moveTo('y', $event)"
-                                >
+                                />
                             </label>
                             <label>
                                 <span>大小</span>
@@ -3409,7 +3821,7 @@ const switchCostume = (event: Event): void => {
                                     step="1"
                                     :value="selected.size ?? 100"
                                     @change="resizeTo"
-                                >
+                                />
                             </label>
                             <label>
                                 <span>方向</span>
@@ -3418,28 +3830,19 @@ const switchCostume = (event: Event): void => {
                                     step="1"
                                     :value="selected.direction ?? 90"
                                     @change="turnTo"
-                                >
+                                />
                             </label>
                         </div>
                         <div class="scratch-sprite-info__row">
-                            <label
-                                v-if="!isStage"
-                                class="scratch-sprite-info__pose"
-                            >
+                            <label v-if="!isStage" class="scratch-sprite-info__pose">
                                 <span>旋转</span>
                                 <select
                                     :value="selected.rotationStyle ?? 'all around'"
                                     @change="setRotationStyle"
                                 >
-                                    <option value="all around">
-                                        任意旋转
-                                    </option>
-                                    <option value="left-right">
-                                        左右翻转
-                                    </option>
-                                    <option value="don't rotate">
-                                        不旋转
-                                    </option>
+                                    <option value="all around">任意旋转</option>
+                                    <option value="left-right">左右翻转</option>
+                                    <option value="don't rotate">不旋转</option>
                                 </select>
                             </label>
                             <label class="scratch-sprite-info__costume">
@@ -3492,13 +3895,13 @@ const switchCostume = (event: Event): void => {
                     </div>
 
                     <ul class="scratch-sprite-grid">
-                        <li
-                            v-for="target in targets"
-                            :key="target.key"
-                        >
+                        <li v-for="target in targets" :key="target.key">
                             <button
                                 type="button"
-                                :class="['scratch-sprite-card', {'scratch-sprite-card--active': target.index === selectedIndex}]"
+                                :class="[
+                                    'scratch-sprite-card',
+                                    {'scratch-sprite-card--active': target.index === selectedIndex}
+                                ]"
                                 @click="selectSprite(target.index)"
                                 @contextmenu.prevent.stop="openSpriteMenu($event, target.index)"
                             >
@@ -3507,16 +3910,13 @@ const switchCostume = (event: Event): void => {
                                         v-if="spriteThumbs[target.key]"
                                         :src="spriteThumbs[target.key]"
                                         :alt="target.name"
-                                    >
+                                    />
                                     <span v-else>{{ target.name.slice(0, 1) }}</span>
                                 </span>
                                 <span class="scratch-sprite-card__name">
                                     {{ target.isStage ? '舞台' : target.name }}
                                 </span>
-                                <span
-                                    v-if="!target.visible"
-                                    class="scratch-sprite-card__hidden"
-                                >
+                                <span v-if="!target.visible" class="scratch-sprite-card__hidden">
                                     隐藏
                                 </span>
                             </button>
@@ -3533,35 +3933,21 @@ const switchCostume = (event: Event): void => {
                         >
                             ＋
                         </button>
-                        <div
-                            v-if="spriteMenuOpen"
-                            class="scratch-add-menu"
-                            @click.stop
-                        >
+                        <div v-if="spriteMenuOpen" class="scratch-add-menu" @click.stop>
                             <button
                                 type="button"
-                                @click="spriteMenuOpen = false; openPicker('sprite')"
+                                @click="
+                                    spriteMenuOpen = false;
+                                    openPicker('sprite');
+                                "
                             >
                                 从素材库选择
                             </button>
-                            <button
-                                type="button"
-                                @click="addBlankSprite"
-                            >
-                                绘制
-                            </button>
-                            <button
-                                type="button"
-                                @click="spriteUploadInput?.click()"
-                            >
+                            <button type="button" @click="addBlankSprite">绘制</button>
+                            <button type="button" @click="spriteUploadInput?.click()">
                                 上传角色
                             </button>
-                            <button
-                                type="button"
-                                @click="addRandomSprite"
-                            >
-                                随机
-                            </button>
+                            <button type="button" @click="addRandomSprite">随机</button>
                         </div>
                         <input
                             ref="spriteUploadInput"
@@ -3569,37 +3955,22 @@ const switchCostume = (event: Event): void => {
                             accept=".svg,.png,.jpg,.jpeg,image/svg+xml,image/png,image/jpeg"
                             hidden
                             @change="uploadSprite"
-                        >
+                        />
                     </div>
 
-                    <p
-                        v-if="failure"
-                        class="scratch-error"
-                    >
+                    <p v-if="failure" class="scratch-error">
                         {{ failure }}
                     </p>
-                    <p
-                        v-if="props.exportPath"
-                        class="scratch-hint-text"
-                    >
+                    <p v-if="props.exportPath" class="scratch-hint-text">
                         已导出：{{ props.exportPath }}
                     </p>
-                    <p
-                        v-if="props.hostError"
-                        class="scratch-error"
-                    >
+                    <p v-if="props.hostError" class="scratch-error">
                         {{ props.hostError }}
                     </p>
-                    <p
-                        v-if="state.error"
-                        class="scratch-error"
-                    >
+                    <p v-if="state.error" class="scratch-error">
                         {{ state.error }}
                     </p>
-                    <p
-                        v-if="state.audioError"
-                        class="scratch-error"
-                    >
+                    <p v-if="state.audioError" class="scratch-error">
                         {{ state.audioError }}
                     </p>
                 </aside>
@@ -3616,7 +3987,15 @@ const switchCostume = (event: Event): void => {
             <div class="picker__panel">
                 <header class="picker__head">
                     <h2>
-                        {{ picker === 'sprite' ? '添加角色' : picker === 'backdrop' ? '添加背景' : picker === 'sound' ? '添加声音' : '添加造型' }}
+                        {{
+                            picker === 'sprite'
+                                ? '添加角色'
+                                : picker === 'backdrop'
+                                  ? '添加背景'
+                                  : picker === 'sound'
+                                    ? '添加声音'
+                                    : '添加造型'
+                        }}
                     </h2>
                     <input
                         v-model="pickerQuery"
@@ -3624,7 +4003,7 @@ const switchCostume = (event: Event): void => {
                         type="search"
                         placeholder="搜索名称"
                         aria-label="搜索素材"
-                    >
+                    />
                     <span class="picker__count">{{ pickerItems.length }} 项</span>
                     <button
                         type="button"
@@ -3636,26 +4015,15 @@ const switchCostume = (event: Event): void => {
                     </button>
                 </header>
                 <ul class="picker__grid">
-                    <li
-                        v-for="item in pickerItems"
-                        :key="item.key"
-                    >
-                        <button
-                            type="button"
-                            class="picker__item"
-                            @click="choose(item)"
-                        >
+                    <li v-for="item in pickerItems" :key="item.key">
+                        <button type="button" class="picker__item" @click="choose(item)">
                             <img
                                 v-if="item.thumbnail"
                                 :src="item.thumbnail"
                                 :alt="item.name"
                                 loading="lazy"
-                            >
-                            <span
-                                v-else
-                                class="picker__sound"
-                                aria-hidden="true"
-                            >♪</span>
+                            />
+                            <span v-else class="picker__sound" aria-hidden="true">♪</span>
                             <span>{{ item.name }}</span>
                         </button>
                     </li>
@@ -3664,11 +4032,7 @@ const switchCostume = (event: Event): void => {
         </div>
 
         <!-- 教程库弹层与步骤卡（fixed 定位，Esc 逐层关闭） -->
-        <TutorialsLibrary
-            v-if="tutorialsOpen"
-            @select="activateDeck"
-            @close="closeTutorials"
-        />
+        <TutorialsLibrary v-if="tutorialsOpen" @select="activateDeck" @close="closeTutorials" />
         <TutorialCards
             v-if="activeDeck"
             :deck="activeDeck"

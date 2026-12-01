@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {dirname, join} from 'node:path';
-import {readTess, sb3ToTess, writeTess} from '../packages/formats/src/index.ts';
+import {readTess, sb3ToTess, writeTess} from '../packages/runtime/src/formats/index.ts';
 
 // 语料目录（官方固定件 24 个；扩充见 tests/corpus/README.md）
 const corpusDir: string = join(dirname(fileURLToPath(import.meta.url)), 'corpus');
@@ -31,7 +31,10 @@ test('语料库就位（≥20 官方固定件）', () => {
 for (const fileName of sb3Files) {
     test(`往返：${fileName}`, async () => {
         const raw: Buffer = readFileSync(join(corpusDir, fileName));
-        const bytes: ArrayBuffer = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
+        const bytes: ArrayBuffer = raw.buffer.slice(
+            raw.byteOffset,
+            raw.byteOffset + raw.byteLength
+        );
 
         if (CORRUPT_SAMPLES.has(fileName)) {
             // 负向：损坏样本必须抛 TessFormatError 或保持可解析但内容原样
@@ -51,10 +54,8 @@ for (const fileName of sb3Files) {
         const roundTrip = await readTess(rebuiltBytes);
 
         assert.equal(roundTrip.meta.projectId, 'corpus-id');
-        assert.deepEqual(roundTrip.project, staged.project,
-            `${fileName}: project JSON 语义变化`);
-        assert.equal(roundTrip.assets.size, staged.assets.size,
-            `${fileName}: 素材数量变化`);
+        assert.deepEqual(roundTrip.project, staged.project, `${fileName}: project JSON 语义变化`);
+        assert.equal(roundTrip.assets.size, staged.assets.size, `${fileName}: 素材数量变化`);
         for (const [memberName, assetBytes] of staged.assets) {
             const returned: Uint8Array | undefined = roundTrip.assets.get(memberName);
             assert.ok(returned, `${fileName}: 素材丢失 ${memberName}`);

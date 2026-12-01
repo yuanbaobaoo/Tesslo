@@ -10,7 +10,7 @@ use std::collections::HashMap;
 
 use serde::Serialize;
 use tauri::{Manager, State};
-use tesslo_link_engine::{BleAdapter, FakeAdapter, OhosBleAdapter, Peripheral};
+use tesslo_host::link::{BleAdapter, FakeAdapter, OhosBleAdapter, Peripheral};
 
 mod projects;
 
@@ -83,7 +83,7 @@ impl BleAdapter for DesktopBle {
 }
 
 /// Scratch Link 会话。
-struct LinkState(Mutex<tesslo_link_engine::Session<DesktopBle>>);
+struct LinkState(Mutex<tesslo_host::link::Session<DesktopBle>>);
 
 /// 发现 BLE 外设。
 ///
@@ -100,7 +100,7 @@ fn link_discover(
         Some(prefix) if !prefix.is_empty() => serde_json::json!({"namePrefix": prefix}),
         _ => serde_json::json!({}),
     };
-    let response = session.handle(tesslo_link_engine::Request {
+    let response = session.handle(tesslo_host::link::Request {
         jsonrpc: "2.0".to_string(),
         id: serde_json::json!(1),
         method: "discover".to_string(),
@@ -124,7 +124,7 @@ fn link_connect(
     peripheral_id: String,
 ) -> Result<serde_json::Value, String> {
     let mut session = state.0.lock().map_err(|_| "link 会话锁失败".to_string())?;
-    let response = session.handle(tesslo_link_engine::Request {
+    let response = session.handle(tesslo_host::link::Request {
         jsonrpc: "2.0".to_string(),
         id: serde_json::json!(2),
         method: "connect".to_string(),
@@ -142,7 +142,7 @@ fn link_connect(
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
-            app.manage(LinkState(Mutex::new(tesslo_link_engine::Session::new(
+            app.manage(LinkState(Mutex::new(tesslo_host::link::Session::new(
                 DesktopBle::platform(),
             ))));
             Ok(())

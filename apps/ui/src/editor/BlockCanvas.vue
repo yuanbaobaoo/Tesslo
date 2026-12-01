@@ -18,18 +18,22 @@ const emit = defineEmits<{
     'move-script': [scriptId: string, x: number, y: number];
     'insert-script': [scriptId: string, blockId: string, role: 'next' | 'substack' | 'before'];
     'select-block': [blockId: string, scriptId: string, x: number, y: number];
-    'select-slot': [slot: {
-        blockId: string;
-        input: string;
-        kind: 'literal' | 'menu' | 'reporter' | '';
-        text: string;
-        inputType: number;
-        childBlockId: string;
-    }];
+    'select-slot': [
+        slot: {
+            blockId: string;
+            input: string;
+            kind: 'literal' | 'menu' | 'reporter' | '';
+            text: string;
+            inputType: number;
+            childBlockId: string;
+        }
+    ];
     'clear-selection': [];
 }>();
 
-/** 吸附目标：连接点所属积木与类型。 */
+/**
+ * 吸附目标：连接点所属积木与类型。
+ */
 interface ConnectorTarget {
     readonly blockId: string;
     readonly role: 'next' | 'substack' | 'before';
@@ -59,7 +63,9 @@ const container = ref<HTMLDivElement | null>(null);
 // 平移状态；null 表示没在平移
 const pan = ref<{startX: number; startY: number; left: number; top: number} | null>(null);
 
-/** 0xRRGGBBAA → CSS 颜色。 */
+/**
+ * 0xRRGGBBAA → CSS 颜色。
+ */
 const cssColor = (value: number): string => {
     const r = (value >>> 24) & 0xff;
     const g = (value >>> 16) & 0xff;
@@ -67,7 +73,9 @@ const cssColor = (value: number): string => {
     return `#${[r, g, b].map(channel => channel.toString(16).padStart(2, '0')).join('')}`;
 };
 
-/** 画布范围（留 24 边距，最小 480×360）。 */
+/**
+ * 画布范围（留 24 边距，最小 480×360）。
+ */
 const bounds = computed(() => {
     let minX = 0;
     let minY = 0;
@@ -87,18 +95,26 @@ const bounds = computed(() => {
     };
 });
 
-/** viewBox 字符串。 */
-const viewBox = computed(() => `${bounds.value.x} ${bounds.value.y} ${bounds.value.width} ${bounds.value.height}`);
+/**
+ * ViewBox 字符串。
+ */
+const viewBox = computed(
+    () => `${bounds.value.x} ${bounds.value.y} ${bounds.value.width} ${bounds.value.height}`
+);
 
-/** 拖拽时给匹配脚本的所有元素加位移。 */
+/**
+ * 拖拽时给匹配脚本的所有元素加位移。
+ */
 const rendered = computed<readonly BlockElement[]>(() => {
     const state = drag.value;
     if (state === null) {
         return props.elements;
     }
-    return props.elements.map(element => element.scriptId === state.scriptId
-        ? {...element, x: element.x + state.dx, y: element.y + state.dy}
-        : element);
+    return props.elements.map(element =>
+        element.scriptId === state.scriptId
+            ? {...element, x: element.x + state.dx, y: element.y + state.dy}
+            : element
+    );
 });
 
 /**
@@ -133,11 +149,15 @@ const nearestConnector = (x: number, y: number, scriptId: string): ConnectorTarg
     return best;
 };
 
-/** 积木本体元素（含开放 C 形的竖梁收尾）。 */
+/**
+ * 积木本体元素（含开放 C 形的竖梁收尾）。
+ */
 const isBlockBody = (element: BlockElement): boolean =>
     element.kind === 'block' || element.kind === 'c-open-foot';
 
-/** 当前选中积木的外框。 */
+/**
+ * 当前选中积木的外框。
+ */
 const selectedBounds = computed(() => {
     const id = props.selectedBlockId;
     if (id === undefined || id === '') {
@@ -167,14 +187,27 @@ const blockBefore = (x: number, y: number, scriptId: string): ConnectorTarget | 
         if (element.kind !== 'block' || element.scriptId === scriptId || element.scriptId === '') {
             continue;
         }
-        if (x >= element.x && x <= element.x + element.w && y >= element.y && y <= element.y + element.h) {
-            return {blockId: element.blockId, role: 'before', x: element.x, y: element.y, width: element.w};
+        if (
+            x >= element.x &&
+            x <= element.x + element.w &&
+            y >= element.y &&
+            y <= element.y + element.h
+        ) {
+            return {
+                blockId: element.blockId,
+                role: 'before',
+                x: element.x,
+                y: element.y,
+                width: element.w
+            };
         }
     }
     return null;
 };
 
-/** 屏幕坐标 → 工作区坐标。 */
+/**
+ * 屏幕坐标 → 工作区坐标。
+ */
 const pointOf = (event: PointerEvent): {x: number; y: number} => {
     const element = svg.value;
     const matrix = element?.getScreenCTM();
@@ -188,28 +221,38 @@ const pointOf = (event: PointerEvent): {x: number; y: number} => {
     return {x: local.x, y: local.y};
 };
 
-/** 命中一个积木元素。 */
+/**
+ * 命中一个积木元素。
+ */
 const hitTest = (x: number, y: number): BlockElement | undefined =>
-    [...props.elements].reverse().find(element =>
-        isBlockBody(element)
-        && element.scriptId !== ''
-        && x >= element.x
-        && x <= element.x + element.w
-        && y >= element.y
-        && y <= element.y + element.h
-    );
+    [...props.elements]
+        .reverse()
+        .find(
+            element =>
+                isBlockBody(element) &&
+                element.scriptId !== '' &&
+                x >= element.x &&
+                x <= element.x + element.w &&
+                y >= element.y &&
+                y <= element.y + element.h
+        );
 
-/** 按下：开始拖动整段脚本。 */
+/**
+ * 按下：开始拖动整段脚本。
+ */
 const onPointerDown = (event: PointerEvent): void => {
     const point = pointOf(event);
     // 槽位优先：点输入直接进入编辑，不触发拖拽。
-    const slot = [...props.elements].reverse().find(element =>
-        element.kind === 'slot'
-        && point.x >= element.x
-        && point.x <= element.x + element.w
-        && point.y >= element.y
-        && point.y <= element.y + element.h
-    );
+    const slot = [...props.elements]
+        .reverse()
+        .find(
+            element =>
+                element.kind === 'slot' &&
+                point.x >= element.x &&
+                point.x <= element.x + element.w &&
+                point.y >= element.y &&
+                point.y <= element.y + element.h
+        );
     if (slot !== undefined) {
         emit('select-slot', {
             blockId: slot.blockId,
@@ -238,8 +281,8 @@ const onPointerDown = (event: PointerEvent): void => {
         }
         return;
     }
-    const scriptElements = props.elements.filter(element =>
-        element.kind === 'block' && element.scriptId === hit.scriptId
+    const scriptElements = props.elements.filter(
+        element => element.kind === 'block' && element.scriptId === hit.scriptId
     );
     const originX = Math.min(...scriptElements.map(element => element.x));
     const originY = Math.min(...scriptElements.map(element => element.y));
@@ -260,7 +303,9 @@ const onPointerDown = (event: PointerEvent): void => {
     event.preventDefault();
 };
 
-/** 移动：更新预览位移。 */
+/**
+ * 移动：更新预览位移。
+ */
 const onPointerMove = (event: PointerEvent): void => {
     const panning = pan.value;
     if (panning !== null) {
@@ -278,11 +323,14 @@ const onPointerMove = (event: PointerEvent): void => {
     const point = pointOf(event);
     state.dx = point.x - state.startX;
     state.dy = point.y - state.startY;
-    state.target = nearestConnector(point.x, point.y, state.scriptId)
-        ?? blockBefore(point.x, point.y, state.scriptId);
+    state.target =
+        nearestConnector(point.x, point.y, state.scriptId) ??
+        blockBefore(point.x, point.y, state.scriptId);
 };
 
-/** 抬起：位移足够时提交。 */
+/**
+ * 抬起：位移足够时提交。
+ */
 const onPointerUp = (event: PointerEvent): void => {
     if (pan.value !== null) {
         pan.value = null;
@@ -310,7 +358,9 @@ const onPointerUp = (event: PointerEvent): void => {
         Math.round(state.originY + state.dy)
     );
 };
-/** C 形块竖向连接条。 */
+/**
+ * C 形块竖向连接条。
+ */
 interface Decoration {
     readonly x: number;
     readonly y: number;
@@ -319,7 +369,9 @@ interface Decoration {
     readonly fill: number;
 }
 
-/** 按 blockId 分组后补 C 形左竖梁，并记录头/底栏。 */
+/**
+ * 按 blockId 分组后补 C 形左竖梁，并记录头/底栏。
+ */
 const decorations = computed<readonly Decoration[]>(() => {
     const groups = new Map<string, BlockElement[]>();
     for (const element of props.elements) {
@@ -363,9 +415,10 @@ const shapeOf = (element: BlockElement): BlockShape => {
     }
     // 同一积木画了多段（头 + 底栏 / 头 + 竖梁收尾）即为 C 形。
     const siblings = props.elements
-        .filter(item =>
-            (item.kind === 'block' || item.kind === 'c-open-foot')
-            && item.blockId === element.blockId
+        .filter(
+            item =>
+                (item.kind === 'block' || item.kind === 'c-open-foot') &&
+                item.blockId === element.blockId
         )
         .sort((left, right) => left.y - right.y);
     if (siblings.length >= 2) {
@@ -376,10 +429,7 @@ const shapeOf = (element: BlockElement): BlockShape => {
 </script>
 
 <template>
-    <div
-        ref="container"
-        class="block-canvas"
-    >
+    <div ref="container" class="block-canvas">
         <svg
             ref="svg"
             :viewBox="viewBox"

@@ -18,7 +18,7 @@
 //   避免 13MB 播放器模板经回环 JSON/base64 传输导致页面长时间卡死）。
 export const ADAPTER_PROTOCOL = 7;
 
-// 项目元数据（tesslo.json 的结构投影；与 @tesslo/formats 的 TessloMeta 同形）
+// 项目元数据（tesslo.json 的结构投影；与 @tesslo/runtime 的 TessloMeta 同形）
 export interface ProjectMeta {
     readonly formatVersion: number;
     readonly projectId: string;
@@ -66,7 +66,11 @@ export interface ProjectSnapshot {
 
 // 快照内容：新旧两种载体
 export type SnapshotContent =
-    | {readonly kind: 'bundle'; readonly meta: ProjectMeta; readonly project: Record<string, unknown>}
+    | {
+          readonly kind: 'bundle';
+          readonly meta: ProjectMeta;
+          readonly project: Record<string, unknown>;
+      }
     | {readonly kind: 'tess'; readonly bytes: ArrayBuffer};
 
 // 新建项目选项（外部项目 = 用户选定的空目录，URI 由系统目录选择器授权）
@@ -100,32 +104,45 @@ export interface AssetStore {
     load(assetId: string, dataFormat: string): Promise<Uint8Array>;
 }
 
-// 作品库操作（目录工作区；容器编解码在 @tesslo/formats，仅导出时使用）
+// 作品库操作（目录工作区；容器编解码在 @tesslo/runtime，仅导出时使用）
 export interface ProjectStore {
     listProjects(): Promise<ProjectSummary[]>;
     createProject(name: string, options?: CreateProjectOptions): Promise<ProjectSummary>;
-    /** 读取项目工作区（tesslo.json + project.json + assets/）。 */
+    /**
+     * 读取项目工作区（tesslo.json + project.json + assets/）。
+     */
     readProject(id: string): Promise<ProjectBundle>;
-    /** 保存项目工作区（原子写；先转存旧版为快照）。 */
+    /**
+     * 保存项目工作区（原子写；先转存旧版为快照）。
+     */
     saveProject(id: string, bundle: ProjectBundle): Promise<ProjectSummary>;
     deleteProject(id: string, options: DeleteProjectOptions): Promise<void>;
     renameProject(id: string, name: string): Promise<ProjectSummary>;
-    /** 复制项目（新 ID；名称由调用方保证唯一性提示）。 */
+    /**
+     * 复制项目（新 ID；名称由调用方保证唯一性提示）。
+     */
     duplicateProject(id: string, newName: string): Promise<ProjectSummary>;
     listSnapshots(id: string): Promise<ProjectSnapshot[]>;
-    /** 读取快照内容（新目录快照或旧 .tess 快照）。 */
+    /**
+     * 读取快照内容（新目录快照或旧 .tess 快照）。
+     */
     readSnapshot(id: string, snapshotId: string): Promise<SnapshotContent>;
-    /** 重新关联项目目录（目录选择器）。 */
+    /**
+     * 重新关联项目目录（目录选择器）。
+     */
     relinkProject(id: string, dirUri: string): Promise<ProjectSummary>;
     setFavorite(id: string, favorite: boolean): Promise<ProjectSummary>;
-    /** 导入去重：按原始项目 ID / 内容指纹查已存在项目。 */
+    /**
+     * 导入去重：按原始项目 ID / 内容指纹查已存在项目。
+     */
     findExistingProject(query: ProjectIdentityQuery): Promise<ProjectSummary | null>;
-    /** 读取旧版 .tess 工作文件（仅迁移用；目录化后不再有该文件）。 */
+    /**
+     * 读取旧版 .tess 工作文件（仅迁移用；目录化后不再有该文件）。
+     */
     readLegacyTess(id: string): Promise<ArrayBuffer>;
     /**
-     * 在宿主侧组装并保存单文件 HTML（可选能力）。
-     * harmony 实现直接读 rawfile 模板 + 工作区文件，避免大模板经页面传输；
-     * 未实现时装配层回落到 `buildExportedHtml` 的页面内组装。
+     * 在宿主侧组装并保存单文件 HTML（可选能力）。 harmony 实现直接读 rawfile 模板 + 工作区文件，避免大模板经页面传输； 未实现时装配层回落到
+     * `buildExportedHtml` 的页面内组装。
      */
     readonly exportHtmlProject?: (id: string) => Promise<void>;
 }

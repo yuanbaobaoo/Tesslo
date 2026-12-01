@@ -1,0 +1,9 @@
+{
+    // packages/ 下所有 TS 包共用一份检查配置：两个包的选项完全一致，
+    // 拆成两份只会多两份重复文件。apps/ui 与 scripts 的模块解析不同，各自保留。
+    "extends": "./tsconfig.base.json",
+    "compilerOptions": {
+        "allowImportingTsExtensions": true
+    },
+    "include": ["packages/*/src/**/*.ts", "packages/*/test/**/*.ts"]
+}

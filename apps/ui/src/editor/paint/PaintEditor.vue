@@ -12,21 +12,35 @@ import {
     type ShapeTool
 } from './paint-engine.ts';
 
-/** 画板位图尺寸（Scratch 位图默认边界，与旧弹窗一致）。 */
+/**
+ * 画板位图尺寸（Scratch 位图默认边界，与旧弹窗一致）。
+ */
 const CANVAS_WIDTH = 480;
 const CANVAS_HEIGHT = 360;
-/** 文本工具字号（Scratch 位图默认 Helvetica/无衬线）。 */
+/**
+ * 文本工具字号（Scratch 位图默认 Helvetica/无衬线）。
+ */
 const TEXT_FONT_SIZE = 18;
-/** 笔迹落定后延迟应用（合并连续笔触，避免频繁重载运行时）。 */
+/**
+ * 笔迹落定后延迟应用（合并连续笔触，避免频繁重载运行时）。
+ */
 const APPLY_DELAY = 900;
-/** 画布相对舞台的留白比例。 */
+/**
+ * 画布相对舞台的留白比例。
+ */
 const CANVAS_INSET = 0.86;
-/** 画布最大放大倍数（超出只留白不再放大）。 */
+/**
+ * 画布最大放大倍数（超出只留白不再放大）。
+ */
 const CANVAS_MAX_SCALE = 2.2;
-/** 属性条与间隙预留高度（像素，随布局微调）。 */
+/**
+ * 属性条与间隙预留高度（像素，随布局微调）。
+ */
 const PROPS_RESERVED = 92;
 
-/** 工具条定义（顺序照原型：选择、画笔、橡皮、直线、矩形、椭圆、文本、填充、吸管）。 */
+/**
+ * 工具条定义（顺序照原型：选择、画笔、橡皮、直线、矩形、椭圆、文本、填充、吸管）。
+ */
 const TOOLS: ReadonlyArray<{id: PaintTool; icon: string; label: string}> = [
     {id: 'select', icon: 'marquee.svg', label: '选择'},
     {id: 'brush', icon: 'brush.svg', label: '画笔'},
@@ -39,33 +53,57 @@ const TOOLS: ReadonlyArray<{id: PaintTool; icon: string; label: string}> = [
     {id: 'eyedropper', icon: 'eye-dropper.svg', label: '吸管'}
 ];
 
-/** 需要抬起落笔的形状工具。 */
+/**
+ * 需要抬起落笔的形状工具。
+ */
 const SHAPE_TOOLS: ReadonlyArray<ShapeTool> = ['line', 'rect', 'ellipse'];
 
-/** 造型列表条目（父组件按选中目标派生）。 */
+/**
+ * 造型列表条目（父组件按选中目标派生）。
+ */
 interface CostumeEntry {
-    /** 造型名。 */
+    /**
+     * 造型名。
+     */
     name: string;
-    /** 素材名。 */
+    /**
+     * 素材名。
+     */
     md5ext: string;
-    /** 数据格式（png/svg/...）。 */
+    /**
+     * 数据格式（png/svg/...）。
+     */
     dataFormat: string;
 }
 
 const props = defineProps<{
-    /** 取运行时实例（画板 wasm 出口挂在 Player 上）。 */
+    /**
+     * 取运行时实例（画板 wasm 出口挂在 Player 上）。
+     */
     getPlayer: () => Player | null;
-    /** 素材缓存。 */
+    /**
+     * 素材缓存。
+     */
     assets: AssetCache;
-    /** 宿主写素材；缺省时只改内存缓存。 */
+    /**
+     * 宿主写素材；缺省时只改内存缓存。
+     */
     writeAsset?: (md5ext: string, bytes: ArrayBuffer) => Promise<void>;
-    /** 当前目标的造型列表。 */
+    /**
+     * 当前目标的造型列表。
+     */
     costumes: ReadonlyArray<CostumeEntry>;
-    /** 当前造型下标。 */
+    /**
+     * 当前造型下标。
+     */
     currentIndex: number;
-    /** 舞台背景模式（文案与新增入口不同）。 */
+    /**
+     * 舞台背景模式（文案与新增入口不同）。
+     */
     isStage: boolean;
-    /** 外部工具请求（角色面板“画/绘制”激活画笔）。 */
+    /**
+     * 外部工具请求（角色面板“画/绘制”激活画笔）。
+     */
     toolRequest: {tool: PaintTool; token: number} | null;
 }>();
 
@@ -122,11 +160,17 @@ let stageObserver: ResizeObserver | null = null;
 const thumbs = ref<Record<string, string>>({});
 let thumbUrls: string[] = [];
 
-/** 官方画板图标地址。 */
+/**
+ * 官方画板图标地址。
+ */
 const iconUrl = (name: string): string => new URL(`icons/paint/${name}`, document.baseURI).href;
 
-/** 列表底部计数文案。 */
-const costumeCount = computed(() => `${props.costumes.length} 个${props.isStage ? '背景' : '造型'}`);
+/**
+ * 列表底部计数文案。
+ */
+const costumeCount = computed(
+    () => `${props.costumes.length} 个${props.isStage ? '背景' : '造型'}`
+);
 
 /**
  * 把状态机字段镜像进响应式 ref（模板只读 ref）。
@@ -169,7 +213,9 @@ const canvasPoint = (event: PointerEvent): PaintPoint | null => {
     };
 };
 
-/** 颜色 → 0xRRGGBBAA。 */
+/**
+ * 颜色 → 0xRRGGBBAA。
+ */
 const paintRgba = (): number => {
     const value = Number.parseInt(color.value.replace('#', ''), 16);
     return ((value << 8) | 0xff) >>> 0;
@@ -465,10 +511,19 @@ const loadPngIntoPaint = async (player: Player, bytes: ArrayBuffer): Promise<voi
         if (context === null) {
             return;
         }
-        const ratio = Math.min(CANVAS_WIDTH / image.naturalWidth, CANVAS_HEIGHT / image.naturalHeight);
+        const ratio = Math.min(
+            CANVAS_WIDTH / image.naturalWidth,
+            CANVAS_HEIGHT / image.naturalHeight
+        );
         const width = image.naturalWidth * ratio;
         const height = image.naturalHeight * ratio;
-        context.drawImage(image, (CANVAS_WIDTH - width) / 2, (CANVAS_HEIGHT - height) / 2, width, height);
+        context.drawImage(
+            image,
+            (CANVAS_WIDTH - width) / 2,
+            (CANVAS_HEIGHT - height) / 2,
+            width,
+            height
+        );
         player.paintLoad(context.getImageData(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT).data);
     } finally {
         URL.revokeObjectURL(url);
@@ -501,7 +556,11 @@ const commitText = (): void => {
     if (context === null) {
         return;
     }
-    context.putImageData(new ImageData(new Uint8ClampedArray(pixels.data), CANVAS_WIDTH, CANVAS_HEIGHT), 0, 0);
+    context.putImageData(
+        new ImageData(new Uint8ClampedArray(pixels.data), CANVAS_WIDTH, CANVAS_HEIGHT),
+        0,
+        0
+    );
     context.font = `${TEXT_FONT_SIZE}px "Helvetica Neue", Helvetica, Arial, sans-serif`;
     context.fillStyle = color.value;
     context.textBaseline = 'alphabetic';
@@ -657,7 +716,14 @@ const onPointerMove = (event: PointerEvent): void => {
                 player.paintMark();
                 moveMarked = true;
             }
-            player.paintMoveRegion(selection.x, selection.y, selection.width, selection.height, step.x, step.y);
+            player.paintMoveRegion(
+                selection.x,
+                selection.y,
+                selection.width,
+                selection.height,
+                step.x,
+                step.y
+            );
             renderPaint();
         }
         drawOverlay();
@@ -676,8 +742,12 @@ const onPointerUp = (): void => {
         return;
     }
     const player = props.getPlayer();
-    if (result.kind === 'draw' && result.changed && player !== null
-        && SHAPE_TOOLS.includes(engine.tool as ShapeTool)) {
+    if (
+        result.kind === 'draw' &&
+        result.changed &&
+        player !== null &&
+        SHAPE_TOOLS.includes(engine.tool as ShapeTool)
+    ) {
         // 形状落笔前才打快照：拖拽期间只在覆盖层预览。
         player.paintMark();
         const radius = size.value / 2;
@@ -724,7 +794,8 @@ const onPointerUp = (): void => {
  */
 const onPaintKey = (event: KeyboardEvent): void => {
     const target = event.target as HTMLElement | null;
-    const inInput = target !== null && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA');
+    const inInput =
+        target !== null && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA');
     if (event.key === 'Escape') {
         if (textEdit.value !== null) {
             textEdit.value = null;
@@ -771,7 +842,9 @@ const onRowClick = async (index: number): Promise<void> => {
     emit('select-costume', index);
 };
 
-/** 列表缩略图（md5ext → objectURL）。 */
+/**
+ * 列表缩略图（md5ext → objectURL）。
+ */
 const thumbOf = (md5ext: string): string => thumbs.value[md5ext] ?? '';
 
 /**
@@ -801,22 +874,31 @@ const refreshThumbs = async (): Promise<void> => {
     thumbs.value = built;
 };
 
-watch(() => props.costumes, () => {
-    void refreshThumbs();
-});
-
-watch(() => props.currentIndex, () => {
-    void initSession();
-});
-
-watch(() => props.toolRequest, request => {
-    if (request === null) {
-        return;
+watch(
+    () => props.costumes,
+    () => {
+        void refreshThumbs();
     }
-    engine.setTool(request.tool);
-    syncFromEngine();
-    stageBox.value?.focus();
-});
+);
+
+watch(
+    () => props.currentIndex,
+    () => {
+        void initSession();
+    }
+);
+
+watch(
+    () => props.toolRequest,
+    request => {
+        if (request === null) {
+            return;
+        }
+        engine.setTool(request.tool);
+        syncFromEngine();
+        stageBox.value?.focus();
+    }
+);
 
 onMounted(() => {
     void refreshThumbs();
@@ -862,7 +944,10 @@ onBeforeUnmount(() => {
             >
                 <button
                     type="button"
-                    :class="['scratch-asset-item', {'scratch-asset-item--active': index === currentIndex}]"
+                    :class="[
+                        'scratch-asset-item',
+                        {'scratch-asset-item--active': index === currentIndex}
+                    ]"
                     @click="onRowClick(index)"
                 >
                     <span>{{ index + 1 }}</span>
@@ -871,11 +956,10 @@ onBeforeUnmount(() => {
                         class="paint-list__thumb"
                         :src="thumbOf(costume.md5ext)"
                         :alt="costume.name"
-                    >
-                    <span
-                        v-else
-                        class="paint-list__thumb paint-list__thumb--empty"
-                    >{{ costume.name.slice(0, 1) }}</span>
+                    />
+                    <span v-else class="paint-list__thumb paint-list__thumb--empty">{{
+                        costume.name.slice(0, 1)
+                    }}</span>
                     <span class="paint-list__name">{{ costume.name }}</span>
                 </button>
                 <button
@@ -906,24 +990,18 @@ onBeforeUnmount(() => {
                     v-for="tool in TOOLS"
                     :key="tool.id"
                     type="button"
-                    :class="['scratch-paint-tool', {'scratch-paint-tool--active': activeTool === tool.id}]"
+                    :class="[
+                        'scratch-paint-tool',
+                        {'scratch-paint-tool--active': activeTool === tool.id}
+                    ]"
                     :title="tool.label"
                     :aria-label="tool.label"
                     @click="selectTool(tool.id)"
                 >
-                    <img
-                        class="scratch-paint-tool__icon"
-                        :src="iconUrl(tool.icon)"
-                        alt=""
-                    >
+                    <img class="scratch-paint-tool__icon" :src="iconUrl(tool.icon)" alt="" />
                 </button>
             </div>
-            <div
-                ref="stageBox"
-                class="paint-stage"
-                tabindex="0"
-                @keydown="onPaintKey"
-            >
+            <div ref="stageBox" class="paint-stage" tabindex="0" @keydown="onPaintKey">
                 <div class="paint-history">
                     <button
                         type="button"
@@ -932,11 +1010,7 @@ onBeforeUnmount(() => {
                         aria-label="撤销"
                         @click="undoPaint"
                     >
-                        <img
-                            class="scratch-paint-tool__icon"
-                            :src="iconUrl('undo.svg')"
-                            alt=""
-                        >
+                        <img class="scratch-paint-tool__icon" :src="iconUrl('undo.svg')" alt="" />
                     </button>
                     <button
                         type="button"
@@ -946,11 +1020,7 @@ onBeforeUnmount(() => {
                         :disabled="!redoAvailable"
                         @click="redoPaint"
                     >
-                        <img
-                            class="scratch-paint-tool__icon"
-                            :src="iconUrl('redo.svg')"
-                            alt=""
-                        >
+                        <img class="scratch-paint-tool__icon" :src="iconUrl('redo.svg')" alt="" />
                     </button>
                     <button
                         type="button"
@@ -964,7 +1034,10 @@ onBeforeUnmount(() => {
                 <div
                     ref="canvasStack"
                     class="paint-canvas-stack"
-                    :style="{width: `${CANVAS_WIDTH * canvasScale}px`, height: `${CANVAS_HEIGHT * canvasScale}px`}"
+                    :style="{
+                        width: `${CANVAS_WIDTH * canvasScale}px`,
+                        height: `${CANVAS_HEIGHT * canvasScale}px`
+                    }"
                     @pointerdown="onPointerDown"
                     @pointermove="onPointerMove"
                     @pointerup="onPointerUp"
@@ -995,16 +1068,12 @@ onBeforeUnmount(() => {
                         @keydown.enter.prevent="commitText"
                         @keydown.esc.stop="textEdit = null"
                         @blur="commitText"
-                    >
+                    />
                 </div>
                 <div class="paint-props">
                     <label class="paint-props__field">
                         颜色
-                        <input
-                            v-model="color"
-                            class="paint-props__color"
-                            type="color"
-                        >
+                        <input v-model="color" class="paint-props__color" type="color" />
                     </label>
                     <label class="paint-props__field">
                         粗细
@@ -1014,13 +1083,10 @@ onBeforeUnmount(() => {
                             type="range"
                             min="1"
                             max="40"
-                        >
+                        />
                     </label>
                 </div>
-                <p
-                    v-if="status !== ''"
-                    class="paint-stage__status"
-                >
+                <p v-if="status !== ''" class="paint-stage__status">
                     {{ status }}
                 </p>
             </div>

@@ -1,0 +1,25 @@
+[package]
+name = "tesslo-engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Tesslo 运行引擎：模型 / 调度 / 原语 / 编译 / 渲染 / 积木 / 画板 / SVG / 音频 / wasm ABI"
+
+[lib]
+name = "tesslo_engine"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+indexmap = { version = "2", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+thiserror = "2"
+resvg = "0.50"
+
+[[bin]]
+name = "tesslo-trace"
+path = "src/bin/trace.rs"
+
+[[bin]]
+name = "tesslo-bench"
+path = "src/bin/bench.rs"

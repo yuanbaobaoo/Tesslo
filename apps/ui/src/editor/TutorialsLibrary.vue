@@ -19,22 +19,15 @@ const pick = (deck: TutorialDeck): void => {
 </script>
 
 <template>
-    <div
-        class="tut-library__overlay"
-        @click.self="emit('close')"
-    >
-        <div
-            class="tut-library__modal"
-            role="dialog"
-            aria-label="教程"
-        >
+    <div class="tut-library__overlay" @click.self="emit('close')">
+        <div class="tut-library__modal" role="dialog" aria-label="教程">
             <div class="tut-library__header">
                 <div class="tut-library__title">
                     <img
                         class="tut-library__title-icon"
                         :src="tutorialsAssetUrl('icons/icon--tutorials.svg')"
                         alt=""
-                    >
+                    />
                     <span>教程</span>
                 </div>
                 <button
@@ -43,10 +36,7 @@ const pick = (deck: TutorialDeck): void => {
                     title="关闭"
                     @click="emit('close')"
                 >
-                    <img
-                        :src="tutorialsAssetUrl('icons/icon--close-plus.svg')"
-                        alt=""
-                    >
+                    <img :src="tutorialsAssetUrl('icons/icon--close-plus.svg')" alt="" />
                 </button>
             </div>
             <div class="tut-library__grid">
@@ -62,13 +52,13 @@ const pick = (deck: TutorialDeck): void => {
                         draggable="false"
                         :src="deck.img"
                         :alt="deck.name"
-                    >
+                    />
                     <span class="tut-library__card-name">{{ deck.name }}</span>
                     <img
                         class="tut-library__card-expand"
                         :src="tutorialsAssetUrl('icons/icon--next.svg')"
                         alt=""
-                    >
+                    />
                 </button>
             </div>
         </div>

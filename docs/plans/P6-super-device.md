@@ -39,9 +39,17 @@ P1 后生效的约束（2026-11-24 补；本方案初稿早于架构 v4 / v6）�
 ### 协议（复用 P4 格式，加版本号）
 
 ```json
-{"proto": 1, "source": "remote", "device": "phone-1",
- "type": "sensor", "sensor": "accel", "x": 0.1, "y": 0, "z": 0.9,
- "ts": 1763000000000}
+{
+    "proto": 1,
+    "source": "remote",
+    "device": "phone-1",
+    "type": "sensor",
+    "sensor": "accel",
+    "x": 0.1,
+    "y": 0,
+    "z": 0.9,
+    "ts": 1763000000000
+}
 ```
 
 - 协议带版本号：两端 Tesslo 版本不一致时低版本拒绝连接并提示升级

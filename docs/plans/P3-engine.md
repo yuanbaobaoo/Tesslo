@@ -2,15 +2,14 @@
 
 > 优先级 3 的引擎分册，与 [P3-features.md](P3-features.md) 并列。
 > · 方向已定（2026-11-30）：Rust 作后端，前端 **Vue 3 + TS**，壳统一
->   **Tauri**；页面内运行时用 wasm32，宿主能力由 Tauri 宿主内嵌的
->   Rust 核心提供。**不再保留 ArkTS 壳。**
+> **Tauri**；页面内运行时用 wasm32，宿主能力由 Tauri 宿主内嵌的
+> Rust 核心提供。**不再保留 ArkTS 壳。**
 > · 目标布局：`apps/` 下只有 **`ui`** 与 **`desktop`** 两个目录；
->   `apps/host/ohos`（ArkTS 壳）**删除**。宿主能力（素材/项目/BLE/权限）
->   迁到 Tauri 宿主与 Rust 侧。
+> `apps/host/ohos`（ArkTS 壳）**删除**。宿主能力（素材/项目/BLE/权限）
+> 迁到 Tauri 宿主与 Rust 侧。
 > · 代码是方案验证实现（spike）：wasm 出口已落地；Tauri-OHOS 已在
->   鸿蒙模拟器跑通（见"验证记录"）。
+> 鸿蒙模拟器跑通（见"验证记录"）。
 > · 功能侧（Git、积木与代码）见 [P3-features.md](P3-features.md)。
-
 
 ---
 
@@ -31,17 +30,17 @@
   `uitest uiInput inputText <x> <y> <text>` + `keyEvent 2054`（Enter），Esc 用
   `keyEvent 2070`；坐标一律取 `dumpLayout` 真实 bounds。模拟器已不在线。
 - **第 5 节各项状态**：
-  1. 询问提交 ✅ 已修复并在真机复验（问题 → 注入“小明” → 气泡显示“小明”）。
-     三个根因：空回答 `tesslo_alloc(0)` 空指针被当失败；`looks_sayforsecs`
-     官方输入名 `TEXT` 引擎只读 `MESSAGE`；编辑器气泡覆盖画布缺定位规则。
-     另修菜单项收不到点击（全局 `pointerdown` 先卸载弹层）。
-  4. 教程 ✅ 菜单栏“教程” + 教程库弹层 + 步骤卡（官方 `cards.jsx`/`card.css`、
-     官方 zh_CN 步骤图与文案，8 个入门教程）。云存储 / 完整作品库页面未做。
-  7/10. 文档 ✅ `UI-scratch-parity.md` 已按现状清理。
-  8. HAP ✅ 已重建（约 49 MB）并装到真机，含 HEAD 之后的全部改动。
-  6. C 形积木视觉 ✅ 真相是两件事：示例模板两段脚本上下紧贴（已改并排，对齐
-     原型）；所有 C 形块都带全宽底栏（`control_forever` 已改为无底栏的开放
-     C 形，`Shape::COpen`，显示列表新增 `c-open-foot`）。
+    1. 询问提交 ✅ 已修复并在真机复验（问题 → 注入“小明” → 气泡显示“小明”）。
+       三个根因：空回答 `tesslo_alloc(0)` 空指针被当失败；`looks_sayforsecs`
+       官方输入名 `TEXT` 引擎只读 `MESSAGE`；编辑器气泡覆盖画布缺定位规则。
+       另修菜单项收不到点击（全局 `pointerdown` 先卸载弹层）。
+    2. 教程 ✅ 菜单栏“教程” + 教程库弹层 + 步骤卡（官方 `cards.jsx`/`card.css`、
+       官方 zh_CN 步骤图与文案，8 个入门教程）。云存储 / 完整作品库页面未做。
+       7/10. 文档 ✅ `UI-scratch-parity.md` 已按现状清理。
+    3. HAP ✅ 已重建（约 49 MB）并装到真机，含 HEAD 之后的全部改动。
+    4. C 形积木视觉 ✅ 真相是两件事：示例模板两段脚本上下紧贴（已改并排，对齐
+       原型）；所有 C 形块都带全宽底栏（`control_forever` 已改为无底栏的开放
+       C 形，`Shape::COpen`，显示列表新增 `c-open-foot`）。
 - **对齐原型的其它改动**：菜单栏左 `TESSLO/文件/编辑/教程`、右
   `设备/历史/播放/作品库`；角色面板头部 `＋/造型/画`。
 - **兼容性修正**：`looks_sayforsecs` 产出侧改为官方 `TEXT`（调色板 / 布局 /
@@ -81,19 +80,19 @@
 ## 1. 前因后果（项目走到哪里了）
 
 1. 原始任务是 P3 引擎：
-   - Rust 自研运行引擎（`packages/core`），wasm32 给 WebView，
-     原生核心链接进 Tauri。
-   - `.sb3` / project.json / 官方 opcode / 扩展 ABI 兼容。
-   - Tauri + Vue 3 壳，鸿蒙模拟器完整验证，遵循 `.agent/coding-rules.md`。
+    - Rust 自研运行引擎（`packages/core`），wasm32 给 WebView，
+      原生核心链接进 Tauri。
+    - `.sb3` / project.json / 官方 opcode / 扩展 ABI 兼容。
+    - Tauri + Vue 3 壳，鸿蒙模拟器完整验证，遵循 `.agent/coding-rules.md`。
 2. 引擎、格式、wasm、Tauri-OHOS 打包已在此前阶段落地；本阶段焦点是
    **编辑器 UI**。
 3. 用户发现早期 UI 是自创工作台，不是 Scratch，强烈要求重做；于是先做了
    **HTML 高保真原型**：
-   - `docs/prototypes/scratch3/index.html`（单文件，所有素材 data URI 内嵌）
-   - 源文件：`source.html` / `styles.css` / `app.js` / `assets/`
-   - 生成：`python3 docs/prototypes/scratch3/build_standalone.py`
-   - 页面：代码 / 造型 / 声音 / 全屏 / 角色库 / 背景库 / 项目页 / 作品库
-   - 官方素材：18 个角色、6 个背景、官方 UI 图标
+    - `docs/prototypes/scratch3/index.html`（单文件，所有素材 data URI 内嵌）
+    - 源文件：`source.html` / `styles.css` / `app.js` / `assets/`
+    - 生成：`python3 docs/prototypes/scratch3/build_standalone.py`
+    - 页面：代码 / 造型 / 声音 / 全屏 / 角色库 / 背景库 / 项目页 / 作品库
+    - 官方素材：18 个角色、6 个背景、官方 UI 图标
 4. 原型经用户审核后，开始把原型逐块落到真实 `apps/ui`。
 5. 当前代码已经具备完整编辑器骨架、积木 SVG、舞台/角色面板、造型/声音
    编辑器、变量监视器、询问输入、撤销/重做等；仍有若干 UI/交互没对齐，
@@ -116,20 +115,20 @@
 - `apps/host` 已删除（旧 ArkTS 壳）；`vendor/scratch` 已删除，只作为 git
   历史参考（tag `pre-d5-host-delete`）。
 - 本阶段 UI 主要文件：
-  - `apps/ui/src/editor/EditorView.vue`（主编辑器，体量很大）
-  - `apps/ui/src/editor/BlockCanvas.vue`
-  - `apps/ui/src/editor/BlockPreview.vue`
-  - `apps/ui/src/editor/block-shape.ts`
-  - `apps/ui/src/styles.css`
-  - `apps/ui/src/stage/player.ts`、`audio.ts`
-  - `apps/ui/src/App.vue`
-  - `apps/ui/public/icons/`、`apps/ui/public/library/`
+    - `apps/ui/src/editor/EditorView.vue`（主编辑器，体量很大）
+    - `apps/ui/src/editor/BlockCanvas.vue`
+    - `apps/ui/src/editor/BlockPreview.vue`
+    - `apps/ui/src/editor/block-shape.ts`
+    - `apps/ui/src/styles.css`
+    - `apps/ui/src/stage/player.ts`、`audio.ts`
+    - `apps/ui/src/App.vue`
+    - `apps/ui/public/icons/`、`apps/ui/public/library/`
 - 关键文档：
-  - `docs/plans/UI-scratch-parity.md`：Scratch 对齐清单 + 截图（有部分
-    旧描述已过时，以本交接和源码为准）
-  - `docs/plans/P3-engine.md`：本文件（旧架构 + 本交接）
-  - `docs/prototypes/scratch3/README.md`：原型说明
-  - 截图目录：`docs/plans/assets/`
+    - `docs/plans/UI-scratch-parity.md`：Scratch 对齐清单 + 截图（有部分
+      旧描述已过时，以本交接和源码为准）
+    - `docs/plans/P3-engine.md`：本文件（旧架构 + 本交接）
+    - `docs/prototypes/scratch3/README.md`：原型说明
+    - 截图目录：`docs/plans/assets/`
 
 ## 3. 本阶段已完成（按功能）
 
@@ -137,6 +136,7 @@
 > 当前 HAP 里。
 
 ### 3.1 布局 / 菜单 / 舞台
+
 - 紫色 3rem 顶栏：TESSLO、文件/编辑/设备、项目名、保存状态、历史/播放/
   作品库。
 - 左积木区 + 右舞台列；代码/造型/声音三 tab。
@@ -146,6 +146,7 @@
 - 作品名可就地重命名（`project_rename`）。
 
 ### 3.2 积木
+
 - Rust 布局 → wasm → `BlockCanvas` SVG。
 - 栈块顶部凹槽、底部凸起；帽子圆顶；C 形头/底栏 + 左竖梁。
 - 调色板和画布共用 `block-shape.ts`。
@@ -158,53 +159,57 @@
   C 头/底宽度一致（138/138、224.4/224.4）。不是路径宽度 bug。
 
 ### 3.3 角色面板 / 角色
+
 - 角色信息：名字、显示、x/y、大小、方向、旋转方式、造型下拉。
 - 旋转方式：任意旋转/左右翻转/不旋转；实时 patch 引擎
   `tesslo_patch_rotation_style`，写回工程。
 - 5 列角色卡片 + 缩略图（首个造型）。
 - 右下角浮动“＋”添加菜单（2×2）：素材库 / 绘制 / 上传 / 随机。
-  - 绘制：创建空白角色并打开画板。
-  - 上传：系统文件选择器，SVG/PNG/JPG，自动算旋转中心。
-  - 随机：素材库随机角色。
+    - 绘制：创建空白角色并打开画板。
+    - 上传：系统文件选择器，SVG/PNG/JPG，自动算旋转中心。
+    - 随机：素材库随机角色。
 - 角色卡片右键/长按：复制角色、删除角色。
-  - 复制深拷贝 blocks/variables/costumes/sounds，唯一名字、置顶、选中。
-  - 舞台卡片不弹菜单。
+    - 复制深拷贝 blocks/variables/costumes/sounds，唯一名字、置顶、选中。
+    - 舞台卡片不弹菜单。
 - 模拟器已验证：长按菜单、复制出 `Sprite12`、删除恢复单角色。
 
 ### 3.4 造型 / 声音
+
 - 造型 tab：造型列表、选中、复制、删除（最后一个禁用删除）、竖直画板
   工具条、棋盘预览、打开画板弹窗。
 - 画板工具预选：画笔/矩形/椭圆/橡皮/填充；画板内对应工具激活。
 - 声音 tab：
-  - 列表选中、复制、删除。
-  - 真实 WAV 解码波形（失败回退占位）。
-  - 试听、音量、音高（快/慢 ±半音，响/轻 ±10）。
-  - 淡入/淡出：WebAudio `GainNode` 包络；为避开 AudioWorklet 无包络，
-    带 fade 的试听强制走 WebAudio 缓冲路径。
-  - 反向/机器人仍禁用。
+    - 列表选中、复制、删除。
+    - 真实 WAV 解码波形（失败回退占位）。
+    - 试听、音量、音高（快/慢 ±半音，响/轻 ±10）。
+    - 淡入/淡出：WebAudio `GainNode` 包络；为避开 AudioWorklet 无包络，
+      带 fade 的试听强制走 WebAudio 缓冲路径。
+    - 反向/机器人仍禁用。
 - 限制：画板仍是基础弹窗，不是完整 Scratch 画板；波形不可编辑。
 
 ### 3.5 舞台覆盖层 / 询问
+
 - 变量监视器：
-  - 新建变量自动写 `monitors`，舞台显示“名字 + 橙色数值”。
-  - 实时读运行帧变量。
-  - 可拖动改坐标。
-  - 右键：默认 / 大字 / 滑杆 / 隐藏；双击默认/大字切换。
-  - 滑杆模式通过 `tesslo_set_variable` 写引擎变量，并同步工程初值。
+    - 新建变量自动写 `monitors`，舞台显示“名字 + 橙色数值”。
+    - 实时读运行帧变量。
+    - 可拖动改坐标。
+    - 右键：默认 / 大字 / 滑杆 / 隐藏；双击默认/大字切换。
+    - 滑杆模式通过 `tesslo_set_variable` 写引擎变量，并同步工程初值。
 - 询问并等待：
-  - 引擎已有 `Ask` 指令；新增 wasm `tesslo_ask_question(_ptr/_len)`。
-  - `CoreSession.askQuestion()`、`Player.answer()`。
-  - 舞台底部显示问题/输入框/确认按钮；回答后线程继续。
-  - 修复确认按钮不可见：原 CSS `--t-blue-primary` 不存在，改
-    `--t-motion-primary`。
-  - 提交改为显式读取 input DOM 值 + 直接 click + 提交后强制
-    `session.tick(performance.now())`。
-  - **浏览器完整链路已验证**：询问 → 输入“小明” → 确认 → 线程继续 →
-    角色气泡显示“小明”。
-  - **模拟器只验证到**：问题/输入框/蓝色确认按钮显示；输入注入和点击
-    确认在 ArkWeb 上不稳定，未稳定完成提交链路。这是当前首要待修。
+    - 引擎已有 `Ask` 指令；新增 wasm `tesslo_ask_question(_ptr/_len)`。
+    - `CoreSession.askQuestion()`、`Player.answer()`。
+    - 舞台底部显示问题/输入框/确认按钮；回答后线程继续。
+    - 修复确认按钮不可见：原 CSS `--t-blue-primary` 不存在，改
+      `--t-motion-primary`。
+    - 提交改为显式读取 input DOM 值 + 直接 click + 提交后强制
+      `session.tick(performance.now())`。
+    - **浏览器完整链路已验证**：询问 → 输入“小明” → 确认 → 线程继续 →
+      角色气泡显示“小明”。
+    - **模拟器只验证到**：问题/输入框/蓝色确认按钮显示；输入注入和点击
+      确认在 ArkWeb 上不稳定，未稳定完成提交链路。这是当前首要待修。
 
 ### 3.6 其它
+
 - 变量/列表暂无列表监视器。
 - 已实现 Esc 关闭菜单/弹层、Ctrl/Cmd+S 保存快捷键（已提交
   `fb4598c`；Esc 在浏览器验证，Ctrl+S 走同一 keydown 通路）。
@@ -214,51 +219,53 @@
 ## 4. 验证方式与证据
 
 ### 浏览器（最常用）
+
 - 开发服务器：`pnpm --filter @tesslo/ui dev`，默认
   `http://localhost:5173/`（当前机器上可能已有进程占用 5173）。
 - 无头 Chrome 截图：
-  ```bash
-  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
-    --headless --disable-gpu --hide-scrollbars \
-    --window-size=1568,1045 --virtual-time-budget=5000 \
-    --screenshot=/tmp/app.png http://localhost:5173/
-  ```
+    ```bash
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
+      --headless --disable-gpu --hide-scrollbars \
+      --window-size=1568,1045 --virtual-time-budget=5000 \
+      --screenshot=/tmp/app.png http://localhost:5173/
+    ```
 - 复杂交互用 CDP：headless Chrome 开 `--remote-debugging-port=922x`，
   用 `ws` + `Runtime.evaluate` / `Input.dispatchMouseEvent` 驱动。
 - 浏览器模式没有 Tauri host：作品库、文件对话框、持久化不可用；
   只用于 UI/交互验证。
 
 ### 鸿蒙模拟器
+
 - 设备 serial：`127.0.0.1:5555`。
 - HAP 构建：
-  ```bash
-  export OHOS_NDK_HOME=/Users/Shared/local/ohos/command-line-tools_26.0.0_Release/sdk/default/openharmony
-  pnpm build:ui
-  node scripts/build-desktop-ohos.mts
-  ```
-  产物：
-  `apps/desktop/gen/ohos/entry/build/default/outputs/default/entry-default-signed.hap`
-  （约 48 MB）。
+    ```bash
+    export OHOS_NDK_HOME=/Users/Shared/local/ohos/command-line-tools_26.0.0_Release/sdk/default/openharmony
+    pnpm build:ui
+    node scripts/build-desktop-ohos.mts
+    ```
+    产物：
+    `apps/desktop/gen/ohos/entry/build/default/outputs/default/entry-default-signed.hap`
+    （约 48 MB）。
 - 安装/启动：
-  ```bash
-  hdc -t 127.0.0.1:5555 install -r <hap>
-  hdc -t 127.0.0.1:5555 shell aa force-stop com.tesslo.desktop
-  hdc -t 127.0.0.1:5555 shell aa start -b com.tesslo.desktop -a EntryAbility
-  ```
+    ```bash
+    hdc -t 127.0.0.1:5555 install -r <hap>
+    hdc -t 127.0.0.1:5555 shell aa force-stop com.tesslo.desktop
+    hdc -t 127.0.0.1:5555 shell aa start -b com.tesslo.desktop -a EntryAbility
+    ```
 - 截图/拉回：
-  ```bash
-  hdc -t 127.0.0.1:5555 shell snapshot_display -f /data/local/tmp/shot.jpeg
-  hdc -t 127.0.0.1:5555 file recv /data/local/tmp/shot.jpeg /tmp/shot.jpeg
-  ```
+    ```bash
+    hdc -t 127.0.0.1:5555 shell snapshot_display -f /data/local/tmp/shot.jpeg
+    hdc -t 127.0.0.1:5555 file recv /data/local/tmp/shot.jpeg /tmp/shot.jpeg
+    ```
 - 点击/长按/文本：
-  - `uitest uiInput click <x> <y>`（屏幕实际坐标，3120×2080；
-    截图预览 1568×1045，约 ×1.99）
-  - `uitest uiInput longClick <x> <y>`：可打开角色右键菜单
-  - `uitest uiInput drag <x1> <y1> <x2> <y2> <velocity>`：
-    在 ArkWeb 上不稳定
-  - `uinput -K -t <text>`：有时能往 input 写 ASCII；中文/焦点不稳定
-  - `uitest dumpLayout -p /data/local/tmp/layout.json` + `file recv`
-    用于找按钮/文本真实 bounds（最适合精确点击）
+    - `uitest uiInput click <x> <y>`（屏幕实际坐标，3120×2080；
+      截图预览 1568×1045，约 ×1.99）
+    - `uitest uiInput longClick <x> <y>`：可打开角色右键菜单
+    - `uitest uiInput drag <x1> <y1> <x2> <y2> <velocity>`：
+      在 ArkWeb 上不稳定
+    - `uinput -K -t <text>`：有时能往 input 写 ASCII；中文/焦点不稳定
+    - `uitest dumpLayout -p /data/local/tmp/layout.json` + `file recv`
+      用于找按钮/文本真实 bounds（最适合精确点击）
 - 已导入模拟器作品库的测试作品：`ask`（含询问→回答→说脚本）；
   另外有 demo-import、touching-color 等旧 fixture。
 - HAP 当前版本可能滞后于 HEAD：本交接完成时最后一次 HAP 构建在
@@ -267,24 +274,24 @@
 ## 5. 未完成 / 风险（按优先级）
 
 1. **模拟器询问提交链路**
-   - 现状：覆盖层和确认按钮已显示；浏览器端完整链路通过。
-   - 现象：`uitest inputText`/`uinput -K -t` 在 HAP 里不能稳定写入；
-     点击确认后覆盖层不消失。已把 form submit 改成 button click +
-     显式读值 + 强制 tick，但模拟器未复验成功。
-   - 下一步：用真实蓝牙键盘/鼠标或 `hdc shell uitest uiInput text` 在
-     输入框聚焦后注入；在 `submitAnswer` 里加临时状态日志（但不要提交
-     调试日志），确认 `answerInput.value`、`player.answer` 是否执行，
-     以及点击是否命中按钮（用 dumpLayout 真实 bounds）。
+    - 现状：覆盖层和确认按钮已显示；浏览器端完整链路通过。
+    - 现象：`uitest inputText`/`uinput -K -t` 在 HAP 里不能稳定写入；
+      点击确认后覆盖层不消失。已把 form submit 改成 button click +
+      显式读值 + 强制 tick，但模拟器未复验成功。
+    - 下一步：用真实蓝牙键盘/鼠标或 `hdc shell uitest uiInput text` 在
+      输入框聚焦后注入；在 `submitAnswer` 里加临时状态日志（但不要提交
+      调试日志），确认 `answerInput.value`、`player.answer` 是否执行，
+      以及点击是否命中按钮（用 dumpLayout 真实 bounds）。
 2. **积木拖拽注入**
-   - 浏览器 CDP 从积木本体拖动已验证可移动整段脚本；之前“拖不动”是
-     坐标点在空白工作区。
-   - 模拟器 `uitest drag`/`uinput` 注入不稳定，需用正确坐标/真机复验。
+    - 浏览器 CDP 从积木本体拖动已验证可移动整段脚本；之前“拖不动”是
+      坐标点在空白工作区。
+    - 模拟器 `uitest drag`/`uinput` 注入不稳定，需用正确坐标/真机复验。
 3. **克隆体数量覆盖层**未做；Scratch 默认没有该监视器，但可以作为
    可选调试/扩展。
 4. **教程菜单 / 云存储 / 完整作品库页面**未做。
-   - 顶栏只有文件/编辑/设备；没有“教程”。
-   - 实际作品库是 Tesslo `LibraryView`，不是 Scratch 作品页；用户目前
-     主要关注编辑器，但若要求全站 Scratch 复刻，这是下一大块。
+    - 顶栏只有文件/编辑/设备；没有“教程”。
+    - 实际作品库是 Tesslo `LibraryView`，不是 Scratch 作品页；用户目前
+      主要关注编辑器，但若要求全站 Scratch 复刻，这是下一大块。
 5. **画板/声音编辑器仍是基础版**：画板是弹窗简易工具；声音波形不可
    编辑，反向/机器人禁用；淡入淡出已做。
 6. **C 形积木视觉**：DOM 几何正确，重叠脚本会造成视觉错觉；若用户仍
@@ -415,19 +422,19 @@ pnpm --filter @tesslo/ui build
 
 这些数字决定"自研"该画在哪条线上、工作量落在哪里。
 
-| 项 | 数字 | 出处 |
-| --- | --- | --- |
-| scratch-vm 源码 | **35,574 行**（不含测试） | `vendor/scratch/scratch-vm/src` |
-| 其中 engine 层 | 7,400（`runtime` 2,725 / `blocks` 1,373 / `execute` 581 / `thread` 404 / `sequencer` 361 / 其余） | 同上 |
-| 其中原语实现 | 2,504（`blocks/*.js`，**146 个已注册 opcode**，按 `getPrimitives()` 统计） | 同上 |
-| 其中扩展 | 13,611（**13 个扩展目录**） | `src/extensions` |
-| 其中序列化 | 4,865（sb3 / sb2 / 素材） | `src/serialization` |
-| 其中 io / sprites / util | 1,217 / 1,319 / 1,348 | 同上 |
-| 积木类型 | 176（含影子块与菜单块）；与原语 146 的差 = 无原语的影子/菜单块 | `scratch-blocks/src/blocks/*.ts` |
-| GUI 对 VM 的公开面 | **58 个成员**（`vm.*`，含 `on/emit/addListener/removeListener` 等） | `scratch-gui/src/containers|components` |
-| 渲染器 | 5,163 行，**零 runtime 引用**：构造只吃 `canvas`，全部是方法调用 | `scratch-render/src/RenderWebGL.js` |
-| 格式层 | **已独立**：`.sb3` 读写走 JSZip + `project.json`，不经 VM | `packages/formats/src/sb3.ts` |
-| 兼容测试基准 | **已在用官方引擎**：`scratch-vm/dist/node` 作语义裁判 | `tests/compat-matrix.test.ts` |
+| 项                       | 数字                                                                                              | 出处                                |
+| ------------------------ | ------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| scratch-vm 源码          | **35,574 行**（不含测试）                                                                         | `vendor/scratch/scratch-vm/src`     |
+| 其中 engine 层           | 7,400（`runtime` 2,725 / `blocks` 1,373 / `execute` 581 / `thread` 404 / `sequencer` 361 / 其余） | 同上                                |
+| 其中原语实现             | 2,504（`blocks/*.js`，**146 个已注册 opcode**，按 `getPrimitives()` 统计）                        | 同上                                |
+| 其中扩展                 | 13,611（**13 个扩展目录**）                                                                       | `src/extensions`                    |
+| 其中序列化               | 4,865（sb3 / sb2 / 素材）                                                                         | `src/serialization`                 |
+| 其中 io / sprites / util | 1,217 / 1,319 / 1,348                                                                             | 同上                                |
+| 积木类型                 | 176（含影子块与菜单块）；与原语 146 的差 = 无原语的影子/菜单块                                    | `scratch-blocks/src/blocks/*.ts`    |
+| GUI 对 VM 的公开面       | **58 个成员**（`vm.*`，含 `on/emit/addListener/removeListener` 等）                               | `scratch-gui/src/containers         | components` |
+| 渲染器                   | 5,163 行，**零 runtime 引用**：构造只吃 `canvas`，全部是方法调用                                  | `scratch-render/src/RenderWebGL.js` |
+| 格式层                   | **已独立**：`.sb3` 读写走 JSZip + `project.json`，不经 VM                                         | `packages/formats/src/sb3.ts`       |
+| 兼容测试基准             | **已在用官方引擎**：`scratch-vm/dist/node` 作语义裁判                                             | `tests/compat-matrix.test.ts`       |
 
 三条结论直接决定方案：
 
@@ -568,21 +575,21 @@ pnpm --filter @tesslo/ui build
   维护者已授权。
 - **必须兼容官方版本文件与技术路线。** 这里的"技术路线"指 Scratch 的
   公开契约，不指它的代码：
-  - 文件：`.sb3` / `project.json` 结构、素材按 `md5.ext` 内容寻址；
-  - 积木：官方 opcode 集合与语义、影子块与菜单块、自定义积木 mutation；
-  - 扩展：官方 `getInfo()` ABI、第三方扩展可加载、外设走 Scratch Link；
-  - 表现：舞台画面、造型与特效、声音、监视器的可见行为。
+    - 文件：`.sb3` / `project.json` 结构、素材按 `md5.ext` 内容寻址；
+    - 积木：官方 opcode 集合与语义、影子块与菜单块、自定义积木 mutation；
+    - 扩展：官方 `getInfo()` ABI、第三方扩展可加载、外设走 Scratch Link；
+    - 表现：舞台画面、造型与特效、声音、监视器的可见行为。
 - **凡 Tesslo 私有内容必须可降级**：官方 Scratch 打开时不得崩溃，未知
   积木显示为灰块，作品仍可运行与保存。
 
 ## 谁做什么
 
-| 事情 | 谁做 |
-| --- | --- |
-| 运行作品（模型 / 线程 / 调度 / 编译 / 原语 / 扩展宿主） | Tesslo 自研运行时（Rust） |
-| 官方 `.sb3` 兼容性裁判 | 官方 `scratch-vm`（仅测试环境） |
-| 前端 UI（编辑器、播放器界面） | `apps/ui`：Vue 3 + TS + Vite |
-| 积木编辑、画板、WebGL 渲染 | Rust 重写（`block-engine` / `paint-engine` / `render`）；Vue UI 只做壳与面板 |
+| 事情                                                    | 谁做                                                                         |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| 运行作品（模型 / 线程 / 调度 / 编译 / 原语 / 扩展宿主） | Tesslo 自研运行时（Rust）                                                    |
+| 官方 `.sb3` 兼容性裁判                                  | 官方 `scratch-vm`（仅测试环境）                                              |
+| 前端 UI（编辑器、播放器界面）                           | `apps/ui`：Vue 3 + TS + Vite                                                 |
+| 积木编辑、画板、WebGL 渲染                              | Rust 重写（`block-engine` / `paint-engine` / `render`）；Vue UI 只做壳与面板 |
 
 ## 技术设计：自研运行引擎（Rust）
 
@@ -592,13 +599,13 @@ pnpm --filter @tesslo/ui build
   `packages/core` 里；前端 UI 由 `apps/ui`（Vue 3 + TS）编写，
   壳是 Tauri。
 - **双出口（2026-11-30 决定）**：
-  - **wasm32**：跑在 ArkWeb 的 WebAssembly 里，供页面内运行时（编辑器
-    预览、播放器页面）。它与渲染器、积木 UI 在同一个 JS 上下文，
-    **跨边界的是每拍的帧数据，不是每个积木**；各平台共用同一份 wasm。
-  - **Tauri 宿主**：原生 `core` 直接链接进 Tauri（桌面与鸿蒙同构），
-    经 Tauri command 提供项目读写、素材、导出、缩略图、后台任务；
-    页面内不逐拍调用，tick 仍走 wasm。
-  - **原生 CLI**（`tesslo-trace` / `bench`）：headless 差分与基准。
+    - **wasm32**：跑在 ArkWeb 的 WebAssembly 里，供页面内运行时（编辑器
+      预览、播放器页面）。它与渲染器、积木 UI 在同一个 JS 上下文，
+      **跨边界的是每拍的帧数据，不是每个积木**；各平台共用同一份 wasm。
+    - **Tauri 宿主**：原生 `core` 直接链接进 Tauri（桌面与鸿蒙同构），
+      经 Tauri command 提供项目读写、素材、导出、缩略图、后台任务；
+      页面内不逐拍调用，tick 仍走 wasm。
+    - **原生 CLI**（`tesslo-trace` / `bench`）：headless 差分与基准。
 - **为什么不是"只有 wasm"**：文件/导出/后台需要原生能力；经 Tauri
   command 暴露，页面内 tick 仍走 wasm，避免每拍 IPC。两者共用 `core`。
 - **wasm 出口用 C ABI**（`extern "C"` 导出 + 手写内存视图 + 版本化的
@@ -611,20 +618,20 @@ pnpm --filter @tesslo/ui build
 Vue UI 只做前端界面，不再加载上游 Scratch 的 JS 模块（测试裁判
 除外）。
 
-| 上游模块（`vendor/scratch`） | Rust 归属 | 说明 |
-| --- | --- | --- |
-| `scratch-vm` | `packages/core`（已有） | 模型 / 调度 / 编译 / 原语 / 扩展宿主 |
-| `scratch-parser` | `core::project` | `.sb3` / `project.json` 校验与加载 |
-| `scratch-storage` | `packages/assets` | 素材寻址、缓存、md5 |
-| `scratch-svg-renderer` | `packages/assets::svg` | SVG 解析 / 栅格化 |
-| `scratch-render` | `packages/render` | drawable / skin / effects / pen / WebGL |
-| `scratch-blocks` | `packages/block-engine` | 积木模型、布局、吸附、序列化；UI 由 Vue 绘制 |
-| `scratch-paint` | `packages/paint-engine` | 位图 / 矢量编辑操作；UI 由 Vue |
-| `scratch-audio` | `packages/audio-engine` | 解码 / 音效 / 调度；输出经 WebAudio 或 OHAudio |
-| `scratch-l10n` | `core::l10n` | 消息目录数据 + 加载 |
-| `scratch-render-fonts` | `packages/assets` | 字体数据 |
-| `scratch-gui` | **不迁移** | 由 `apps/ui`（Vue）重写 UI，不再用上游 GUI |
-| `scratch-link`（C#） | `packages/link-engine`（后续） | BLE 协议与服务，Rust 重写 |
+| 上游模块（`vendor/scratch`） | Rust 归属                      | 说明                                           |
+| ---------------------------- | ------------------------------ | ---------------------------------------------- |
+| `scratch-vm`                 | `packages/core`（已有）        | 模型 / 调度 / 编译 / 原语 / 扩展宿主           |
+| `scratch-parser`             | `core::project`                | `.sb3` / `project.json` 校验与加载             |
+| `scratch-storage`            | `packages/assets`              | 素材寻址、缓存、md5                            |
+| `scratch-svg-renderer`       | `packages/assets::svg`         | SVG 解析 / 栅格化                              |
+| `scratch-render`             | `packages/render`              | drawable / skin / effects / pen / WebGL        |
+| `scratch-blocks`             | `packages/block-engine`        | 积木模型、布局、吸附、序列化；UI 由 Vue 绘制   |
+| `scratch-paint`              | `packages/paint-engine`        | 位图 / 矢量编辑操作；UI 由 Vue                 |
+| `scratch-audio`              | `packages/audio-engine`        | 解码 / 音效 / 调度；输出经 WebAudio 或 OHAudio |
+| `scratch-l10n`               | `core::l10n`                   | 消息目录数据 + 加载                            |
+| `scratch-render-fonts`       | `packages/assets`              | 字体数据                                       |
+| `scratch-gui`                | **不迁移**                     | 由 `apps/ui`（Vue）重写 UI，不再用上游 GUI     |
+| `scratch-link`（C#）         | `packages/link-engine`（后续） | BLE 协议与服务，Rust 重写                      |
 
 边界：
 
@@ -703,11 +710,11 @@ files 匹配）、`typecheck:product`、`test:product`；Rust 侧是
 - **上行（JS → 核心）**：加载项目、编辑操作（积木 / 角色 / 变量 / 造型
   的增删改）、输入事件、扩展回调的返回值。编辑是低频的。
 - **下行（核心 → JS）**：每拍一帧增量。
-  - 目标状态：`(targetId, x, y, direction, scale, visible, costume,
-    effects…)`
-  - 监视器值与当前运行的线程数
-  - 发光块 ID（逐块高亮，比上游的整段发光更细）
-  - 扩展请求：本拍需要 JS 做的事（画笔、声音、外设、说话气泡）
+    - 目标状态：`(targetId, x, y, direction, scale, visible, costume,
+      effects…)`
+    - 监视器值与当前运行的线程数
+    - 发光块 ID（逐块高亮，比上游的整段发光更细）
+    - 扩展请求：本拍需要 JS 做的事（画笔、声音、外设、说话气泡）
 - **内存**：状态全部由核心持有；JS 只读帧缓冲（定长头部 + 顺序字段，
   `DataView` 直读，不反序列化 JSON）。JS 不持有目标对象，只持有稳定 ID。
 - **协议**：v1 的布局写在 `packages/core/src/frame.rs`，字段只增不删；
@@ -739,7 +746,7 @@ files 匹配）、`typecheck:product`、`test:product`；Rust 侧是
   rx, ry, resolution)` / `tesslo_skin_clear` 登记皮肤几何；
   `tesslo_render_build` + `tesslo_render_ptr/len` 产出显示列表（目标 ID、
   皮肤、舞台标记、坐标、角度、缩放、透明度、亮度）；`tesslo_hit_test`
-  + `tesslo_hit_ptr/len` 返回命中目标。几何全在 Rust，宿主只执行绘制。
+    - `tesslo_hit_ptr/len` 返回命中目标。几何全在 Rust，宿主只执行绘制。
 
 ### 原生出口（Tauri 宿主）
 
@@ -759,15 +766,15 @@ files 匹配）、`typecheck:product`、`test:product`；Rust 侧是
   状态、warp 计时器、让出原因；推进到让出点或结束，并把最后执行的
   块 ID 写进帧里供发光。
 
-  ```rust
-  // 核心内部：推进一个线程到让出点或结束
-  enum StepOutcome {
-      // 让出到下一拍，或让出本轮
-      Yielded,
-      // 线程（脚本）结束
-      Done,
-  }
-  ```
+    ```rust
+    // 核心内部：推进一个线程到让出点或结束
+    enum StepOutcome {
+        // 让出到下一拍，或让出本轮
+        Yielded,
+        // 线程（脚本）结束
+        Done,
+    }
+    ```
 
 - **方言积木全部在核心内执行**：编译器把脚本图编成执行体（枚举 +
   特化函数），叶子调原语，控制流是核心自己的状态机。没有 JS 生成器，
@@ -777,31 +784,31 @@ files 匹配）、`typecheck:product`、`test:product`；Rust 侧是
   处让出。它共用同一个调度器与同一套步计数，但**只在含代码积木的
   作品里存在**。
 - **单路径执行**：不保留"解释器兜底"。
-  - 编译失败的脚本降级为**通用调用形态**：`call('opcode', ...)` 逐个
-    原语走同一条调度路径，仍是执行体的一部分，不是第二个执行器。
-  - 好处是砍掉一条永久维护的第二执行路径；代价是没有"自研运行时的
-    旧实现"当基准。基准换成**官方引擎**——比自己的旧实现更权威，也
-    更不容易被"两边一起错"掩盖。
-  - 这条是相对 11-25 版的**实质改变**：原方案"解释器保留"作废。
+    - 编译失败的脚本降级为**通用调用形态**：`call('opcode', ...)` 逐个
+      原语走同一条调度路径，仍是执行体的一部分，不是第二个执行器。
+    - 好处是砍掉一条永久维护的第二执行路径；代价是没有"自研运行时的
+      旧实现"当基准。基准换成**官方引擎**——比自己的旧实现更权威，也
+      更不容易被"两边一起错"掩盖。
+    - 这条是相对 11-25 版的**实质改变**：原方案"解释器保留"作废。
 
 ### 调度器规格
 
 按 `_step` 的顺序逐条实现，逐条由差分测试守：
 
-| # | 规则 | 出处 |
-| --- | --- | --- |
-| 1 | 一拍 = `currentStepTime`（60Hz 或 30Hz） | `runtime.js` |
-| 2 | 拍内顺序：清停 → 边沿帽子 → 监视器 → 推进线程 → 发光 → 渲染 | `runtime._step` |
-| 3 | 线程推进预算 ≤ 75% × `currentStepTime` | `sequencer.WORK_TIME` |
-| 4 | 任一积木请求重绘 → 本轮结束（warp 除外） | `sequencer` |
-| 5 | 非 warp 循环每轮让出 | `scratch3_control` |
-| 6 | warp 内 500ms 不因重绘让出，超时让出 | `sequencer.WARP_TIME` |
-| 7 | 三种停止在任意两步之间生效 | `runtime/thread` |
-| 8 | 克隆体继承脚本与状态，上限 300 | `runtime` |
-| 9 | 广播并等待：等所有接收线程结束 | `runtime` |
-| 10 | 计时类（wait / glide / say n 秒）用线程内计时器，不阻塞 | 各原语 |
-| 11 | 监视器在拍内固定时点刷新 | `runtime` |
-| 12 | 发光按块上报（自研后比上游更细） | 本方案 |
+| #   | 规则                                                        | 出处                  |
+| --- | ----------------------------------------------------------- | --------------------- |
+| 1   | 一拍 = `currentStepTime`（60Hz 或 30Hz）                    | `runtime.js`          |
+| 2   | 拍内顺序：清停 → 边沿帽子 → 监视器 → 推进线程 → 发光 → 渲染 | `runtime._step`       |
+| 3   | 线程推进预算 ≤ 75% × `currentStepTime`                      | `sequencer.WORK_TIME` |
+| 4   | 任一积木请求重绘 → 本轮结束（warp 除外）                    | `sequencer`           |
+| 5   | 非 warp 循环每轮让出                                        | `scratch3_control`    |
+| 6   | warp 内 500ms 不因重绘让出，超时让出                        | `sequencer.WARP_TIME` |
+| 7   | 三种停止在任意两步之间生效                                  | `runtime/thread`      |
+| 8   | 克隆体继承脚本与状态，上限 300                              | `runtime`             |
+| 9   | 广播并等待：等所有接收线程结束                              | `runtime`             |
+| 10  | 计时类（wait / glide / say n 秒）用线程内计时器，不阻塞     | 各原语                |
+| 11  | 监视器在拍内固定时点刷新                                    | `runtime`             |
+| 12  | 发光按块上报（自研后比上游更细）                            | 本方案                |
 
 时钟必须可注入：差分测试给两侧同一个"每拍前进 `stepTime`、拍内不变"
 的假时钟；预算判定用可替换的 `TickClock`，保证一拍只跑一轮线程。
@@ -853,15 +860,15 @@ files 匹配）、`typecheck:product`、`test:product`；Rust 侧是
   的 Rust 输出挂在 Vue 管理的 `<canvas>` 上。
 - **目录**（建议）：
 
-  ```text
-  apps/ui/
-  ├─ src/app/          # 启动、布局、主题
-  ├─ src/features/     # 舞台、积木、角色、造型、声音、代码视图、设置
-  ├─ src/stores/       # Pinia
-  ├─ src/platform/     # platform-adapter 的 Vue 注入
-  ├─ src/components/   # 通用组件
-  └─ src/i18n/
-  ```
+    ```text
+    apps/ui/
+    ├─ src/app/          # 启动、布局、主题
+    ├─ src/features/     # 舞台、积木、角色、造型、声音、代码视图、设置
+    ├─ src/stores/       # Pinia
+    ├─ src/platform/     # platform-adapter 的 Vue 注入
+    ├─ src/components/   # 通用组件
+    └─ src/i18n/
+    ```
 
 - **测试**：Vitest + Vue Test Utils；端到端用 Tauri WebDriver / Playwright；
   视觉回归按 WebView 引擎留基线。
@@ -874,13 +881,13 @@ files 匹配）、`typecheck:product`、`test:product`；Rust 侧是
 
 **壳矩阵**
 
-| 平台 | WebView | 壳 | 原生桥 |
-| --- | --- | --- | --- |
-| Windows | WebView2 | **Tauri 2.x** | Tauri command（Rust 原生核心） |
-| macOS | WKWebView | **Tauri 2.x** | Tauri command |
-| Linux | WebKitGTK | **Tauri 2.x** | Tauri command |
-| 鸿蒙 | ArkWeb | Tauri OHOS（实验分支） | Tauri command |
-| 浏览器（开发） | Chromium / Firefox | 无 | 内存适配或本地服务 |
+| 平台           | WebView            | 壳                     | 原生桥                         |
+| -------------- | ------------------ | ---------------------- | ------------------------------ |
+| Windows        | WebView2           | **Tauri 2.x**          | Tauri command（Rust 原生核心） |
+| macOS          | WKWebView          | **Tauri 2.x**          | Tauri command                  |
+| Linux          | WebKitGTK          | **Tauri 2.x**          | Tauri command                  |
+| 鸿蒙           | ArkWeb             | Tauri OHOS（实验分支） | Tauri command                  |
+| 浏览器（开发） | Chromium / Firefox | 无                     | 内存适配或本地服务             |
 
 - **桌面三系统用 Tauri 2.x**：同一套 Rust 壳代码、系统 WebView、安装器；
   不引 Electron（与 Rust 后端重复且体积大）。
@@ -923,15 +930,15 @@ files 匹配）、`typecheck:product`、`test:product`；Rust 侧是
 
 **宿主服务迁移清单（删 `apps/host/ohos` 的前提）**
 
-| 现有能力（ArkTS 壳） | 迁移目标 |
-| --- | --- |
-| 素材服务 20114（`rawfile/static/fetched`） | `packages/assets` + Tauri custom protocol；不再起 HTTP 服务 |
+| 现有能力（ArkTS 壳）                            | 迁移目标                                                          |
+| ----------------------------------------------- | ----------------------------------------------------------------- |
+| 素材服务 20114（`rawfile/static/fetched`）      | `packages/assets` + Tauri custom protocol；不再起 HTTP 服务       |
 | 项目服务 `ProjectServer.ets`（工作区读写/快照） | Rust 项目服务 + Tauri command；`platform-adapter` 的 desktop 实现 |
-| BLE 桥 20113 + C# Scratch Link 20111 | `packages/link-engine`（Rust，见 S5/后续）；协议不变 |
-| 权限 `WebPermissionHandler`、外链、下载 | Tauri capabilities + command；`platform-adapter` 统一出口 |
-| `web/` 的 webpack 打包 | `apps/ui` 的 Vite 构建（已完成骨架） |
-| 签名、`AppScope`、`entry`、hvigor 脚本 | Tauri `gen/ohos` + DevEco 签名配置 |
-| 播放器/导出入口 | Tauri 路由 + Rust 导出命令 |
+| BLE 桥 20113 + C# Scratch Link 20111            | `packages/link-engine`（Rust，见 S5/后续）；协议不变              |
+| 权限 `WebPermissionHandler`、外链、下载         | Tauri capabilities + command；`platform-adapter` 统一出口         |
+| `web/` 的 webpack 打包                          | `apps/ui` 的 Vite 构建（已完成骨架）                              |
+| 签名、`AppScope`、`entry`、hvigor 脚本          | Tauri `gen/ohos` + DevEco 签名配置                                |
+| 播放器/导出入口                                 | Tauri 路由 + Rust 导出命令                                        |
 
 **Rust 后端怎么放**
 
@@ -959,15 +966,15 @@ files 匹配）、`typecheck:product`、`test:product`；Rust 侧是
 GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
 的 58 个成员。自研运行时**不靠改 GUI** 来落地，而是提供一个门面：
 
-| 组 | 成员（示例） | 说明 |
-| --- | --- | --- |
-| 生命周期 | `start` / `stopAll` / `greenFlag` / `setTurboMode` | 驱动核心的拍 |
-| 目标 | `editingTarget` / `runtime.targets` / `getTargetById` / `addSprite` | 增删角色（ID 投影） |
-| 编辑 | `refreshWorkspace` / `getBlocksXML` / `setEditingTarget` | 与积木引擎协作 |
-| 资源 | `addCostumeFromLibrary` / `addSound` / `updateSvg` / `updateBitmap` | 造型与声音 |
-| 事件 | `on` / `emit` / `addListener` / `removeListener` | `targetsUpdate` 等 |
-| 外设 | `scanForPeripheral` / `connectPeripheral` / `getPeripheralIsConnected` | Scratch Link |
-| 扩展 | `extensionManager.loadExtensionURL` | 扩展宿主入口 |
+| 组       | 成员（示例）                                                           | 说明                |
+| -------- | ---------------------------------------------------------------------- | ------------------- |
+| 生命周期 | `start` / `stopAll` / `greenFlag` / `setTurboMode`                     | 驱动核心的拍        |
+| 目标     | `editingTarget` / `runtime.targets` / `getTargetById` / `addSprite`    | 增删角色（ID 投影） |
+| 编辑     | `refreshWorkspace` / `getBlocksXML` / `setEditingTarget`               | 与积木引擎协作      |
+| 资源     | `addCostumeFromLibrary` / `addSound` / `updateSvg` / `updateBitmap`    | 造型与声音          |
+| 事件     | `on` / `emit` / `addListener` / `removeListener`                       | `targetsUpdate` 等  |
+| 外设     | `scanForPeripheral` / `connectPeripheral` / `getPeripheralIsConnected` | Scratch Link        |
+| 扩展     | `extensionManager.loadExtensionURL`                                    | 扩展宿主入口        |
 
 - 58 个成员是**有限、可枚举、可测**的；按组分批实现，每批在真机上
   过一遍对应面板。
@@ -1049,40 +1056,40 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
 
 来源一栏：需求 = 维护者提出，建议 = 维护者要求按建议定案。
 
-| 决策 | 结论 | 来源与理由 |
-| --- | --- | --- |
-| **引擎路线** | **自研运行引擎，scratch-vm 不再是运行时依赖** | **需求（11-30）：可以抛弃 scratch 执行栈** |
-| **兼容底线** | **.sb3 / project.json、官方 opcode 语义、扩展 ABI、表现语义** | **需求（11-30）：必须兼容官方文件与技术路线** |
-| **语义实现** | **原语与 `Cast` 在 Rust 中重写（逐条对照官方语义）** | **需求（11-30）：全部 Rust；保真靠差分，不靠沿用 JS** |
-| **核心引擎语言与出口** | **Rust；wasm32（WebView 内运行时）+ 原生核心（链接进 Tauri 宿主），原生 CLI 供差分测试** | **需求（11-30）：Rust 支持 OHOS；全平台（鸿蒙 + Win/macOS/Linux）** |
-| **跨边界数据面** | **帧级增量，不做逐积木 JS 调用** | **建议：避开 wasm 边界开销与调试困难** |
-| **积木引擎** | **Rust 重写（`packages/block-engine`）；Vue 只做绘制与输入** | **需求（11-30）：Scratch 模块全部 Rust** |
-| **执行路径** | **单路径：编译 + 通用调用形态；不保留解释器兜底** | **建议：砍掉第二条维护路径；基准改用官方引擎** |
-| **渲染** | **Rust 重写（`packages/render`），wasm 经 WebGL / 原生经 GL ES** | **需求（11-30）：Scratch 模块全部 Rust** |
-| **积木编辑器** | **Rust 重写（`packages/block-engine`）+ Vue UI** | **需求（11-30）：Scratch 模块全部 Rust** |
-| **扩展** | **内置扩展 Rust 重写；第三方 JS 扩展与官方同一策略（显式加载、每扩展独立 Worker、官方 API 子集、网络保留、无额外沙箱）** | **需求（11-30）：我方模块全部 Rust；第三方按官方规则** |
-| **兼容裁判** | **官方 scratch-vm（node dist）仅测试环境** | **建议：基准比"自己的旧实现"权威** |
-| TS 文本 | 是同一 IR 的另一个渲染器，不转译执行 | 建议：方言部分不必带转译器 |
-| 包名与目录 | Rust：`core`、`core-wasm`、`render`、`block-engine`、`paint-engine`、`audio-engine`、`assets`（**Cargo 工作区根在 `packages/`**）；TS：`runtime`、`codegen`、`merge`；`vendor/scratch/` 仅迁移参考、R6 删除 | 建议：仓库惯例；11-30：全部 Rust 重写 + `packages` 即 Cargo 目录 |
+| 决策                   | 结论                                                                                                                                                                                                        | 来源与理由                                                          |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| **引擎路线**           | **自研运行引擎，scratch-vm 不再是运行时依赖**                                                                                                                                                               | **需求（11-30）：可以抛弃 scratch 执行栈**                          |
+| **兼容底线**           | **.sb3 / project.json、官方 opcode 语义、扩展 ABI、表现语义**                                                                                                                                               | **需求（11-30）：必须兼容官方文件与技术路线**                       |
+| **语义实现**           | **原语与 `Cast` 在 Rust 中重写（逐条对照官方语义）**                                                                                                                                                        | **需求（11-30）：全部 Rust；保真靠差分，不靠沿用 JS**               |
+| **核心引擎语言与出口** | **Rust；wasm32（WebView 内运行时）+ 原生核心（链接进 Tauri 宿主），原生 CLI 供差分测试**                                                                                                                    | **需求（11-30）：Rust 支持 OHOS；全平台（鸿蒙 + Win/macOS/Linux）** |
+| **跨边界数据面**       | **帧级增量，不做逐积木 JS 调用**                                                                                                                                                                            | **建议：避开 wasm 边界开销与调试困难**                              |
+| **积木引擎**           | **Rust 重写（`packages/block-engine`）；Vue 只做绘制与输入**                                                                                                                                                | **需求（11-30）：Scratch 模块全部 Rust**                            |
+| **执行路径**           | **单路径：编译 + 通用调用形态；不保留解释器兜底**                                                                                                                                                           | **建议：砍掉第二条维护路径；基准改用官方引擎**                      |
+| **渲染**               | **Rust 重写（`packages/render`），wasm 经 WebGL / 原生经 GL ES**                                                                                                                                            | **需求（11-30）：Scratch 模块全部 Rust**                            |
+| **积木编辑器**         | **Rust 重写（`packages/block-engine`）+ Vue UI**                                                                                                                                                            | **需求（11-30）：Scratch 模块全部 Rust**                            |
+| **扩展**               | **内置扩展 Rust 重写；第三方 JS 扩展与官方同一策略（显式加载、每扩展独立 Worker、官方 API 子集、网络保留、无额外沙箱）**                                                                                    | **需求（11-30）：我方模块全部 Rust；第三方按官方规则**              |
+| **兼容裁判**           | **官方 scratch-vm（node dist）仅测试环境**                                                                                                                                                                  | **建议：基准比"自己的旧实现"权威**                                  |
+| TS 文本                | 是同一 IR 的另一个渲染器，不转译执行                                                                                                                                                                        | 建议：方言部分不必带转译器                                          |
+| 包名与目录             | Rust：`core`、`core-wasm`、`render`、`block-engine`、`paint-engine`、`audio-engine`、`assets`（**Cargo 工作区根在 `packages/`**）；TS：`runtime`、`codegen`、`merge`；`vendor/scratch/` 仅迁移参考、R6 删除 | 建议：仓库惯例；11-30：全部 Rust 重写 + `packages` 即 Cargo 目录    |
 
 ### 决策记录（ADR）
 
 每条只记一个决策；状态为"提议"的仍待评审，评审后在此改状态。
 
-| # | 决策 | 状态 | 理由 | 推翻条件 |
-| --- | --- | --- | --- | --- |
-| 001 | 引擎语言用 Rust | 已接受（你的指示） | Rust 支持 OHOS；wasm 与原生双出口都可行 | 目标设备上体积/性能/构建不达标 |
-| 002 | 交付形态：wasm + 原生桥双出口，UI 由 Web 技术编写 | **已接受（2026-11-30；11-30 扩为全平台）** | 页面内 tick 走 wasm；文件/导出/后台走原生；单出口都别扭 | 双出口行为漂移无法收敛，或某平台原生桥不可用 |
-| 003 | wasm 出口：手写 C ABI + 全量二进制帧 | 提议 | 少一条工具链；帧可回放、可差分 | 目标数很大时全量帧内存/带宽不可接受 |
-| 004 | 只跑编译后的执行体 | 提议 | 每拍不遍历积木图；块 ID 保留给高亮/差分 | 大型作品启动编译卡顿且无法增量编译 |
-| 005 | 官方 `scratch-vm` 仅作测试裁判 | 提议 | 最权威的兼容基准，不随产品发布 | 许可不允许，或官方行为与目标脱节 |
-| 006 | NAPI 绑定（ArkTS 壳时期的历史决策） | **已废弃** | 被 ADR-010（只用 Tauri 壳）取代；产品不再走 NAPI | — |
-| 007 | Scratch 模块全量 Rust 重写，`vendor/scratch` 最终删除 | **已接受（2026-11-30）** | 维护者指令：所有 Scratch 模块用 Rust；UI 由 Vue 编写 | 某模块在 Rust 下无法达到行为/性能对等且无替代 |
-| 008 | 第三方 JS 扩展与官方同一策略：显式加载、独立 Worker、官方 API 子集、网络保留、无额外沙箱；只替换宿主实现 | **已接受（2026-11-30）** | 维护者要求与 Scratch 官方处理规则一致 | 官方策略本身变化，或 OHOS/ArkWeb 的 Worker 能力不成立 |
-| 009 | 全平台：一份 Web UI + 多壳 | **已接受（2026-11-30）** | 业务 UI 不按平台重写；壳只做窗口/权限/文件/生命周期 | ArkWeb 与桌面 WebView 差异大到无法共用 UI |
-| 010 | UI/壳统一用 Tauri：桌面三系统正式采用；鸿蒙用 Tauri-OHOS 实验分支，不再保留 ArkTS 壳 | **已接受（2026-11-30）** | 维护者要求只保留 Tauri 壳；鸿蒙尚无官方支持，实验分支待真机验证 | Tauri-OHOS 在真机上不可用，且无可行补丁 |
-| 011 | 前端 UI 用 Vue 3.5 + TypeScript + Vite（Vue 4 发布后再评估） | **已接受（2026-11-30）** | 一份 Web UI 跨平台；Vue 3 稳定、生态成熟 | Vue 4 迁移收益显著且风险可控 |
-| 012 | Tauri-OHOS 验证通过（模拟器），实验分支 + 社区 fork 可用；真机仅完成安装 | **验证记录，待真机启动** | 构建链需 fork/patch，不能当稳定平台 | 真机启动/IPC 失败，或上游长期不接收 |
+| #   | 决策                                                                                                     | 状态                                       | 理由                                                            | 推翻条件                                              |
+| --- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------ | --------------------------------------------------------------- | ----------------------------------------------------- |
+| 001 | 引擎语言用 Rust                                                                                          | 已接受（你的指示）                         | Rust 支持 OHOS；wasm 与原生双出口都可行                         | 目标设备上体积/性能/构建不达标                        |
+| 002 | 交付形态：wasm + 原生桥双出口，UI 由 Web 技术编写                                                        | **已接受（2026-11-30；11-30 扩为全平台）** | 页面内 tick 走 wasm；文件/导出/后台走原生；单出口都别扭         | 双出口行为漂移无法收敛，或某平台原生桥不可用          |
+| 003 | wasm 出口：手写 C ABI + 全量二进制帧                                                                     | 提议                                       | 少一条工具链；帧可回放、可差分                                  | 目标数很大时全量帧内存/带宽不可接受                   |
+| 004 | 只跑编译后的执行体                                                                                       | 提议                                       | 每拍不遍历积木图；块 ID 保留给高亮/差分                         | 大型作品启动编译卡顿且无法增量编译                    |
+| 005 | 官方 `scratch-vm` 仅作测试裁判                                                                           | 提议                                       | 最权威的兼容基准，不随产品发布                                  | 许可不允许，或官方行为与目标脱节                      |
+| 006 | NAPI 绑定（ArkTS 壳时期的历史决策）                                                                      | **已废弃**                                 | 被 ADR-010（只用 Tauri 壳）取代；产品不再走 NAPI                | —                                                     |
+| 007 | Scratch 模块全量 Rust 重写，`vendor/scratch` 最终删除                                                    | **已接受（2026-11-30）**                   | 维护者指令：所有 Scratch 模块用 Rust；UI 由 Vue 编写            | 某模块在 Rust 下无法达到行为/性能对等且无替代         |
+| 008 | 第三方 JS 扩展与官方同一策略：显式加载、独立 Worker、官方 API 子集、网络保留、无额外沙箱；只替换宿主实现 | **已接受（2026-11-30）**                   | 维护者要求与 Scratch 官方处理规则一致                           | 官方策略本身变化，或 OHOS/ArkWeb 的 Worker 能力不成立 |
+| 009 | 全平台：一份 Web UI + 多壳                                                                               | **已接受（2026-11-30）**                   | 业务 UI 不按平台重写；壳只做窗口/权限/文件/生命周期             | ArkWeb 与桌面 WebView 差异大到无法共用 UI             |
+| 010 | UI/壳统一用 Tauri：桌面三系统正式采用；鸿蒙用 Tauri-OHOS 实验分支，不再保留 ArkTS 壳                     | **已接受（2026-11-30）**                   | 维护者要求只保留 Tauri 壳；鸿蒙尚无官方支持，实验分支待真机验证 | Tauri-OHOS 在真机上不可用，且无可行补丁               |
+| 011 | 前端 UI 用 Vue 3.5 + TypeScript + Vite（Vue 4 发布后再评估）                                             | **已接受（2026-11-30）**                   | 一份 Web UI 跨平台；Vue 3 稳定、生态成熟                        | Vue 4 迁移收益显著且风险可控                          |
+| 012 | Tauri-OHOS 验证通过（模拟器），实验分支 + 社区 fork 可用；真机仅完成安装                                 | **验证记录，待真机启动**                   | 构建链需 fork/patch，不能当稳定平台                             | 真机启动/IPC 失败，或上游长期不接收                   |
 
 ## 任务拆解
 
@@ -1290,8 +1297,7 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
       作品库/编辑器接线；模拟器上完成新建→打开→保存→重启后仍在。
       **文件对话框（外部 .sb3 导入/导出）仍未接**，另行跟踪）
 - [x] D3 BLE 与 Link：Rust `link-engine`（JSON-RPC/会话/WS/Fake）+
-      恢复的 ArkTS BLE 桥（20113，模拟器走 simulate）+ `OhosBleAdapter`
-      + Tauri `link_discover/link_connect` + 设备面板。模拟器已发现
+      恢复的 ArkTS BLE 桥（20113，模拟器走 simulate）+ `OhosBleAdapter` + Tauri `link_discover/link_connect` + 设备面板。模拟器已发现
       BBC micro:bit / LEGO WeDo 2.0 并连接；真实外设待 D7
 - [x] D4 权限/外链/下载/播放器/导出：Tauri capabilities + commands
       （2026-11-30：**.sb3 导出完成**——`formats.buildSb3` 在页面内组包，
@@ -1318,19 +1324,19 @@ GUI 容器（stage / blocks / sprite / costume / sound）现在直接调 `vm`
 
 > 2026-11-30。功能侧进度见 [P3-features.md](P3-features.md)。
 
-| 阶段 | 状态 | 说明 |
-| --- | --- | --- |
-| UI / 壳骨架 | ✅（2026-11-30） | `apps/ui`：Vue 3.5 + TS + Vite，typecheck/build 通过；`apps/desktop`（无 `src-tauri`）`cargo check` 与 debug 构建通过；正式壳 + Vue UI + wasm 运行时在鸿蒙模拟器跑通（IPC + 舞台渲染） |
-| Vue 舞台（示例作品） | ✅（2026-11-30） | 示例 `.sb3` 资产随 UI 提供；`CoreSession`（`renderer: true`）驱动拍，Canvas2D 按帧画舞台/角色/气泡/画笔；绿旗/停止/角色列表/步数与线程 |
-| D 宿主迁移与删壳 | 基本完成 | D2/D4/D1 与 HTML 导出已验证；**D5/D6 已删除 `apps/host`**，`apps/` 只剩 `ui` + `desktop`。剩 D3 BLE/Link 接入新壳、发布 CI/签名迁移 |
-| R0 技术验证 | ✅ | 模型 + 代表 opcode + 调度器 + 逐拍差分；原生 0.137µs/步，wasm 5 万步 13.7ms |
-| R1 模型与积木数据桥 | ✅（变量/注释事件待补） | XML↔积木、影子块、mutation、事件增量；迁移期桥，S2 由 Rust 积木引擎取代 |
-| R2 调度与编译 | ✅ 主体 | 单执行体、帽子重启/忽略、克隆上限、广播并等待、边沿帽子、发光数据 |
-| R3 原语移植 | **146/146** | 全部 opcode 已通；像素级 `touchingcolor`/`coloristouchingcolor` 经 Canvas2D 离屏场景 + 遮罩侦测，模拟器脚本验证 |
-| R4 wasm 出口与门面 | 主体 | C ABI、帧 v10、`CoreSession`、Rust 显示列表/命中、`VmFacade`、属性面板原位补丁（位置/大小/方向/显示/造型，不重载）；积木拖拽/脚本编辑仍重载 |
-| R5 扩展宿主 | 核心完成 | 宿主回调 + JSON + 超时/异常；真实扩展 `getInfo()`/`util` 适配与第三方加载未做 |
-| S 剩余模块 Rust 重写 | 部分 | `paint`（RGBA/线条/矩形/椭圆/填充/橡皮/撤销）、`audio-engine`（WAV 解码/重采样/混音，worklet 内 Rust wasm 混音）、`svg`（resvg 固有尺寸 + 栅格化，画板/皮肤共用）、`assets`/`project`/`render`/`blocks` 已建立；剩 S5 storage/parser/l10n 与 S6 独立播放器 |
-| R6 切换与注销 | ✅（2026-12-01） | `vendor/scratch`（868 MB）与 `packages/app`/`state`/`ui` 旧 React 层已删除；差分/品牌测试与生成器一并移除；新 UI/引擎不依赖 scratch-vm |
+| 阶段                 | 状态                    | 说明                                                                                                                                                                                                                                                       |
+| -------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| UI / 壳骨架          | ✅（2026-11-30）        | `apps/ui`：Vue 3.5 + TS + Vite，typecheck/build 通过；`apps/desktop`（无 `src-tauri`）`cargo check` 与 debug 构建通过；正式壳 + Vue UI + wasm 运行时在鸿蒙模拟器跑通（IPC + 舞台渲染）                                                                     |
+| Vue 舞台（示例作品） | ✅（2026-11-30）        | 示例 `.sb3` 资产随 UI 提供；`CoreSession`（`renderer: true`）驱动拍，Canvas2D 按帧画舞台/角色/气泡/画笔；绿旗/停止/角色列表/步数与线程                                                                                                                     |
+| D 宿主迁移与删壳     | 基本完成                | D2/D4/D1 与 HTML 导出已验证；**D5/D6 已删除 `apps/host`**，`apps/` 只剩 `ui` + `desktop`。剩 D3 BLE/Link 接入新壳、发布 CI/签名迁移                                                                                                                        |
+| R0 技术验证          | ✅                      | 模型 + 代表 opcode + 调度器 + 逐拍差分；原生 0.137µs/步，wasm 5 万步 13.7ms                                                                                                                                                                                |
+| R1 模型与积木数据桥  | ✅（变量/注释事件待补） | XML↔积木、影子块、mutation、事件增量；迁移期桥，S2 由 Rust 积木引擎取代                                                                                                                                                                                    |
+| R2 调度与编译        | ✅ 主体                 | 单执行体、帽子重启/忽略、克隆上限、广播并等待、边沿帽子、发光数据                                                                                                                                                                                          |
+| R3 原语移植          | **146/146**             | 全部 opcode 已通；像素级 `touchingcolor`/`coloristouchingcolor` 经 Canvas2D 离屏场景 + 遮罩侦测，模拟器脚本验证                                                                                                                                            |
+| R4 wasm 出口与门面   | 主体                    | C ABI、帧 v10、`CoreSession`、Rust 显示列表/命中、`VmFacade`、属性面板原位补丁（位置/大小/方向/显示/造型，不重载）；积木拖拽/脚本编辑仍重载                                                                                                                |
+| R5 扩展宿主          | 核心完成                | 宿主回调 + JSON + 超时/异常；真实扩展 `getInfo()`/`util` 适配与第三方加载未做                                                                                                                                                                              |
+| S 剩余模块 Rust 重写 | 部分                    | `paint`（RGBA/线条/矩形/椭圆/填充/橡皮/撤销）、`audio-engine`（WAV 解码/重采样/混音，worklet 内 Rust wasm 混音）、`svg`（resvg 固有尺寸 + 栅格化，画板/皮肤共用）、`assets`/`project`/`render`/`blocks` 已建立；剩 S5 storage/parser/l10n 与 S6 独立播放器 |
+| R6 切换与注销        | ✅（2026-12-01）        | `vendor/scratch`（868 MB）与 `packages/app`/`state`/`ui` 旧 React 层已删除；差分/品牌测试与生成器一并移除；新 UI/引擎不依赖 scratch-vm                                                                                                                     |
 
 ```text
 pnpm test    exit 0
@@ -1412,17 +1418,17 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
 - **模拟器**：`devecocli emulator start "MateBook Pro"`（2in1，
   HarmonyOS 7.0.0 / API 26，`127.0.0.1:5555`）；HAP 6MB。
   `hdc install -r` + `aa start` 后：
-  - Vue UI 正常装载（Tesslo 顶栏、舞台、角色列表）；
-  - `invoke('host_info')` 返回 `0.1.0` / 协议 `v1`，WebView ↔ Rust IPC
-    正常；
-  - wasm 核心加载示例作品并运行：角色按 `motion_movesteps` 移动、
-    `motion_ifonedgebounce` 反弹、`motion_turnright` 转向，侧栏步数
-    持续增长（1692 步 / 2 线程），Canvas2D 按帧绘制角色与旋转；
-    另一条脚本反复 `play sound until done`，帧 v10 的声音命令经宿主
-    WebAudio 解码并播放（侧栏"声音 9"），命令/解码/调度链路在 ArkWeb
-    里真实跑通。
+    - Vue UI 正常装载（Tesslo 顶栏、舞台、角色列表）；
+    - `invoke('host_info')` 返回 `0.1.0` / 协议 `v1`，WebView ↔ Rust IPC
+      正常；
+    - wasm 核心加载示例作品并运行：角色按 `motion_movesteps` 移动、
+      `motion_ifonedgebounce` 反弹、`motion_turnright` 转向，侧栏步数
+      持续增长（1692 步 / 2 线程），Canvas2D 按帧绘制角色与旋转；
+      另一条脚本反复 `play sound until done`，帧 v10 的声音命令经宿主
+      WebAudio 解码并播放（侧栏"声音 9"），命令/解码/调度链路在 ArkWeb
+      里真实跑通。
 
-    ![鸿蒙模拟器上的 Tesslo：Vue 舞台 + Rust wasm 运行时](assets/p3-ohos-emulator-2026-11-30.jpg)
+        ![鸿蒙模拟器上的 Tesslo：Vue 舞台 + Rust wasm 运行时](assets/p3-ohos-emulator-2026-11-30.jpg)
 
 - **S1 前半（2026-11-30 复核）**：渲染决策迁到 `packages/render`，
   wasm 每拍产出显示列表，页面 `CanvasRenderer` 只按序 `drawImage`；
@@ -1606,25 +1612,25 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
 
 - **D3 起步：Rust Link 协议核心（2026-12-01）**：新增
   `packages/link-engine`（Rust）：
-  - JSON-RPC 2.0 请求/响应与错误码
-  - `discover` / `connect` / `disconnect` 会话状态机
-  - `BleAdapter` trait + `FakeAdapter`（无硬件可测）
-  - 单测：发现/连接/断开、未知方法、坏 JSON、namePrefix 过滤
-  - WebSocket 服务 `Server::start`：回环监听、逐连接会话、JSON-RPC
-    往返；已在测试中真实握手并收到 `Fake micro:bit`
-  - Tauri 命令 `link_discover` + UI“设备”面板（经 platform-adapter，
-    组件不直接调 Tauri）；当前注入 `FakeAdapter`，模拟器验证显示
-    “发现 1 个设备 / Fake micro:bit / -42 dBm”。另有 `link_connect`
-    命令与“连接”按钮，模拟器点击后显示“已连接：1 个服务”
-  - **原生 OHOS BLE 桥**：从 git 历史恢复 ArkTS `BleTcpBridge`（TCP
-    行式 JSON，20113），生成工程 `gen/ohos` 内启动；模拟器/
-    `productModel === 'emulator'` 时走内置模拟外设，真机走
-    `@ohos.bluetooth.ble`；`module.json5` 增加 ACCESS_BLUETOOTH 权限。
-  - Rust `OhosBleAdapter` 连 20113，实现 scan/connect/getServices；
-    Tauri 在 OHOS 目标注入该适配器，其他平台用 FakeAdapter。
-  模拟器验证：设备面板发现 **BBC micro:bit / LEGO WeDo 2.0**（模拟
-  外设），连接 micro:bit 显示 **已连接：1 个服务**。真实蓝牙硬件仍需
-  真机复验。
+    - JSON-RPC 2.0 请求/响应与错误码
+    - `discover` / `connect` / `disconnect` 会话状态机
+    - `BleAdapter` trait + `FakeAdapter`（无硬件可测）
+    - 单测：发现/连接/断开、未知方法、坏 JSON、namePrefix 过滤
+    - WebSocket 服务 `Server::start`：回环监听、逐连接会话、JSON-RPC
+      往返；已在测试中真实握手并收到 `Fake micro:bit`
+    - Tauri 命令 `link_discover` + UI“设备”面板（经 platform-adapter，
+      组件不直接调 Tauri）；当前注入 `FakeAdapter`，模拟器验证显示
+      “发现 1 个设备 / Fake micro:bit / -42 dBm”。另有 `link_connect`
+      命令与“连接”按钮，模拟器点击后显示“已连接：1 个服务”
+    - **原生 OHOS BLE 桥**：从 git 历史恢复 ArkTS `BleTcpBridge`（TCP
+      行式 JSON，20113），生成工程 `gen/ohos` 内启动；模拟器/
+      `productModel === 'emulator'` 时走内置模拟外设，真机走
+      `@ohos.bluetooth.ble`；`module.json5` 增加 ACCESS_BLUETOOTH 权限。
+    - Rust `OhosBleAdapter` 连 20113，实现 scan/connect/getServices；
+      Tauri 在 OHOS 目标注入该适配器，其他平台用 FakeAdapter。
+      模拟器验证：设备面板发现 **BBC micro:bit / LEGO WeDo 2.0**（模拟
+      外设），连接 micro:bit 显示 **已连接：1 个服务**。真实蓝牙硬件仍需
+      真机复验。
 
 - **`.tess` 导入（2026-12-01）**：作品库导入支持 `.sb3/.tess`；`.tess`
   用 `readTess` 还原工程与素材，再走同一套指纹去重/建项目流程。模拟器
@@ -1731,17 +1737,17 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
     ![模拟器：作品库封面](assets/p3-ohos-thumbnails-2026-12-01.jpg)
 
 - **R3 补齐最后 2 个 opcode：颜色侦测（2026-12-01）**：
-  - 核心：`sensing_touchingcolor` / `sensing_coloristouchingcolor`
-    解析 `#rrggbb`/整数颜色，经 `Flags.color_probe` 回调宿主
-  - wasm：导入 `tesslo_host_touching_color` / `tesslo_host_color_touching`
-  - 运行时：`CoreSessionOptions.colorProbe` 接到渲染器
-  - Canvas2D：离屏场景（排除目标）+ 目标轮廓遮罩，逐像素按 RGB 容差比较；
-    WebGL 暂返回 false（ArkWeb 无 WebGL，实际回退 Canvas2D）
-  - 单测：颜色解析/probe 调用；wasm 构建通过
-  模拟器验证：导入“红色背景 + 猫 + 若碰到红色则大小设为 50”的 sb3，
-  绿旗后猫变为 50% 大小（步数 1），证明像素侦测命中。
+    - 核心：`sensing_touchingcolor` / `sensing_coloristouchingcolor`
+      解析 `#rrggbb`/整数颜色，经 `Flags.color_probe` 回调宿主
+    - wasm：导入 `tesslo_host_touching_color` / `tesslo_host_color_touching`
+    - 运行时：`CoreSessionOptions.colorProbe` 接到渲染器
+    - Canvas2D：离屏场景（排除目标）+ 目标轮廓遮罩，逐像素按 RGB 容差比较；
+      WebGL 暂返回 false（ArkWeb 无 WebGL，实际回退 Canvas2D）
+    - 单测：颜色解析/probe 调用；wasm 构建通过
+      模拟器验证：导入“红色背景 + 猫 + 若碰到红色则大小设为 50”的 sb3，
+      绿旗后猫变为 50% 大小（步数 1），证明像素侦测命中。
 
-    ![模拟器：碰到颜色后缩小](assets/p3-ohos-touching-color-2026-12-01.jpg)
+        ![模拟器：碰到颜色后缩小](assets/p3-ohos-touching-color-2026-12-01.jpg)
 
 - **S5 Rust SVG 栅格化（2026-12-01）**：新增 `packages/svg`（resvg 0.45 /
   tiny-skia）：等比 contain 到目标画布，含单测；wasm 导出
@@ -1841,22 +1847,22 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
     ![模拟器画板造型](assets/p3-ohos-paint-costume-2026-12-01.jpg)
 
 - **S3 起步：Rust 画布核心（2026-12-01）**：新增 `packages/paint`：
-  - RGBA 直通 alpha 画布、source-over 混合
-  - 圆头线条/圆点、矩形、椭圆、油漆桶（连通区域）
-  - 4 个单测（线条像素、裁剪、油漆桶边界、半透明/清空）
-  尚未接 wasm 与 Vue 画板。
+    - RGBA 直通 alpha 画布、source-over 混合
+    - 圆头线条/圆点、矩形、椭圆、油漆桶（连通区域）
+    - 4 个单测（线条像素、裁剪、油漆桶边界、半透明/清空）
+      尚未接 wasm 与 Vue 画板。
 
 - **S4 起步：Rust 音频引擎（2026-12-01）**：新增 `packages/audio-engine`：
-  - WAV 解码：PCM 8/16/24/32 位、IEEE float32、mono/stereo
-  - 线性重采样到输出采样率
-  - 双声道软件混音、循环、音量、停止
-  - 4 个单测（解码、非 WAVE、混音夹紧、重采样）
-  已接 wasm 与宿主：核心导出 `tesslo_wav_*` ABI，`CoreSession.decodeWav`
-  拷贝交错 f32；`AudioPlayer` 对 `.wav` 用 Rust 解码后构造 AudioBuffer，
-  `.mp3` 仍回退 `decodeAudioData`（输出仍是 WebAudio，后续换 AudioWorklet）。
-  桌面与鸿蒙模拟器均显示 `Rust 解码 1`，声音统计正常。
+    - WAV 解码：PCM 8/16/24/32 位、IEEE float32、mono/stereo
+    - 线性重采样到输出采样率
+    - 双声道软件混音、循环、音量、停止
+    - 4 个单测（解码、非 WAVE、混音夹紧、重采样）
+      已接 wasm 与宿主：核心导出 `tesslo_wav_*` ABI，`CoreSession.decodeWav`
+      拷贝交错 f32；`AudioPlayer` 对 `.wav` 用 Rust 解码后构造 AudioBuffer，
+      `.mp3` 仍回退 `decodeAudioData`（输出仍是 WebAudio，后续换 AudioWorklet）。
+      桌面与鸿蒙模拟器均显示 `Rust 解码 1`，声音统计正常。
 
-    ![模拟器 Rust 解码 WAV](assets/p3-ohos-rust-audio-2026-12-01.jpg)
+        ![模拟器 Rust 解码 WAV](assets/p3-ohos-rust-audio-2026-12-01.jpg)
 
 - **按钮式接入（2026-12-01）**：选中独立脚本后工具栏出现“插入到…”，
   进入目标选择模式（顶部提示），点任意目标积木即把脚本插到它前面；
@@ -1927,11 +1933,11 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
 - **D1 精选素材库（2026-11-30 复核）**：离线素材镜像从
   `apps/host/ohos/assets/fetched` 移到 `packages/assets/library`，构建时
   生成 12 角色/8 背景/8 造型的精选库（2.4MB）；编辑器“+ 角色 / + 背景 /
-  + 造型”打开选择器，选中后素材写进项目、工程 JSON 追加目标/造型并
-  重载舞台。模拟器上添加 Cat → 保存 → 重启 → 重开，Cat 与其造型仍在
-  （投影证明素材确实落盘）。
+    - 造型”打开选择器，选中后素材写进项目、工程 JSON 追加目标/造型并
+      重载舞台。模拟器上添加 Cat → 保存 → 重启 → 重开，Cat 与其造型仍在
+      （投影证明素材确实落盘）。
 
-    ![添加角色并持久化](assets/p3-ohos-add-sprite-2026-11-30.jpg)
+        ![添加角色并持久化](assets/p3-ohos-add-sprite-2026-11-30.jpg)
 
 - **编辑链路第一批（2026-11-30 复核）**：编辑器侧栏选中角色后可改
   名字/造型/X/Y/方向/大小/显示；改动写回工程 JSON 并重载核心立即
@@ -1957,14 +1963,15 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
   原子写生效。
 
     ![作品库（保存并重启后）](assets/p3-ohos-library-2026-11-30.jpg)
+
 - **发现的问题**：
-  - ArkWeb 的 WebView 在本窗口形态下不派发
-    `requestAnimationFrame`；播放循环改为 `setTimeout(16ms)` 驱动（帧率
-    由核心 `stepTime` 决定，不依赖 vsync）。桌面浏览器不受影响。
-  - `motion_ifonedgebounce` 当时**尚未实现**；随后补齐（R3 第二批），
-    示例作品改为“移动 + 碰到边缘就反弹 + 转向”，在模拟器上验证角色
-    始终留在舞台内（步数 1110、线程 1，截图确认）。边缘反弹依赖宿主
-    回填的造型尺寸，页面在加载后调用 `tesslo_set_costume_size`。
+    - ArkWeb 的 WebView 在本窗口形态下不派发
+      `requestAnimationFrame`；播放循环改为 `setTimeout(16ms)` 驱动（帧率
+      由核心 `stepTime` 决定，不依赖 vsync）。桌面浏览器不受影响。
+    - `motion_ifonedgebounce` 当时**尚未实现**；随后补齐（R3 第二批），
+      示例作品改为“移动 + 碰到边缘就反弹 + 转向”，在模拟器上验证角色
+      始终留在舞台内（步数 1110、线程 1，截图确认）。边缘反弹依赖宿主
+      回填的造型尺寸，页面在加载后调用 `tesslo_set_costume_size`。
 
 ### 复核结论
 
@@ -2084,4 +2091,3 @@ pnpm lint    exit 0；cargo clippy -D warnings 干净
   translate 视真机条件；外设类按设备能力。R5 前定。
 - **帧协议的字段与版本策略**：R4 前定。先给"目标状态 + 监视器 + 发光 +
   扩展请求"四段，版本号放在头部，字段只增不删。
-

@@ -1,1 +1,1269 @@
-{"name":"侦测：鼠标 / 按键 / 到目标的距离（无头）","project":{"targets":[{"isStage":true,"name":"Stage","variables":{"`jEk@4|i[#Fk?(8x)AV.-my variable":["my variable",0]},"lists":{},"broadcasts":{},"blocks":{},"comments":{},"currentCostume":0,"costumes":[{"assetId":"cd21514d0531fdffb22204e0ec5ed84a","name":"backdrop1","md5ext":"cd21514d0531fdffb22204e0ec5ed84a.svg","dataFormat":"svg","rotationCenterX":240,"rotationCenterY":180}],"sounds":[{"assetId":"83a9787d4cb6f3b7632b4ddfebf74367","name":"pop","dataFormat":"wav","format":"","rate":48000,"sampleCount":1123,"md5ext":"83a9787d4cb6f3b7632b4ddfebf74367.wav"}],"volume":100,"layerOrder":0,"tempo":60,"videoTransparency":50,"videoState":"on","textToSpeechLanguage":null},{"isStage":false,"name":"Sprite1","variables":{"a":["a",0],"b":["b",0],"c":["c",""],"d":["d",""],"e":["e",0]},"lists":{},"broadcasts":{},"blocks":{"hat":{"opcode":"event_whenflagclicked","next":"setX","parent":null,"inputs":{},"fields":{},"shadow":false,"topLevel":true,"x":0,"y":0},"setX":{"opcode":"data_setvariableto","next":"setY","parent":"hat","inputs":{"VALUE":[3,"mouseX"]},"fields":{"VARIABLE":["a","a"]},"shadow":false,"topLevel":false},"mouseX":{"opcode":"sensing_mousex","next":null,"parent":"setX","inputs":{},"fields":{},"shadow":false,"topLevel":false},"setY":{"opcode":"data_setvariableto","next":"setDown","parent":"setX","inputs":{"VALUE":[3,"mouseY"]},"fields":{"VARIABLE":["b","b"]},"shadow":false,"topLevel":false},"mouseY":{"opcode":"sensing_mousey","next":null,"parent":"setY","inputs":{},"fields":{},"shadow":false,"topLevel":false},"setDown":{"opcode":"data_setvariableto","next":"setKey","parent":"setY","inputs":{"VALUE":[3,"down"]},"fields":{"VARIABLE":["c","c"]},"shadow":false,"topLevel":false},"down":{"opcode":"sensing_mousedown","next":null,"parent":"setDown","inputs":{},"fields":{},"shadow":false,"topLevel":false},"setKey":{"opcode":"data_setvariableto","next":"setDist","parent":"setDown","inputs":{"VALUE":[3,"key"]},"fields":{"VARIABLE":["d","d"]},"shadow":false,"topLevel":false},"key":{"opcode":"sensing_keypressed","next":null,"parent":"setKey","inputs":{"KEY_OPTION":[1,"keyMenu"]},"fields":{},"shadow":false,"topLevel":false},"keyMenu":{"opcode":"sensing_keyoptions","next":null,"parent":"key","inputs":{},"fields":{"KEY_OPTION":["space",null]},"shadow":true,"topLevel":false},"setDist":{"opcode":"data_setvariableto","next":null,"parent":"setKey","inputs":{"VALUE":[3,"dist"]},"fields":{"VARIABLE":["e","e"]},"shadow":false,"topLevel":false},"dist":{"opcode":"sensing_distanceto","next":null,"parent":"setDist","inputs":{"DISTANCETOMENU":[1,"distMenu"]},"fields":{},"shadow":false,"topLevel":false},"distMenu":{"opcode":"sensing_distancetomenu","next":null,"parent":"dist","inputs":{},"fields":{"DISTANCETOMENU":["_mouse_",null]},"shadow":true,"topLevel":false}},"comments":{},"currentCostume":0,"costumes":[{"assetId":"bcf454acf82e4504149f7ffe07081dbc","name":"costume1","bitmapResolution":1,"md5ext":"bcf454acf82e4504149f7ffe07081dbc.svg","dataFormat":"svg","rotationCenterX":48,"rotationCenterY":50},{"assetId":"0fb9be3e8397c983338cb71dc84d0b25","name":"costume2","bitmapResolution":1,"md5ext":"0fb9be3e8397c983338cb71dc84d0b25.svg","dataFormat":"svg","rotationCenterX":46,"rotationCenterY":53}],"sounds":[{"assetId":"83c36d806dc92327b9e7049a565c6bff","name":"Meow","dataFormat":"wav","format":"","rate":48000,"sampleCount":40681,"md5ext":"83c36d806dc92327b9e7049a565c6bff.wav"}],"volume":100,"layerOrder":1,"visible":true,"x":0,"y":0,"size":100,"direction":90,"draggable":false,"rotationStyle":"all around"}],"monitors":[],"extensions":[],"meta":{"semver":"3.0.0","vm":"0.2.0-prerelease.20220510130158","agent":"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/101.0.4951.64 Safari/537.36"}},"ticks":[{"targets":[{"name":"Stage","isClone":false,"x":0,"y":0,"direction":90,"size":100,"visible":true,"effects":{"color":0,"fisheye":0,"whirl":0,"pixelate":0,"mosaic":0,"brightness":0,"ghost":0},"layer":0,"rotationStyle":"all around","pen":null,"costume":0,"variables":{"`jEk@4|i[#Fk?(8x)AV.-my variable":"0"},"lists":{}},{"name":"Sprite1","isClone":false,"x":0,"y":0,"direction":90,"size":100,"visible":true,"effects":{"color":0,"fisheye":0,"whirl":0,"pixelate":0,"mosaic":0,"brightness":0,"ghost":0},"layer":1,"rotationStyle":"all around","pen":null,"costume":0,"variables":{"a":"0","b":"0","c":"false","d":"false","e":"0"},"lists":{}}]},{"targets":[{"name":"Stage","isClone":false,"x":0,"y":0,"direction":90,"size":100,"visible":true,"effects":{"color":0,"fisheye":0,"whirl":0,"pixelate":0,"mosaic":0,"brightness":0,"ghost":0},"layer":0,"rotationStyle":"all around","pen":null,"costume":0,"variables":{"`jEk@4|i[#Fk?(8x)AV.-my variable":"0"},"lists":{}},{"name":"Sprite1","isClone":false,"x":0,"y":0,"direction":90,"size":100,"visible":true,"effects":{"color":0,"fisheye":0,"whirl":0,"pixelate":0,"mosaic":0,"brightness":0,"ghost":0},"layer":1,"rotationStyle":"all around","pen":null,"costume":0,"variables":{"a":"0","b":"0","c":"false","d":"false","e":"0"},"lists":{}}]},{"targets":[{"name":"Stage","isClone":false,"x":0,"y":0,"direction":90,"size":100,"visible":true,"effects":{"color":0,"fisheye":0,"whirl":0,"pixelate":0,"mosaic":0,"brightness":0,"ghost":0},"layer":0,"rotationStyle":"all around","pen":null,"costume":0,"variables":{"`jEk@4|i[#Fk?(8x)AV.-my variable":"0"},"lists":{}},{"name":"Sprite1","isClone":false,"x":0,"y":0,"direction":90,"size":100,"visible":true,"effects":{"color":0,"fisheye":0,"whirl":0,"pixelate":0,"mosaic":0,"brightness":0,"ghost":0},"layer":1,"rotationStyle":"all around","pen":null,"costume":0,"variables":{"a":"0","b":"0","c":"false","d":"false","e":"0"},"lists":{}}]},{"targets":[{"name":"Stage","isClone":false,"x":0,"y":0,"direction":90,"size":100,"visible":true,"effects":{"color":0,"fisheye":0,"whirl":0,"pixelate":0,"mosaic":0,"brightness":0,"ghost":0},"layer":0,"rotationStyle":"all around","pen":null,"costume":0,"variables":{"`jEk@4|i[#Fk?(8x)AV.-my variable":"0"},"lists":{}},{"name":"Sprite1","isClone":false,"x":0,"y":0,"direction":90,"size":100,"visible":true,"effects":{"color":0,"fisheye":0,"whirl":0,"pixelate":0,"mosaic":0,"brightness":0,"ghost":0},"layer":1,"rotationStyle":"all around","pen":null,"costume":0,"variables":{"a":"0","b":"0","c":"false","d":"false","e":"0"},"lists":{}}]},{"targets":[{"name":"Stage","isClone":false,"x":0,"y":0,"direction":90,"size":100,"visible":true,"effects":{"color":0,"fisheye":0,"whirl":0,"pixelate":0,"mosaic":0,"brightness":0,"ghost":0},"layer":0,"rotationStyle":"all around","pen":null,"costume":0,"variables":{"`jEk@4|i[#Fk?(8x)AV.-my variable":"0"},"lists":{}},{"name":"Sprite1","isClone":false,"x":0,"y":0,"direction":90,"size":100,"visible":true,"effects":{"color":0,"fisheye":0,"whirl":0,"pixelate":0,"mosaic":0,"brightness":0,"ghost":0},"layer":1,"rotationStyle":"all around","pen":null,"costume":0,"variables":{"a":"0","b":"0","c":"false","d":"false","e":"0"},"lists":{}}]},{"targets":[{"name":"Stage","isClone":false,"x":0,"y":0,"direction":90,"size":100,"visible":true,"effects":{"color":0,"fisheye":0,"whirl":0,"pixelate":0,"mosaic":0,"brightness":0,"ghost":0},"layer":0,"rotationStyle":"all around","pen":null,"costume":0,"variables":{"`jEk@4|i[#Fk?(8x)AV.-my variable":"0"},"lists":{}},{"name":"Sprite1","isClone":false,"x":0,"y":0,"direction":90,"size":100,"visible":true,"effects":{"color":0,"fisheye":0,"whirl":0,"pixelate":0,"mosaic":0,"brightness":0,"ghost":0},"layer":1,"rotationStyle":"all around","pen":null,"costume":0,"variables":{"a":"0","b":"0","c":"false","d":"false","e":"0"},"lists":{}}]},{"targets":[{"name":"Stage","isClone":false,"x":0,"y":0,"direction":90,"size":100,"visible":true,"effects":{"color":0,"fisheye":0,"whirl":0,"pixelate":0,"mosaic":0,"brightness":0,"ghost":0},"layer":0,"rotationStyle":"all around","pen":null,"costume":0,"variables":{"`jEk@4|i[#Fk?(8x)AV.-my variable":"0"},"lists":{}},{"name":"Sprite1","isClone":false,"x":0,"y":0,"direction":90,"size":100,"visible":true,"effects":{"color":0,"fisheye":0,"whirl":0,"pixelate":0,"mosaic":0,"brightness":0,"ghost":0},"layer":1,"rotationStyle":"all around","pen":null,"costume":0,"variables":{"a":"0","b":"0","c":"false","d":"false","e":"0"},"lists":{}}]},{"targets":[{"name":"Stage","isClone":false,"x":0,"y":0,"direction":90,"size":100,"visible":true,"effects":{"color":0,"fisheye":0,"whirl":0,"pixelate":0,"mosaic":0,"brightness":0,"ghost":0},"layer":0,"rotationStyle":"all around","pen":null,"costume":0,"variables":{"`jEk@4|i[#Fk?(8x)AV.-my variable":"0"},"lists":{}},{"name":"Sprite1","isClone":false,"x":0,"y":0,"direction":90,"size":100,"visible":true,"effects":{"color":0,"fisheye":0,"whirl":0,"pixelate":0,"mosaic":0,"brightness":0,"ghost":0},"layer":1,"rotationStyle":"all around","pen":null,"costume":0,"variables":{"a":"0","b":"0","c":"false","d":"false","e":"0"},"lists":{}}]},{"targets":[{"name":"Stage","isClone":false,"x":0,"y":0,"direction":90,"size":100,"visible":true,"effects":{"color":0,"fisheye":0,"whirl":0,"pixelate":0,"mosaic":0,"brightness":0,"ghost":0},"layer":0,"rotationStyle":"all around","pen":null,"costume":0,"variables":{"`jEk@4|i[#Fk?(8x)AV.-my variable":"0"},"lists":{}},{"name":"Sprite1","isClone":false,"x":0,"y":0,"direction":90,"size":100,"visible":true,"effects":{"color":0,"fisheye":0,"whirl":0,"pixelate":0,"mosaic":0,"brightness":0,"ghost":0},"layer":1,"rotationStyle":"all around","pen":null,"costume":0,"variables":{"a":"0","b":"0","c":"false","d":"false","e":"0"},"lists":{}}]},{"targets":[{"name":"Stage","isClone":false,"x":0,"y":0,"direction":90,"size":100,"visible":true,"effects":{"color":0,"fisheye":0,"whirl":0,"pixelate":0,"mosaic":0,"brightness":0,"ghost":0},"layer":0,"rotationStyle":"all around","pen":null,"costume":0,"variables":{"`jEk@4|i[#Fk?(8x)AV.-my variable":"0"},"lists":{}},{"name":"Sprite1","isClone":false,"x":0,"y":0,"direction":90,"size":100,"visible":true,"effects":{"color":0,"fisheye":0,"whirl":0,"pixelate":0,"mosaic":0,"brightness":0,"ghost":0},"layer":1,"rotationStyle":"all around","pen":null,"costume":0,"variables":{"a":"0","b":"0","c":"false","d":"false","e":"0"},"lists":{}}]},{"targets":[{"name":"Stage","isClone":false,"x":0,"y":0,"direction":90,"size":100,"visible":true,"effects":{"color":0,"fisheye":0,"whirl":0,"pixelate":0,"mosaic":0,"brightness":0,"ghost":0},"layer":0,"rotationStyle":"all around","pen":null,"costume":0,"variables":{"`jEk@4|i[#Fk?(8x)AV.-my variable":"0"},"lists":{}},{"name":"Sprite1","isClone":false,"x":0,"y":0,"direction":90,"size":100,"visible":true,"effects":{"color":0,"fisheye":0,"whirl":0,"pixelate":0,"mosaic":0,"brightness":0,"ghost":0},"layer":1,"rotationStyle":"all around","pen":null,"costume":0,"variables":{"a":"0","b":"0","c":"false","d":"false","e":"0"},"lists":{}}]},{"targets":[{"name":"Stage","isClone":false,"x":0,"y":0,"direction":90,"size":100,"visible":true,"effects":{"color":0,"fisheye":0,"whirl":0,"pixelate":0,"mosaic":0,"brightness":0,"ghost":0},"layer":0,"rotationStyle":"all around","pen":null,"costume":0,"variables":{"`jEk@4|i[#Fk?(8x)AV.-my variable":"0"},"lists":{}},{"name":"Sprite1","isClone":false,"x":0,"y":0,"direction":90,"size":100,"visible":true,"effects":{"color":0,"fisheye":0,"whirl":0,"pixelate":0,"mosaic":0,"brightness":0,"ghost":0},"layer":1,"rotationStyle":"all around","pen":null,"costume":0,"variables":{"a":"0","b":"0","c":"false","d":"false","e":"0"},"lists":{}}]},{"targets":[{"name":"Stage","isClone":false,"x":0,"y":0,"direction":90,"size":100,"visible":true,"effects":{"color":0,"fisheye":0,"whirl":0,"pixelate":0,"mosaic":0,"brightness":0,"ghost":0},"layer":0,"rotationStyle":"all around","pen":null,"costume":0,"variables":{"`jEk@4|i[#Fk?(8x)AV.-my variable":"0"},"lists":{}},{"name":"Sprite1","isClone":false,"x":0,"y":0,"direction":90,"size":100,"visible":true,"effects":{"color":0,"fisheye":0,"whirl":0,"pixelate":0,"mosaic":0,"brightness":0,"ghost":0},"layer":1,"rotationStyle":"all around","pen":null,"costume":0,"variables":{"a":"0","b":"0","c":"false","d":"false","e":"0"},"lists":{}}]},{"targets":[{"name":"Stage","isClone":false,"x":0,"y":0,"direction":90,"size":100,"visible":true,"effects":{"color":0,"fisheye":0,"whirl":0,"pixelate":0,"mosaic":0,"brightness":0,"ghost":0},"layer":0,"rotationStyle":"all around","pen":null,"costume":0,"variables":{"`jEk@4|i[#Fk?(8x)AV.-my variable":"0"},"lists":{}},{"name":"Sprite1","isClone":false,"x":0,"y":0,"direction":90,"size":100,"visible":true,"effects":{"color":0,"fisheye":0,"whirl":0,"pixelate":0,"mosaic":0,"brightness":0,"ghost":0},"layer":1,"rotationStyle":"all around","pen":null,"costume":0,"variables":{"a":"0","b":"0","c":"false","d":"false","e":"0"},"lists":{}}]},{"targets":[{"name":"Stage","isClone":false,"x":0,"y":0,"direction":90,"size":100,"visible":true,"effects":{"color":0,"fisheye":0,"whirl":0,"pixelate":0,"mosaic":0,"brightness":0,"ghost":0},"layer":0,"rotationStyle":"all around","pen":null,"costume":0,"variables":{"`jEk@4|i[#Fk?(8x)AV.-my variable":"0"},"lists":{}},{"name":"Sprite1","isClone":false,"x":0,"y":0,"direction":90,"size":100,"visible":true,"effects":{"color":0,"fisheye":0,"whirl":0,"pixelate":0,"mosaic":0,"brightness":0,"ghost":0},"layer":1,"rotationStyle":"all around","pen":null,"costume":0,"variables":{"a":"0","b":"0","c":"false","d":"false","e":"0"},"lists":{}}]},{"targets":[{"name":"Stage","isClone":false,"x":0,"y":0,"direction":90,"size":100,"visible":true,"effects":{"color":0,"fisheye":0,"whirl":0,"pixelate":0,"mosaic":0,"brightness":0,"ghost":0},"layer":0,"rotationStyle":"all around","pen":null,"costume":0,"variables":{"`jEk@4|i[#Fk?(8x)AV.-my variable":"0"},"lists":{}},{"name":"Sprite1","isClone":false,"x":0,"y":0,"direction":90,"size":100,"visible":true,"effects":{"color":0,"fisheye":0,"whirl":0,"pixelate":0,"mosaic":0,"brightness":0,"ghost":0},"layer":1,"rotationStyle":"all around","pen":null,"costume":0,"variables":{"a":"0","b":"0","c":"false","d":"false","e":"0"},"lists":{}}]},{"targets":[{"name":"Stage","isClone":false,"x":0,"y":0,"direction":90,"size":100,"visible":true,"effects":{"color":0,"fisheye":0,"whirl":0,"pixelate":0,"mosaic":0,"brightness":0,"ghost":0},"layer":0,"rotationStyle":"all around","pen":null,"costume":0,"variables":{"`jEk@4|i[#Fk?(8x)AV.-my variable":"0"},"lists":{}},{"name":"Sprite1","isClone":false,"x":0,"y":0,"direction":90,"size":100,"visible":true,"effects":{"color":0,"fisheye":0,"whirl":0,"pixelate":0,"mosaic":0,"brightness":0,"ghost":0},"layer":1,"rotationStyle":"all around","pen":null,"costume":0,"variables":{"a":"0","b":"0","c":"false","d":"false","e":"0"},"lists":{}}]},{"targets":[{"name":"Stage","isClone":false,"x":0,"y":0,"direction":90,"size":100,"visible":true,"effects":{"color":0,"fisheye":0,"whirl":0,"pixelate":0,"mosaic":0,"brightness":0,"ghost":0},"layer":0,"rotationStyle":"all around","pen":null,"costume":0,"variables":{"`jEk@4|i[#Fk?(8x)AV.-my variable":"0"},"lists":{}},{"name":"Sprite1","isClone":false,"x":0,"y":0,"direction":90,"size":100,"visible":true,"effects":{"color":0,"fisheye":0,"whirl":0,"pixelate":0,"mosaic":0,"brightness":0,"ghost":0},"layer":1,"rotationStyle":"all around","pen":null,"costume":0,"variables":{"a":"0","b":"0","c":"false","d":"false","e":"0"},"lists":{}}]},{"targets":[{"name":"Stage","isClone":false,"x":0,"y":0,"direction":90,"size":100,"visible":true,"effects":{"color":0,"fisheye":0,"whirl":0,"pixelate":0,"mosaic":0,"brightness":0,"ghost":0},"layer":0,"rotationStyle":"all around","pen":null,"costume":0,"variables":{"`jEk@4|i[#Fk?(8x)AV.-my variable":"0"},"lists":{}},{"name":"Sprite1","isClone":false,"x":0,"y":0,"direction":90,"size":100,"visible":true,"effects":{"color":0,"fisheye":0,"whirl":0,"pixelate":0,"mosaic":0,"brightness":0,"ghost":0},"layer":1,"rotationStyle":"all around","pen":null,"costume":0,"variables":{"a":"0","b":"0","c":"false","d":"false","e":"0"},"lists":{}}]},{"targets":[{"name":"Stage","isClone":false,"x":0,"y":0,"direction":90,"size":100,"visible":true,"effects":{"color":0,"fisheye":0,"whirl":0,"pixelate":0,"mosaic":0,"brightness":0,"ghost":0},"layer":0,"rotationStyle":"all around","pen":null,"costume":0,"variables":{"`jEk@4|i[#Fk?(8x)AV.-my variable":"0"},"lists":{}},{"name":"Sprite1","isClone":false,"x":0,"y":0,"direction":90,"size":100,"visible":true,"effects":{"color":0,"fisheye":0,"whirl":0,"pixelate":0,"mosaic":0,"brightness":0,"ghost":0},"layer":1,"rotationStyle":"all around","pen":null,"costume":0,"variables":{"a":"0","b":"0","c":"false","d":"false","e":"0"},"lists":{}}]}]}
+{
+    "name": "侦测：鼠标 / 按键 / 到目标的距离（无头）",
+    "project": {
+        "targets": [
+            {
+                "isStage": true,
+                "name": "Stage",
+                "variables": {"`jEk@4|i[#Fk?(8x)AV.-my variable": ["my variable", 0]},
+                "lists": {},
+                "broadcasts": {},
+                "blocks": {},
+                "comments": {},
+                "currentCostume": 0,
+                "costumes": [
+                    {
+                        "assetId": "cd21514d0531fdffb22204e0ec5ed84a",
+                        "name": "backdrop1",
+                        "md5ext": "cd21514d0531fdffb22204e0ec5ed84a.svg",
+                        "dataFormat": "svg",
+                        "rotationCenterX": 240,
+                        "rotationCenterY": 180
+                    }
+                ],
+                "sounds": [
+                    {
+                        "assetId": "83a9787d4cb6f3b7632b4ddfebf74367",
+                        "name": "pop",
+                        "dataFormat": "wav",
+                        "format": "",
+                        "rate": 48000,
+                        "sampleCount": 1123,
+                        "md5ext": "83a9787d4cb6f3b7632b4ddfebf74367.wav"
+                    }
+                ],
+                "volume": 100,
+                "layerOrder": 0,
+                "tempo": 60,
+                "videoTransparency": 50,
+                "videoState": "on",
+                "textToSpeechLanguage": null
+            },
+            {
+                "isStage": false,
+                "name": "Sprite1",
+                "variables": {
+                    "a": ["a", 0],
+                    "b": ["b", 0],
+                    "c": ["c", ""],
+                    "d": ["d", ""],
+                    "e": ["e", 0]
+                },
+                "lists": {},
+                "broadcasts": {},
+                "blocks": {
+                    "hat": {
+                        "opcode": "event_whenflagclicked",
+                        "next": "setX",
+                        "parent": null,
+                        "inputs": {},
+                        "fields": {},
+                        "shadow": false,
+                        "topLevel": true,
+                        "x": 0,
+                        "y": 0
+                    },
+                    "setX": {
+                        "opcode": "data_setvariableto",
+                        "next": "setY",
+                        "parent": "hat",
+                        "inputs": {"VALUE": [3, "mouseX"]},
+                        "fields": {"VARIABLE": ["a", "a"]},
+                        "shadow": false,
+                        "topLevel": false
+                    },
+                    "mouseX": {
+                        "opcode": "sensing_mousex",
+                        "next": null,
+                        "parent": "setX",
+                        "inputs": {},
+                        "fields": {},
+                        "shadow": false,
+                        "topLevel": false
+                    },
+                    "setY": {
+                        "opcode": "data_setvariableto",
+                        "next": "setDown",
+                        "parent": "setX",
+                        "inputs": {"VALUE": [3, "mouseY"]},
+                        "fields": {"VARIABLE": ["b", "b"]},
+                        "shadow": false,
+                        "topLevel": false
+                    },
+                    "mouseY": {
+                        "opcode": "sensing_mousey",
+                        "next": null,
+                        "parent": "setY",
+                        "inputs": {},
+                        "fields": {},
+                        "shadow": false,
+                        "topLevel": false
+                    },
+                    "setDown": {
+                        "opcode": "data_setvariableto",
+                        "next": "setKey",
+                        "parent": "setY",
+                        "inputs": {"VALUE": [3, "down"]},
+                        "fields": {"VARIABLE": ["c", "c"]},
+                        "shadow": false,
+                        "topLevel": false
+                    },
+                    "down": {
+                        "opcode": "sensing_mousedown",
+                        "next": null,
+                        "parent": "setDown",
+                        "inputs": {},
+                        "fields": {},
+                        "shadow": false,
+                        "topLevel": false
+                    },
+                    "setKey": {
+                        "opcode": "data_setvariableto",
+                        "next": "setDist",
+                        "parent": "setDown",
+                        "inputs": {"VALUE": [3, "key"]},
+                        "fields": {"VARIABLE": ["d", "d"]},
+                        "shadow": false,
+                        "topLevel": false
+                    },
+                    "key": {
+                        "opcode": "sensing_keypressed",
+                        "next": null,
+                        "parent": "setKey",
+                        "inputs": {"KEY_OPTION": [1, "keyMenu"]},
+                        "fields": {},
+                        "shadow": false,
+                        "topLevel": false
+                    },
+                    "keyMenu": {
+                        "opcode": "sensing_keyoptions",
+                        "next": null,
+                        "parent": "key",
+                        "inputs": {},
+                        "fields": {"KEY_OPTION": ["space", null]},
+                        "shadow": true,
+                        "topLevel": false
+                    },
+                    "setDist": {
+                        "opcode": "data_setvariableto",
+                        "next": null,
+                        "parent": "setKey",
+                        "inputs": {"VALUE": [3, "dist"]},
+                        "fields": {"VARIABLE": ["e", "e"]},
+                        "shadow": false,
+                        "topLevel": false
+                    },
+                    "dist": {
+                        "opcode": "sensing_distanceto",
+                        "next": null,
+                        "parent": "setDist",
+                        "inputs": {"DISTANCETOMENU": [1, "distMenu"]},
+                        "fields": {},
+                        "shadow": false,
+                        "topLevel": false
+                    },
+                    "distMenu": {
+                        "opcode": "sensing_distancetomenu",
+                        "next": null,
+                        "parent": "dist",
+                        "inputs": {},
+                        "fields": {"DISTANCETOMENU": ["_mouse_", null]},
+                        "shadow": true,
+                        "topLevel": false
+                    }
+                },
+                "comments": {},
+                "currentCostume": 0,
+                "costumes": [
+                    {
+                        "assetId": "bcf454acf82e4504149f7ffe07081dbc",
+                        "name": "costume1",
+                        "bitmapResolution": 1,
+                        "md5ext": "bcf454acf82e4504149f7ffe07081dbc.svg",
+                        "dataFormat": "svg",
+                        "rotationCenterX": 48,
+                        "rotationCenterY": 50
+                    },
+                    {
+                        "assetId": "0fb9be3e8397c983338cb71dc84d0b25",
+                        "name": "costume2",
+                        "bitmapResolution": 1,
+                        "md5ext": "0fb9be3e8397c983338cb71dc84d0b25.svg",
+                        "dataFormat": "svg",
+                        "rotationCenterX": 46,
+                        "rotationCenterY": 53
+                    }
+                ],
+                "sounds": [
+                    {
+                        "assetId": "83c36d806dc92327b9e7049a565c6bff",
+                        "name": "Meow",
+                        "dataFormat": "wav",
+                        "format": "",
+                        "rate": 48000,
+                        "sampleCount": 40681,
+                        "md5ext": "83c36d806dc92327b9e7049a565c6bff.wav"
+                    }
+                ],
+                "volume": 100,
+                "layerOrder": 1,
+                "visible": true,
+                "x": 0,
+                "y": 0,
+                "size": 100,
+                "direction": 90,
+                "draggable": false,
+                "rotationStyle": "all around"
+            }
+        ],
+        "monitors": [],
+        "extensions": [],
+        "meta": {
+            "semver": "3.0.0",
+            "vm": "0.2.0-prerelease.20220510130158",
+            "agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/101.0.4951.64 Safari/537.36"
+        }
+    },
+    "ticks": [
+        {
+            "targets": [
+                {
+                    "name": "Stage",
+                    "isClone": false,
+                    "x": 0,
+                    "y": 0,
+                    "direction": 90,
+                    "size": 100,
+                    "visible": true,
+                    "effects": {
+                        "color": 0,
+                        "fisheye": 0,
+                        "whirl": 0,
+                        "pixelate": 0,
+                        "mosaic": 0,
+                        "brightness": 0,
+                        "ghost": 0
+                    },
+                    "layer": 0,
+                    "rotationStyle": "all around",
+                    "pen": null,
+                    "costume": 0,
+                    "variables": {"`jEk@4|i[#Fk?(8x)AV.-my variable": "0"},
+                    "lists": {}
+                },
+                {
+                    "name": "Sprite1",
+                    "isClone": false,
+                    "x": 0,
+                    "y": 0,
+                    "direction": 90,
+                    "size": 100,
+                    "visible": true,
+                    "effects": {
+                        "color": 0,
+                        "fisheye": 0,
+                        "whirl": 0,
+                        "pixelate": 0,
+                        "mosaic": 0,
+                        "brightness": 0,
+                        "ghost": 0
+                    },
+                    "layer": 1,
+                    "rotationStyle": "all around",
+                    "pen": null,
+                    "costume": 0,
+                    "variables": {"a": "0", "b": "0", "c": "false", "d": "false", "e": "0"},
+                    "lists": {}
+                }
+            ]
+        },
+        {
+            "targets": [
+                {
+                    "name": "Stage",
+                    "isClone": false,
+                    "x": 0,
+                    "y": 0,
+                    "direction": 90,
+                    "size": 100,
+                    "visible": true,
+                    "effects": {
+                        "color": 0,
+                        "fisheye": 0,
+                        "whirl": 0,
+                        "pixelate": 0,
+                        "mosaic": 0,
+                        "brightness": 0,
+                        "ghost": 0
+                    },
+                    "layer": 0,
+                    "rotationStyle": "all around",
+                    "pen": null,
+                    "costume": 0,
+                    "variables": {"`jEk@4|i[#Fk?(8x)AV.-my variable": "0"},
+                    "lists": {}
+                },
+                {
+                    "name": "Sprite1",
+                    "isClone": false,
+                    "x": 0,
+                    "y": 0,
+                    "direction": 90,
+                    "size": 100,
+                    "visible": true,
+                    "effects": {
+                        "color": 0,
+                        "fisheye": 0,
+                        "whirl": 0,
+                        "pixelate": 0,
+                        "mosaic": 0,
+                        "brightness": 0,
+                        "ghost": 0
+                    },
+                    "layer": 1,
+                    "rotationStyle": "all around",
+                    "pen": null,
+                    "costume": 0,
+                    "variables": {"a": "0", "b": "0", "c": "false", "d": "false", "e": "0"},
+                    "lists": {}
+                }
+            ]
+        },
+        {
+            "targets": [
+                {
+                    "name": "Stage",
+                    "isClone": false,
+                    "x": 0,
+                    "y": 0,
+                    "direction": 90,
+                    "size": 100,
+                    "visible": true,
+                    "effects": {
+                        "color": 0,
+                        "fisheye": 0,
+                        "whirl": 0,
+                        "pixelate": 0,
+                        "mosaic": 0,
+                        "brightness": 0,
+                        "ghost": 0
+                    },
+                    "layer": 0,
+                    "rotationStyle": "all around",
+                    "pen": null,
+                    "costume": 0,
+                    "variables": {"`jEk@4|i[#Fk?(8x)AV.-my variable": "0"},
+                    "lists": {}
+                },
+                {
+                    "name": "Sprite1",
+                    "isClone": false,
+                    "x": 0,
+                    "y": 0,
+                    "direction": 90,
+                    "size": 100,
+                    "visible": true,
+                    "effects": {
+                        "color": 0,
+                        "fisheye": 0,
+                        "whirl": 0,
+                        "pixelate": 0,
+                        "mosaic": 0,
+                        "brightness": 0,
+                        "ghost": 0
+                    },
+                    "layer": 1,
+                    "rotationStyle": "all around",
+                    "pen": null,
+                    "costume": 0,
+                    "variables": {"a": "0", "b": "0", "c": "false", "d": "false", "e": "0"},
+                    "lists": {}
+                }
+            ]
+        },
+        {
+            "targets": [
+                {
+                    "name": "Stage",
+                    "isClone": false,
+                    "x": 0,
+                    "y": 0,
+                    "direction": 90,
+                    "size": 100,
+                    "visible": true,
+                    "effects": {
+                        "color": 0,
+                        "fisheye": 0,
+                        "whirl": 0,
+                        "pixelate": 0,
+                        "mosaic": 0,
+                        "brightness": 0,
+                        "ghost": 0
+                    },
+                    "layer": 0,
+                    "rotationStyle": "all around",
+                    "pen": null,
+                    "costume": 0,
+                    "variables": {"`jEk@4|i[#Fk?(8x)AV.-my variable": "0"},
+                    "lists": {}
+                },
+                {
+                    "name": "Sprite1",
+                    "isClone": false,
+                    "x": 0,
+                    "y": 0,
+                    "direction": 90,
+                    "size": 100,
+                    "visible": true,
+                    "effects": {
+                        "color": 0,
+                        "fisheye": 0,
+                        "whirl": 0,
+                        "pixelate": 0,
+                        "mosaic": 0,
+                        "brightness": 0,
+                        "ghost": 0
+                    },
+                    "layer": 1,
+                    "rotationStyle": "all around",
+                    "pen": null,
+                    "costume": 0,
+                    "variables": {"a": "0", "b": "0", "c": "false", "d": "false", "e": "0"},
+                    "lists": {}
+                }
+            ]
+        },
+        {
+            "targets": [
+                {
+                    "name": "Stage",
+                    "isClone": false,
+                    "x": 0,
+                    "y": 0,
+                    "direction": 90,
+                    "size": 100,
+                    "visible": true,
+                    "effects": {
+                        "color": 0,
+                        "fisheye": 0,
+                        "whirl": 0,
+                        "pixelate": 0,
+                        "mosaic": 0,
+                        "brightness": 0,
+                        "ghost": 0
+                    },
+                    "layer": 0,
+                    "rotationStyle": "all around",
+                    "pen": null,
+                    "costume": 0,
+                    "variables": {"`jEk@4|i[#Fk?(8x)AV.-my variable": "0"},
+                    "lists": {}
+                },
+                {
+                    "name": "Sprite1",
+                    "isClone": false,
+                    "x": 0,
+                    "y": 0,
+                    "direction": 90,
+                    "size": 100,
+                    "visible": true,
+                    "effects": {
+                        "color": 0,
+                        "fisheye": 0,
+                        "whirl": 0,
+                        "pixelate": 0,
+                        "mosaic": 0,
+                        "brightness": 0,
+                        "ghost": 0
+                    },
+                    "layer": 1,
+                    "rotationStyle": "all around",
+                    "pen": null,
+                    "costume": 0,
+                    "variables": {"a": "0", "b": "0", "c": "false", "d": "false", "e": "0"},
+                    "lists": {}
+                }
+            ]
+        },
+        {
+            "targets": [
+                {
+                    "name": "Stage",
+                    "isClone": false,
+                    "x": 0,
+                    "y": 0,
+                    "direction": 90,
+                    "size": 100,
+                    "visible": true,
+                    "effects": {
+                        "color": 0,
+                        "fisheye": 0,
+                        "whirl": 0,
+                        "pixelate": 0,
+                        "mosaic": 0,
+                        "brightness": 0,
+                        "ghost": 0
+                    },
+                    "layer": 0,
+                    "rotationStyle": "all around",
+                    "pen": null,
+                    "costume": 0,
+                    "variables": {"`jEk@4|i[#Fk?(8x)AV.-my variable": "0"},
+                    "lists": {}
+                },
+                {
+                    "name": "Sprite1",
+                    "isClone": false,
+                    "x": 0,
+                    "y": 0,
+                    "direction": 90,
+                    "size": 100,
+                    "visible": true,
+                    "effects": {
+                        "color": 0,
+                        "fisheye": 0,
+                        "whirl": 0,
+                        "pixelate": 0,
+                        "mosaic": 0,
+                        "brightness": 0,
+                        "ghost": 0
+                    },
+                    "layer": 1,
+                    "rotationStyle": "all around",
+                    "pen": null,
+                    "costume": 0,
+                    "variables": {"a": "0", "b": "0", "c": "false", "d": "false", "e": "0"},
+                    "lists": {}
+                }
+            ]
+        },
+        {
+            "targets": [
+                {
+                    "name": "Stage",
+                    "isClone": false,
+                    "x": 0,
+                    "y": 0,
+                    "direction": 90,
+                    "size": 100,
+                    "visible": true,
+                    "effects": {
+                        "color": 0,
+                        "fisheye": 0,
+                        "whirl": 0,
+                        "pixelate": 0,
+                        "mosaic": 0,
+                        "brightness": 0,
+                        "ghost": 0
+                    },
+                    "layer": 0,
+                    "rotationStyle": "all around",
+                    "pen": null,
+                    "costume": 0,
+                    "variables": {"`jEk@4|i[#Fk?(8x)AV.-my variable": "0"},
+                    "lists": {}
+                },
+                {
+                    "name": "Sprite1",
+                    "isClone": false,
+                    "x": 0,
+                    "y": 0,
+                    "direction": 90,
+                    "size": 100,
+                    "visible": true,
+                    "effects": {
+                        "color": 0,
+                        "fisheye": 0,
+                        "whirl": 0,
+                        "pixelate": 0,
+                        "mosaic": 0,
+                        "brightness": 0,
+                        "ghost": 0
+                    },
+                    "layer": 1,
+                    "rotationStyle": "all around",
+                    "pen": null,
+                    "costume": 0,
+                    "variables": {"a": "0", "b": "0", "c": "false", "d": "false", "e": "0"},
+                    "lists": {}
+                }
+            ]
+        },
+        {
+            "targets": [
+                {
+                    "name": "Stage",
+                    "isClone": false,
+                    "x": 0,
+                    "y": 0,
+                    "direction": 90,
+                    "size": 100,
+                    "visible": true,
+                    "effects": {
+                        "color": 0,
+                        "fisheye": 0,
+                        "whirl": 0,
+                        "pixelate": 0,
+                        "mosaic": 0,
+                        "brightness": 0,
+                        "ghost": 0
+                    },
+                    "layer": 0,
+                    "rotationStyle": "all around",
+                    "pen": null,
+                    "costume": 0,
+                    "variables": {"`jEk@4|i[#Fk?(8x)AV.-my variable": "0"},
+                    "lists": {}
+                },
+                {
+                    "name": "Sprite1",
+                    "isClone": false,
+                    "x": 0,
+                    "y": 0,
+                    "direction": 90,
+                    "size": 100,
+                    "visible": true,
+                    "effects": {
+                        "color": 0,
+                        "fisheye": 0,
+                        "whirl": 0,
+                        "pixelate": 0,
+                        "mosaic": 0,
+                        "brightness": 0,
+                        "ghost": 0
+                    },
+                    "layer": 1,
+                    "rotationStyle": "all around",
+                    "pen": null,
+                    "costume": 0,
+                    "variables": {"a": "0", "b": "0", "c": "false", "d": "false", "e": "0"},
+                    "lists": {}
+                }
+            ]
+        },
+        {
+            "targets": [
+                {
+                    "name": "Stage",
+                    "isClone": false,
+                    "x": 0,
+                    "y": 0,
+                    "direction": 90,
+                    "size": 100,
+                    "visible": true,
+                    "effects": {
+                        "color": 0,
+                        "fisheye": 0,
+                        "whirl": 0,
+                        "pixelate": 0,
+                        "mosaic": 0,
+                        "brightness": 0,
+                        "ghost": 0
+                    },
+                    "layer": 0,
+                    "rotationStyle": "all around",
+                    "pen": null,
+                    "costume": 0,
+                    "variables": {"`jEk@4|i[#Fk?(8x)AV.-my variable": "0"},
+                    "lists": {}
+                },
+                {
+                    "name": "Sprite1",
+                    "isClone": false,
+                    "x": 0,
+                    "y": 0,
+                    "direction": 90,
+                    "size": 100,
+                    "visible": true,
+                    "effects": {
+                        "color": 0,
+                        "fisheye": 0,
+                        "whirl": 0,
+                        "pixelate": 0,
+                        "mosaic": 0,
+                        "brightness": 0,
+                        "ghost": 0
+                    },
+                    "layer": 1,
+                    "rotationStyle": "all around",
+                    "pen": null,
+                    "costume": 0,
+                    "variables": {"a": "0", "b": "0", "c": "false", "d": "false", "e": "0"},
+                    "lists": {}
+                }
+            ]
+        },
+        {
+            "targets": [
+                {
+                    "name": "Stage",
+                    "isClone": false,
+                    "x": 0,
+                    "y": 0,
+                    "direction": 90,
+                    "size": 100,
+                    "visible": true,
+                    "effects": {
+                        "color": 0,
+                        "fisheye": 0,
+                        "whirl": 0,
+                        "pixelate": 0,
+                        "mosaic": 0,
+                        "brightness": 0,
+                        "ghost": 0
+                    },
+                    "layer": 0,
+                    "rotationStyle": "all around",
+                    "pen": null,
+                    "costume": 0,
+                    "variables": {"`jEk@4|i[#Fk?(8x)AV.-my variable": "0"},
+                    "lists": {}
+                },
+                {
+                    "name": "Sprite1",
+                    "isClone": false,
+                    "x": 0,
+                    "y": 0,
+                    "direction": 90,
+                    "size": 100,
+                    "visible": true,
+                    "effects": {
+                        "color": 0,
+                        "fisheye": 0,
+                        "whirl": 0,
+                        "pixelate": 0,
+                        "mosaic": 0,
+                        "brightness": 0,
+                        "ghost": 0
+                    },
+                    "layer": 1,
+                    "rotationStyle": "all around",
+                    "pen": null,
+                    "costume": 0,
+                    "variables": {"a": "0", "b": "0", "c": "false", "d": "false", "e": "0"},
+                    "lists": {}
+                }
+            ]
+        },
+        {
+            "targets": [
+                {
+                    "name": "Stage",
+                    "isClone": false,
+                    "x": 0,
+                    "y": 0,
+                    "direction": 90,
+                    "size": 100,
+                    "visible": true,
+                    "effects": {
+                        "color": 0,
+                        "fisheye": 0,
+                        "whirl": 0,
+                        "pixelate": 0,
+                        "mosaic": 0,
+                        "brightness": 0,
+                        "ghost": 0
+                    },
+                    "layer": 0,
+                    "rotationStyle": "all around",
+                    "pen": null,
+                    "costume": 0,
+                    "variables": {"`jEk@4|i[#Fk?(8x)AV.-my variable": "0"},
+                    "lists": {}
+                },
+                {
+                    "name": "Sprite1",
+                    "isClone": false,
+                    "x": 0,
+                    "y": 0,
+                    "direction": 90,
+                    "size": 100,
+                    "visible": true,
+                    "effects": {
+                        "color": 0,
+                        "fisheye": 0,
+                        "whirl": 0,
+                        "pixelate": 0,
+                        "mosaic": 0,
+                        "brightness": 0,
+                        "ghost": 0
+                    },
+                    "layer": 1,
+                    "rotationStyle": "all around",
+                    "pen": null,
+                    "costume": 0,
+                    "variables": {"a": "0", "b": "0", "c": "false", "d": "false", "e": "0"},
+                    "lists": {}
+                }
+            ]
+        },
+        {
+            "targets": [
+                {
+                    "name": "Stage",
+                    "isClone": false,
+                    "x": 0,
+                    "y": 0,
+                    "direction": 90,
+                    "size": 100,
+                    "visible": true,
+                    "effects": {
+                        "color": 0,
+                        "fisheye": 0,
+                        "whirl": 0,
+                        "pixelate": 0,
+                        "mosaic": 0,
+                        "brightness": 0,
+                        "ghost": 0
+                    },
+                    "layer": 0,
+                    "rotationStyle": "all around",
+                    "pen": null,
+                    "costume": 0,
+                    "variables": {"`jEk@4|i[#Fk?(8x)AV.-my variable": "0"},
+                    "lists": {}
+                },
+                {
+                    "name": "Sprite1",
+                    "isClone": false,
+                    "x": 0,
+                    "y": 0,
+                    "direction": 90,
+                    "size": 100,
+                    "visible": true,
+                    "effects": {
+                        "color": 0,
+                        "fisheye": 0,
+                        "whirl": 0,
+                        "pixelate": 0,
+                        "mosaic": 0,
+                        "brightness": 0,
+                        "ghost": 0
+                    },
+                    "layer": 1,
+                    "rotationStyle": "all around",
+                    "pen": null,
+                    "costume": 0,
+                    "variables": {"a": "0", "b": "0", "c": "false", "d": "false", "e": "0"},
+                    "lists": {}
+                }
+            ]
+        },
+        {
+            "targets": [
+                {
+                    "name": "Stage",
+                    "isClone": false,
+                    "x": 0,
+                    "y": 0,
+                    "direction": 90,
+                    "size": 100,
+                    "visible": true,
+                    "effects": {
+                        "color": 0,
+                        "fisheye": 0,
+                        "whirl": 0,
+                        "pixelate": 0,
+                        "mosaic": 0,
+                        "brightness": 0,
+                        "ghost": 0
+                    },
+                    "layer": 0,
+                    "rotationStyle": "all around",
+                    "pen": null,
+                    "costume": 0,
+                    "variables": {"`jEk@4|i[#Fk?(8x)AV.-my variable": "0"},
+                    "lists": {}
+                },
+                {
+                    "name": "Sprite1",
+                    "isClone": false,
+                    "x": 0,
+                    "y": 0,
+                    "direction": 90,
+                    "size": 100,
+                    "visible": true,
+                    "effects": {
+                        "color": 0,
+                        "fisheye": 0,
+                        "whirl": 0,
+                        "pixelate": 0,
+                        "mosaic": 0,
+                        "brightness": 0,
+                        "ghost": 0
+                    },
+                    "layer": 1,
+                    "rotationStyle": "all around",
+                    "pen": null,
+                    "costume": 0,
+                    "variables": {"a": "0", "b": "0", "c": "false", "d": "false", "e": "0"},
+                    "lists": {}
+                }
+            ]
+        },
+        {
+            "targets": [
+                {
+                    "name": "Stage",
+                    "isClone": false,
+                    "x": 0,
+                    "y": 0,
+                    "direction": 90,
+                    "size": 100,
+                    "visible": true,
+                    "effects": {
+                        "color": 0,
+                        "fisheye": 0,
+                        "whirl": 0,
+                        "pixelate": 0,
+                        "mosaic": 0,
+                        "brightness": 0,
+                        "ghost": 0
+                    },
+                    "layer": 0,
+                    "rotationStyle": "all around",
+                    "pen": null,
+                    "costume": 0,
+                    "variables": {"`jEk@4|i[#Fk?(8x)AV.-my variable": "0"},
+                    "lists": {}
+                },
+                {
+                    "name": "Sprite1",
+                    "isClone": false,
+                    "x": 0,
+                    "y": 0,
+                    "direction": 90,
+                    "size": 100,
+                    "visible": true,
+                    "effects": {
+                        "color": 0,
+                        "fisheye": 0,
+                        "whirl": 0,
+                        "pixelate": 0,
+                        "mosaic": 0,
+                        "brightness": 0,
+                        "ghost": 0
+                    },
+                    "layer": 1,
+                    "rotationStyle": "all around",
+                    "pen": null,
+                    "costume": 0,
+                    "variables": {"a": "0", "b": "0", "c": "false", "d": "false", "e": "0"},
+                    "lists": {}
+                }
+            ]
+        },
+        {
+            "targets": [
+                {
+                    "name": "Stage",
+                    "isClone": false,
+                    "x": 0,
+                    "y": 0,
+                    "direction": 90,
+                    "size": 100,
+                    "visible": true,
+                    "effects": {
+                        "color": 0,
+                        "fisheye": 0,
+                        "whirl": 0,
+                        "pixelate": 0,
+                        "mosaic": 0,
+                        "brightness": 0,
+                        "ghost": 0
+                    },
+                    "layer": 0,
+                    "rotationStyle": "all around",
+                    "pen": null,
+                    "costume": 0,
+                    "variables": {"`jEk@4|i[#Fk?(8x)AV.-my variable": "0"},
+                    "lists": {}
+                },
+                {
+                    "name": "Sprite1",
+                    "isClone": false,
+                    "x": 0,
+                    "y": 0,
+                    "direction": 90,
+                    "size": 100,
+                    "visible": true,
+                    "effects": {
+                        "color": 0,
+                        "fisheye": 0,
+                        "whirl": 0,
+                        "pixelate": 0,
+                        "mosaic": 0,
+                        "brightness": 0,
+                        "ghost": 0
+                    },
+                    "layer": 1,
+                    "rotationStyle": "all around",
+                    "pen": null,
+                    "costume": 0,
+                    "variables": {"a": "0", "b": "0", "c": "false", "d": "false", "e": "0"},
+                    "lists": {}
+                }
+            ]
+        },
+        {
+            "targets": [
+                {
+                    "name": "Stage",
+                    "isClone": false,
+                    "x": 0,
+                    "y": 0,
+                    "direction": 90,
+                    "size": 100,
+                    "visible": true,
+                    "effects": {
+                        "color": 0,
+                        "fisheye": 0,
+                        "whirl": 0,
+                        "pixelate": 0,
+                        "mosaic": 0,
+                        "brightness": 0,
+                        "ghost": 0
+                    },
+                    "layer": 0,
+                    "rotationStyle": "all around",
+                    "pen": null,
+                    "costume": 0,
+                    "variables": {"`jEk@4|i[#Fk?(8x)AV.-my variable": "0"},
+                    "lists": {}
+                },
+                {
+                    "name": "Sprite1",
+                    "isClone": false,
+                    "x": 0,
+                    "y": 0,
+                    "direction": 90,
+                    "size": 100,
+                    "visible": true,
+                    "effects": {
+                        "color": 0,
+                        "fisheye": 0,
+                        "whirl": 0,
+                        "pixelate": 0,
+                        "mosaic": 0,
+                        "brightness": 0,
+                        "ghost": 0
+                    },
+                    "layer": 1,
+                    "rotationStyle": "all around",
+                    "pen": null,
+                    "costume": 0,
+                    "variables": {"a": "0", "b": "0", "c": "false", "d": "false", "e": "0"},
+                    "lists": {}
+                }
+            ]
+        },
+        {
+            "targets": [
+                {
+                    "name": "Stage",
+                    "isClone": false,
+                    "x": 0,
+                    "y": 0,
+                    "direction": 90,
+                    "size": 100,
+                    "visible": true,
+                    "effects": {
+                        "color": 0,
+                        "fisheye": 0,
+                        "whirl": 0,
+                        "pixelate": 0,
+                        "mosaic": 0,
+                        "brightness": 0,
+                        "ghost": 0
+                    },
+                    "layer": 0,
+                    "rotationStyle": "all around",
+                    "pen": null,
+                    "costume": 0,
+                    "variables": {"`jEk@4|i[#Fk?(8x)AV.-my variable": "0"},
+                    "lists": {}
+                },
+                {
+                    "name": "Sprite1",
+                    "isClone": false,
+                    "x": 0,
+                    "y": 0,
+                    "direction": 90,
+                    "size": 100,
+                    "visible": true,
+                    "effects": {
+                        "color": 0,
+                        "fisheye": 0,
+                        "whirl": 0,
+                        "pixelate": 0,
+                        "mosaic": 0,
+                        "brightness": 0,
+                        "ghost": 0
+                    },
+                    "layer": 1,
+                    "rotationStyle": "all around",
+                    "pen": null,
+                    "costume": 0,
+                    "variables": {"a": "0", "b": "0", "c": "false", "d": "false", "e": "0"},
+                    "lists": {}
+                }
+            ]
+        },
+        {
+            "targets": [
+                {
+                    "name": "Stage",
+                    "isClone": false,
+                    "x": 0,
+                    "y": 0,
+                    "direction": 90,
+                    "size": 100,
+                    "visible": true,
+                    "effects": {
+                        "color": 0,
+                        "fisheye": 0,
+                        "whirl": 0,
+                        "pixelate": 0,
+                        "mosaic": 0,
+                        "brightness": 0,
+                        "ghost": 0
+                    },
+                    "layer": 0,
+                    "rotationStyle": "all around",
+                    "pen": null,
+                    "costume": 0,
+                    "variables": {"`jEk@4|i[#Fk?(8x)AV.-my variable": "0"},
+                    "lists": {}
+                },
+                {
+                    "name": "Sprite1",
+                    "isClone": false,
+                    "x": 0,
+                    "y": 0,
+                    "direction": 90,
+                    "size": 100,
+                    "visible": true,
+                    "effects": {
+                        "color": 0,
+                        "fisheye": 0,
+                        "whirl": 0,
+                        "pixelate": 0,
+                        "mosaic": 0,
+                        "brightness": 0,
+                        "ghost": 0
+                    },
+                    "layer": 1,
+                    "rotationStyle": "all around",
+                    "pen": null,
+                    "costume": 0,
+                    "variables": {"a": "0", "b": "0", "c": "false", "d": "false", "e": "0"},
+                    "lists": {}
+                }
+            ]
+        },
+        {
+            "targets": [
+                {
+                    "name": "Stage",
+                    "isClone": false,
+                    "x": 0,
+                    "y": 0,
+                    "direction": 90,
+                    "size": 100,
+                    "visible": true,
+                    "effects": {
+                        "color": 0,
+                        "fisheye": 0,
+                        "whirl": 0,
+                        "pixelate": 0,
+                        "mosaic": 0,
+                        "brightness": 0,
+                        "ghost": 0
+                    },
+                    "layer": 0,
+                    "rotationStyle": "all around",
+                    "pen": null,
+                    "costume": 0,
+                    "variables": {"`jEk@4|i[#Fk?(8x)AV.-my variable": "0"},
+                    "lists": {}
+                },
+                {
+                    "name": "Sprite1",
+                    "isClone": false,
+                    "x": 0,
+                    "y": 0,
+                    "direction": 90,
+                    "size": 100,
+                    "visible": true,
+                    "effects": {
+                        "color": 0,
+                        "fisheye": 0,
+                        "whirl": 0,
+                        "pixelate": 0,
+                        "mosaic": 0,
+                        "brightness": 0,
+                        "ghost": 0
+                    },
+                    "layer": 1,
+                    "rotationStyle": "all around",
+                    "pen": null,
+                    "costume": 0,
+                    "variables": {"a": "0", "b": "0", "c": "false", "d": "false", "e": "0"},
+                    "lists": {}
+                }
+            ]
+        },
+        {
+            "targets": [
+                {
+                    "name": "Stage",
+                    "isClone": false,
+                    "x": 0,
+                    "y": 0,
+                    "direction": 90,
+                    "size": 100,
+                    "visible": true,
+                    "effects": {
+                        "color": 0,
+                        "fisheye": 0,
+                        "whirl": 0,
+                        "pixelate": 0,
+                        "mosaic": 0,
+                        "brightness": 0,
+                        "ghost": 0
+                    },
+                    "layer": 0,
+                    "rotationStyle": "all around",
+                    "pen": null,
+                    "costume": 0,
+                    "variables": {"`jEk@4|i[#Fk?(8x)AV.-my variable": "0"},
+                    "lists": {}
+                },
+                {
+                    "name": "Sprite1",
+                    "isClone": false,
+                    "x": 0,
+                    "y": 0,
+                    "direction": 90,
+                    "size": 100,
+                    "visible": true,
+                    "effects": {
+                        "color": 0,
+                        "fisheye": 0,
+                        "whirl": 0,
+                        "pixelate": 0,
+                        "mosaic": 0,
+                        "brightness": 0,
+                        "ghost": 0
+                    },
+                    "layer": 1,
+                    "rotationStyle": "all around",
+                    "pen": null,
+                    "costume": 0,
+                    "variables": {"a": "0", "b": "0", "c": "false", "d": "false", "e": "0"},
+                    "lists": {}
+                }
+            ]
+        }
+    ]
+}

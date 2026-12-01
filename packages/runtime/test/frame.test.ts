@@ -134,26 +134,42 @@ const buildFrame = (
     return new Uint8Array(parts);
 };
 
-const sample = (): Uint8Array => buildFrame(FRAME_MAGIC, FRAME_VERSION, 2, [
-    {
-        x: 1.5, y: -2.25, direction: 45, size: 80,
-        packed: 0b1 | (3 << 16),
-        id: 'stage', name: 'Stage', say: '', costumeMd5: '',
-        variables: [['v1', '计数', '12']],
-        lists: 0,
-        layer: 1,
-        rotation: 1,
-        pen: {down: true, flags: 0, values: [1, 66.66, 100, 100, 0]},
-        effects: [['color', 0], ['ghost', 25]]
-    },
-    {
-        x: 0, y: 0, direction: 90, size: 100,
-        packed: 0b10 | (0 << 16),
-        id: 'clone-1', name: 'Sprite1', say: '你好', costumeMd5: 'abc.svg',
-        variables: [],
-        lists: 1
-    }
-]);
+const sample = (): Uint8Array =>
+    buildFrame(FRAME_MAGIC, FRAME_VERSION, 2, [
+        {
+            x: 1.5,
+            y: -2.25,
+            direction: 45,
+            size: 80,
+            packed: 0b1 | (3 << 16),
+            id: 'stage',
+            name: 'Stage',
+            say: '',
+            costumeMd5: '',
+            variables: [['v1', '计数', '12']],
+            lists: 0,
+            layer: 1,
+            rotation: 1,
+            pen: {down: true, flags: 0, values: [1, 66.66, 100, 100, 0]},
+            effects: [
+                ['color', 0],
+                ['ghost', 25]
+            ]
+        },
+        {
+            x: 0,
+            y: 0,
+            direction: 90,
+            size: 100,
+            packed: 0b10 | (0 << 16),
+            id: 'clone-1',
+            name: 'Sprite1',
+            say: '你好',
+            costumeMd5: 'abc.svg',
+            variables: [],
+            lists: 1
+        }
+    ]);
 
 test('解码：头部、目标字段、克隆标记、变量与气泡', () => {
     const frame = decodeFrame(sample());
@@ -178,7 +194,12 @@ test('解码：头部、目标字段、克隆标记、变量与气泡', () => {
     assert.equal(stage?.layer, 1);
     assert.equal(stage?.rotationStyle, 'left-right');
     assert.deepEqual(stage?.pen, {
-        down: true, size: 1, color: 66.66, saturation: 100, brightness: 100, transparency: 0
+        down: true,
+        size: 1,
+        color: 66.66,
+        saturation: 100,
+        brightness: 100,
+        transparency: 0
     });
 });
 
@@ -195,12 +216,48 @@ test('解码：字节截断时报错而不是读出垃圾', () => {
 test('解码：画笔命令（点 / 线 / 清空）', () => {
     const bytes = buildFrame(FRAME_MAGIC, FRAME_VERSION, 0, [
         {
-            x: 0, y: 0, direction: 90, size: 100, packed: 0, id: 's1', name: 'S', say: '',
-            costumeMd5: '', variables: [], lists: 0,
+            x: 0,
+            y: 0,
+            direction: 90,
+            size: 100,
+            packed: 0,
+            id: 's1',
+            name: 'S',
+            say: '',
+            costumeMd5: '',
+            variables: [],
+            lists: 0,
             commands: [
-                {kind: 2, targetId: 's1', x1: 0, y1: 0, x2: 0, y2: 0, diameter: 0, color: [0, 0, 0, 0]},
-                {kind: 0, targetId: 's1', x1: 1, y1: 2, x2: 1, y2: 2, diameter: 3, color: [1, 0, 0, 1]},
-                {kind: 1, targetId: 's1', x1: 1, y1: 2, x2: 5, y2: 6, diameter: 3, color: [0.5, 0, 0, 1]}
+                {
+                    kind: 2,
+                    targetId: 's1',
+                    x1: 0,
+                    y1: 0,
+                    x2: 0,
+                    y2: 0,
+                    diameter: 0,
+                    color: [0, 0, 0, 0]
+                },
+                {
+                    kind: 0,
+                    targetId: 's1',
+                    x1: 1,
+                    y1: 2,
+                    x2: 1,
+                    y2: 2,
+                    diameter: 3,
+                    color: [1, 0, 0, 1]
+                },
+                {
+                    kind: 1,
+                    targetId: 's1',
+                    x1: 1,
+                    y1: 2,
+                    x2: 5,
+                    y2: 6,
+                    diameter: 3,
+                    color: [0.5, 0, 0, 1]
+                }
             ]
         }
     ]);
@@ -209,6 +266,13 @@ test('解码：画笔命令（点 / 线 / 清空）', () => {
     assert.equal(frame.commands[0]?.kind, 'clear');
     assert.equal(frame.commands[1]?.kind, 'dot');
     assert.deepEqual(frame.commands[2], {
-        kind: 'line', targetId: 's1', x1: 1, y1: 2, x2: 5, y2: 6, diameter: 3, color: [0.5, 0, 0, 1]
+        kind: 'line',
+        targetId: 's1',
+        x1: 1,
+        y1: 2,
+        x2: 5,
+        y2: 6,
+        diameter: 3,
+        color: [0.5, 0, 0, 1]
     });
 });

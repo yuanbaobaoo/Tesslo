@@ -3,20 +3,23 @@
 // 浏览器 `crypto.subtle` 不提供 MD5，这里按 RFC 1321 实现一份纯 TS
 // 版本；只用于给编辑后的 WAV 生成 `md5ext` 文件名，不涉及安全。
 
-/** 32 位左旋。 */
+/**
+ * 32 位左旋。
+ */
 const rotateLeft = (value: number, shift: number): number =>
     ((value << shift) | (value >>> (32 - shift))) >>> 0;
 
 // 常量表 K[i] = floor(abs(sin(i + 1)) × 2^32)（RFC 1321）。
-const K: readonly number[] = Array.from({length: 64}, (_, index) =>
-    Math.floor(Math.abs(Math.sin(index + 1)) * 2 ** 32) >>> 0);
+const K: readonly number[] = Array.from(
+    {length: 64},
+    (_, index) => Math.floor(Math.abs(Math.sin(index + 1)) * 2 ** 32) >>> 0
+);
 
 // 每轮的移位表。
 const SHIFTS: readonly number[] = [
-    7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22,
-    5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20,
-    4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23,
-    6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21
+    7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9,
+    14, 20, 5, 9, 14, 20, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 6, 10, 15, 21,
+    6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21
 ];
 
 /**
@@ -44,10 +47,12 @@ export const md5Hex = (bytes: Uint8Array): string => {
     for (let chunk = 0; chunk < paddedLength; chunk += 64) {
         for (let index = 0; index < 16; index += 1) {
             const start = chunk + index * 4;
-            words[index] = (read(start)
-                | (read(start + 1) << 8)
-                | (read(start + 2) << 16)
-                | (read(start + 3) << 24)) >>> 0;
+            words[index] =
+                (read(start) |
+                    (read(start + 1) << 8) |
+                    (read(start + 2) << 16) |
+                    (read(start + 3) << 24)) >>>
+                0;
         }
         let a = a0;
         let b = b0;
@@ -82,6 +87,7 @@ export const md5Hex = (bytes: Uint8Array): string => {
     }
     const toHex = (value: number): string =>
         Array.from({length: 4}, (_, index) =>
-            ((value >>> (index * 8)) & 0xff).toString(16).padStart(2, '0')).join('');
+            ((value >>> (index * 8)) & 0xff).toString(16).padStart(2, '0')
+        ).join('');
     return toHex(a0) + toHex(b0) + toHex(c0) + toHex(d0);
 };

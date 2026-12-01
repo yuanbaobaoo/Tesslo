@@ -1,0 +1,57 @@
+{
+    // 版式配置的来源：.agent/AGENTS.md 全局约束 + typescript-rules.md + vue-rules.md。
+    // 每项都对应一条规则，改动前先确认规则是否变化。
+    "$schema": "./node_modules/oxfmt/configuration_schema.json",
+
+    // 规则示例统一 4 空格缩进、LF 换行、文件末尾留空行（AGENTS.md 全局约束）。
+    "printWidth": 100,
+    "tabWidth": 4,
+    "useTabs": false,
+    "endOfLine": "lf",
+    "insertFinalNewline": true,
+
+    // typescript-rules 2.7 / 2.8 的示例：单引号、语句分号、末项不写逗号。
+    "singleQuote": true,
+    "semi": true,
+    "trailingComma": "none",
+    "quoteProps": "as-needed",
+
+    // 紧凑写法：规则里是 `{required: false}` 与 `newVal => {}`。
+    "bracketSpacing": false,
+    "arrowParens": "avoid",
+    // 对象是否多行由作者决定（vue-rules 2.1：单行声明不空行、多行声明换行）。
+    "objectWrap": "preserve",
+
+    // typescript-rules 2.10 / vue-rules 2.2：`/**` 后必须换行，禁止 `/** xxx */` 单行形式。
+    // 只启用 commentLineStrategy，让格式化器把单行块注释展开成多行（不折叠）；
+    // 其余 jsdoc 子项（大小写、句末句号、标签分组）保持关闭，避免改动中文注释内容。
+    "jsdoc": {"commentLineStrategy": "multiline"},
+
+    // vue-rules 2.1：import 有固定分组顺序，不能交给字母排序。
+    "sortImports": false,
+
+    // vue-rules 2.11：属性在能放下一行时保持一行（禁止每个属性独占一行），
+    // 内容另起一行，不与闭合标签粘连。
+    "singleAttributePerLine": false,
+    "bracketSameLine": false,
+    "htmlWhitespaceSensitivity": "css",
+    // `<script setup>` / `<style>` 内容不再额外缩进一层。
+    "vueIndentScriptAndStyle": false,
+
+    // 中文文档保持原换行，不按宽度重排（AGENTS.md：文档用中文书写）。
+    "proseWrap": "preserve",
+
+    "ignorePatterns": [
+        // 规则库是标准的来源，由人维护，不接受代码格式化改写。
+        ".agent/**",
+        "packages/target/**",
+        "apps/desktop/target/**",
+        "apps/desktop/gen/**",
+        "**/node_modules/**",
+        "**/dist/**",
+        "**/build/**",
+        "apps/ui/public/**",
+        "docs/prototypes/**",
+        "resources/**"
+    ]
+}

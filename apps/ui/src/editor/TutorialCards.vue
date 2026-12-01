@@ -11,11 +11,17 @@ import {
 } from './tutorials/decks.ts';
 
 const props = defineProps<{
-    /** 当前打开的教程。 */
+    /**
+     * 当前打开的教程。
+     */
     deck: TutorialDeck;
-    /** 当前步骤下标。 */
+    /**
+     * 当前步骤下标。
+     */
     step: number;
-    /** 是否展开（收起时只留头部）。 */
+    /**
+     * 是否展开（收起时只留头部）。
+     */
     expanded: boolean;
 }>();
 
@@ -28,10 +34,14 @@ const emit = defineEmits<{
     activate: [deckId: string];
 }>();
 
-/** 当前步骤。 */
+/**
+ * 当前步骤。
+ */
 const currentStep = computed(() => props.deck.steps[props.step]);
 
-/** 是否为「再试试这些！」推荐步骤。 */
+/**
+ * 是否为「再试试这些！」推荐步骤。
+ */
 const isPreviewStep = computed(() => currentStep.value?.deckIds !== undefined);
 
 /**
@@ -45,7 +55,9 @@ const previewDecks = computed<readonly TutorialDeck[]>(() => {
         .slice(0, 2);
 });
 
-/** 步骤图：视频步骤按官方 showVideos=false 回退为教程缩略图。 */
+/**
+ * 步骤图：视频步骤按官方 showVideos=false 回退为教程缩略图。
+ */
 const stepImage = computed<string>(() => {
     const step = currentStep.value;
     if (step === undefined) {
@@ -54,7 +66,9 @@ const stepImage = computed<string>(() => {
     return step.image ?? props.deck.img;
 });
 
-/** 步骤文字：视频步骤回退显示教程名（官方行为）。 */
+/**
+ * 步骤文字：视频步骤回退显示教程名（官方行为）。
+ */
 const stepTitle = computed<string>(() => {
     const step = currentStep.value;
     if (step === undefined) {
@@ -63,10 +77,14 @@ const stepTitle = computed<string>(() => {
     return step.title ?? props.deck.name;
 });
 
-/** 是否可上一步。 */
+/**
+ * 是否可上一步。
+ */
 const canPrev = computed(() => props.step > 0);
 
-/** 是否可下一步。 */
+/**
+ * 是否可下一步。
+ */
 const canNext = computed(() => props.step < props.deck.steps.length - 1);
 </script>
 
@@ -74,32 +92,22 @@ const canNext = computed(() => props.step < props.deck.steps.length - 1);
     <div class="tut-card-overlay">
         <div class="tut-card-container">
             <div class="tut-card">
-                <div
-                    :class="[
-                        'tut-card__header',
-                        {'tut-card__header--hidden': !props.expanded}
-                    ]"
-                >
-                    <button
-                        type="button"
-                        class="tut-card__all-button"
-                        @click="emit('show-all')"
-                    >
+                <div :class="['tut-card__header', {'tut-card__header--hidden': !props.expanded}]">
+                    <button type="button" class="tut-card__all-button" @click="emit('show-all')">
                         <img
                             class="tut-card__help-icon"
                             :src="tutorialsAssetUrl('icons/icon--tutorials.svg')"
                             alt=""
-                        >
+                        />
                         {{ CARDS_STRINGS.tutorials }}
                     </button>
-                    <div
-                        v-if="props.deck.steps.length > 1"
-                        class="tut-card__steps-list"
-                    >
+                    <div v-if="props.deck.steps.length > 1" class="tut-card__steps-list">
                         <div
                             v-for="i in props.deck.steps.length"
                             :key="`pip-step-${i}`"
-                            :class="i - 1 === props.step ? 'tut-card__pip--active' : 'tut-card__pip'"
+                            :class="
+                                i - 1 === props.step ? 'tut-card__pip--active' : 'tut-card__pip'
+                            "
                         />
                     </div>
                     <div class="tut-card__header-right">
@@ -110,31 +118,26 @@ const canNext = computed(() => props.step < props.deck.steps.length - 1);
                         >
                             <img
                                 draggable="false"
-                                :src="props.expanded
-                                    ? tutorialsAssetUrl('icons/icon--shrink.svg')
-                                    : tutorialsAssetUrl('icons/icon--expand.svg')"
+                                :src="
+                                    props.expanded
+                                        ? tutorialsAssetUrl('icons/icon--shrink.svg')
+                                        : tutorialsAssetUrl('icons/icon--expand.svg')
+                                "
                                 alt=""
-                            >
+                            />
                             {{ props.expanded ? CARDS_STRINGS.shrink : CARDS_STRINGS.expand }}
                         </button>
-                        <button
-                            type="button"
-                            class="tut-card__remove"
-                            @click="emit('close')"
-                        >
+                        <button type="button" class="tut-card__remove" @click="emit('close')">
                             <img
                                 class="tut-card__close-icon"
                                 :src="tutorialsAssetUrl('icons/icon--close.svg')"
                                 alt=""
-                            >
+                            />
                             {{ CARDS_STRINGS.close }}
                         </button>
                     </div>
                 </div>
-                <div
-                    v-if="props.expanded"
-                    class="tut-card__body"
-                >
+                <div v-if="props.expanded" class="tut-card__body">
                     <template v-if="isPreviewStep">
                         <div class="tut-card__step-title">
                             {{ CARDS_STRINGS.moreThingsToTry }}
@@ -152,7 +155,7 @@ const canNext = computed(() => props.step < props.deck.steps.length - 1);
                                     draggable="false"
                                     :src="preview.img"
                                     :alt="preview.name"
-                                >
+                                />
                                 <div class="tut-card__deck-name">
                                     {{ preview.name }}
                                 </div>
@@ -180,37 +183,29 @@ const canNext = computed(() => props.step < props.deck.steps.length - 1);
                                 draggable="false"
                                 :src="stepImage"
                                 alt=""
-                            >
+                            />
                         </div>
                     </template>
                 </div>
                 <template v-if="props.expanded">
                     <template v-if="canNext">
                         <div class="tut-card__right-card" />
-                        <button
-                            type="button"
-                            class="tut-card__right-button"
-                            @click="emit('next')"
-                        >
+                        <button type="button" class="tut-card__right-button" @click="emit('next')">
                             <img
                                 draggable="false"
                                 :src="tutorialsAssetUrl('icons/icon--next.svg')"
                                 alt=""
-                            >
+                            />
                         </button>
                     </template>
                     <template v-if="canPrev">
                         <div class="tut-card__left-card" />
-                        <button
-                            type="button"
-                            class="tut-card__left-button"
-                            @click="emit('prev')"
-                        >
+                        <button type="button" class="tut-card__left-button" @click="emit('prev')">
                             <img
                                 draggable="false"
                                 :src="tutorialsAssetUrl('icons/icon--prev.svg')"
                                 alt=""
-                            >
+                            />
                         </button>
                     </template>
                 </template>

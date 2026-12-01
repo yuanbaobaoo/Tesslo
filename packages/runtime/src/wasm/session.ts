@@ -7,57 +7,109 @@ import {decodeFrame, type Frame} from './frame.ts';
 import {decodeBlockLayout, type BlockElement} from './blocks.ts';
 import {decodeRenderList, type RenderOp} from './render.ts';
 
-/** 核心导出的 C ABI。 */
+/**
+ * 核心导出的 C ABI。
+ */
 export interface CoreExports {
-    /** wasm 线性内存。 */
+    /**
+     * Wasm 线性内存。
+     */
     readonly memory: WebAssembly.Memory;
-    /** ABI 版本。 */
+    /**
+     * ABI 版本。
+     */
     tesslo_version(): number;
-    /** 分配宿主写入缓冲。 */
+    /**
+     * 分配宿主写入缓冲。
+     */
     tesslo_alloc(length: number): number;
-    /** 释放缓冲。 */
+    /**
+     * 释放缓冲。
+     */
     tesslo_free(pointer: number, length: number): void;
-    /** 加载 project.json（无渲染器语义）。 */
+    /**
+     * 加载 project.json（无渲染器语义）。
+     */
     tesslo_load(pointer: number, length: number): number;
-    /** 加载 project.json，并声明宿主已接渲染器。 */
+    /**
+     * 加载 project.json，并声明宿主已接渲染器。
+     */
     tesslo_load_with_renderer(pointer: number, length: number): number;
-    /** 点绿旗。 */
+    /**
+     * 点绿旗。
+     */
     tesslo_green_flag(): number;
-    /** 停止全部。 */
+    /**
+     * 停止全部。
+     */
     tesslo_stop_all(): number;
-    /** 开关 turbo。 */
+    /**
+     * 开关 turbo。
+     */
     tesslo_set_turbo(on: number): number;
-    /** 回答「询问并等待」。 */
+    /**
+     * 回答「询问并等待」。
+     */
     tesslo_answer(pointer: number, length: number): number;
-    /** 设置变量值。 */
+    /**
+     * 设置变量值。
+     */
     tesslo_set_variable(pointer: number, length: number, value: number): number;
-    /** 读取当前问题（返回字节数）。 */
+    /**
+     * 读取当前问题（返回字节数）。
+     */
     tesslo_ask_question(): number;
-    /** 当前问题字节地址。 */
+    /**
+     * 当前问题字节地址。
+     */
     tesslo_ask_question_ptr(): number;
-    /** 当前问题字节数。 */
+    /**
+     * 当前问题字节数。
+     */
     tesslo_ask_question_len(): number;
-    /** 注入一次点击。 */
+    /**
+     * 注入一次点击。
+     */
     tesslo_click(pointer: number, length: number): number;
-    /** 注入一次按键。 */
+    /**
+     * 注入一次按键。
+     */
     tesslo_key(pointer: number, length: number): number;
-    /** 注入鼠标状态（舞台坐标）。 */
+    /**
+     * 注入鼠标状态（舞台坐标）。
+     */
     tesslo_mouse(x: number, y: number, down: number): number;
-    /** 登记造型尺寸（物理像素）。 */
+    /**
+     * 登记造型尺寸（物理像素）。
+     */
     tesslo_set_costume_size(pointer: number, length: number, width: number, height: number): number;
-    /** 注入本地时区偏移（分钟）。 */
+    /**
+     * 注入本地时区偏移（分钟）。
+     */
     tesslo_set_timezone(minutes: number): number;
-    /** 推进一拍。 */
+    /**
+     * 推进一拍。
+     */
     tesslo_tick(nowMs: number): number;
-    /** 生成当前帧。 */
+    /**
+     * 生成当前帧。
+     */
     tesslo_capture_frame(): number;
-    /** 帧数据指针。 */
+    /**
+     * 帧数据指针。
+     */
     tesslo_frame_ptr(): number;
-    /** 帧长度。 */
+    /**
+     * 帧长度。
+     */
     tesslo_frame_len(): number;
-    /** 已执行步数。 */
+    /**
+     * 已执行步数。
+     */
     tesslo_steps(): number;
-    /** 登记皮肤几何。 */
+    /**
+     * 登记皮肤几何。
+     */
     tesslo_skin_register(
         pointer: number,
         length: number,
@@ -68,51 +120,104 @@ export interface CoreExports {
         rotationY: number,
         resolution: number
     ): number;
-    /** 清空皮肤表。 */
+    /**
+     * 清空皮肤表。
+     */
     tesslo_skin_clear(): void;
-    /** 生成显示列表。 */
+    /**
+     * 生成显示列表。
+     */
     tesslo_render_build(): number;
-    /** 显示列表指针。 */
+    /**
+     * 显示列表指针。
+     */
     tesslo_render_ptr(): number;
-    /** 显示列表长度。 */
+    /**
+     * 显示列表长度。
+     */
     tesslo_render_len(): number;
-    /** 命中测试（返回码）。 */
+    /**
+     * 命中测试（返回码）。
+     */
     tesslo_hit_test(x: number, y: number): number;
-    /** 命中目标 ID 指针。 */
+    /**
+     * 命中目标 ID 指针。
+     */
     tesslo_hit_ptr(): number;
-    /** 命中目标 ID 长度。 */
+    /**
+     * 命中目标 ID 长度。
+     */
     tesslo_hit_len(): number;
-    /** 解码 WAV（0 成功，-1 失败）。 */
+    /**
+     * 解码 WAV（0 成功，-1 失败）。
+     */
     tesslo_wav_decode(pointer: number, length: number): number;
-    /** 解码结果采样率。 */
+    /**
+     * 解码结果采样率。
+     */
     tesslo_wav_sample_rate(): number;
-    /** 解码结果声道数。 */
+    /**
+     * 解码结果声道数。
+     */
     tesslo_wav_channels(): number;
-    /** 解码结果帧数。 */
+    /**
+     * 解码结果帧数。
+     */
     tesslo_wav_frames(): number;
-    /** 解码结果交错 f32 采样地址。 */
+    /**
+     * 解码结果交错 f32 采样地址。
+     */
     tesslo_wav_samples(): number;
-    /** 新建画板。 */
+    /**
+     * 新建画板。
+     */
     tesslo_paint_new(width: number, height: number): number;
-    /** 清空画板。 */
+    /**
+     * 清空画板。
+     */
     tesslo_paint_clear(): void;
-    /** 载入 RGBA 像素。 */
+    /**
+     * 载入 RGBA 像素。
+     */
     tesslo_paint_load(pointer: number, length: number): number;
-    /** 画线。 */
-    tesslo_paint_line(x1: number, y1: number, x2: number, y2: number, radius: number, color: number): void;
-    /** 填充矩形。 */
+    /**
+     * 画线。
+     */
+    tesslo_paint_line(
+        x1: number,
+        y1: number,
+        x2: number,
+        y2: number,
+        radius: number,
+        color: number
+    ): void;
+    /**
+     * 填充矩形。
+     */
     tesslo_paint_rect(x: number, y: number, width: number, height: number, color: number): void;
-    /** 填充椭圆。 */
+    /**
+     * 填充椭圆。
+     */
     tesslo_paint_ellipse(cx: number, cy: number, rx: number, ry: number, color: number): void;
-    /** 油漆桶。 */
+    /**
+     * 油漆桶。
+     */
     tesslo_paint_fill(x: number, y: number, color: number): void;
-    /** 擦除线条。 */
+    /**
+     * 擦除线条。
+     */
     tesslo_paint_erase_line(x1: number, y1: number, x2: number, y2: number, radius: number): void;
-    /** 标记操作起点。 */
+    /**
+     * 标记操作起点。
+     */
     tesslo_paint_mark(): void;
-    /** 原地更新角色位置。 */
+    /**
+     * 原地更新角色位置。
+     */
     tesslo_patch_position(pointer: number, length: number, x: number, y: number): number;
-    /** 原地更新角色属性。 */
+    /**
+     * 原地更新角色属性。
+     */
     tesslo_patch_target(
         pointer: number,
         length: number,
@@ -120,66 +225,125 @@ export interface CoreExports {
         fieldLength: number,
         value: number
     ): number;
-    /** 原地更新角色旋转方式。 */
+    /**
+     * 原地更新角色旋转方式。
+     */
     tesslo_patch_rotation_style(
         pointer: number,
         length: number,
         stylePointer: number,
         styleLength: number
     ): number;
-    /** 撤销一步（0 成功）。 */
+    /**
+     * 撤销一步（0 成功）。
+     */
     tesslo_paint_undo(): number;
-    /** 画板像素地址。 */
+    /**
+     * 画板像素地址。
+     */
     tesslo_paint_pixels(): number;
-    /** 读一个像素（0xRRGGBBAA；越界返回 0）。 */
+    /**
+     * 读一个像素（0xRRGGBBAA；越界返回 0）。
+     */
     tesslo_paint_pixel(x: number, y: number): number;
-    /** 平移一块矩形区域。 */
-    tesslo_paint_move_region(x: number, y: number, width: number, height: number, dx: number, dy: number): void;
-    /** 清空一块矩形区域。 */
+    /**
+     * 平移一块矩形区域。
+     */
+    tesslo_paint_move_region(
+        x: number,
+        y: number,
+        width: number,
+        height: number,
+        dx: number,
+        dy: number
+    ): void;
+    /**
+     * 清空一块矩形区域。
+     */
     tesslo_paint_erase_region(x: number, y: number, width: number, height: number): void;
-    /** SVG 栅格化。 */
+    /**
+     * SVG 栅格化。
+     */
     tesslo_svg_rasterize(pointer: number, length: number, width: number, height: number): number;
-    /** 栅格化宽度。 */
+    /**
+     * 栅格化宽度。
+     */
     tesslo_svg_width(): number;
-    /** 栅格化高度。 */
+    /**
+     * 栅格化高度。
+     */
     tesslo_svg_height(): number;
-    /** 栅格化 RGBA 地址。 */
+    /**
+     * 栅格化 RGBA 地址。
+     */
     tesslo_svg_pixels(): number;
-    /** 读取 SVG 固有尺寸。 */
+    /**
+     * 读取 SVG 固有尺寸。
+     */
     tesslo_svg_measure(pointer: number, length: number): number;
-    /** 固有尺寸宽。 */
+    /**
+     * 固有尺寸宽。
+     */
     tesslo_svg_intrinsic_width(): number;
-    /** 固有尺寸高。 */
+    /**
+     * 固有尺寸高。
+     */
     tesslo_svg_intrinsic_height(): number;
-    /** 画板宽度。 */
+    /**
+     * 画板宽度。
+     */
     tesslo_paint_width(): number;
-    /** 画板高度。 */
+    /**
+     * 画板高度。
+     */
     tesslo_paint_height(): number;
-    /** 排布目标积木。 */
+    /**
+     * 排布目标积木。
+     */
     tesslo_blocks_layout(pointer: number, length: number): number;
-    /** 积木显示列表指针。 */
+    /**
+     * 积木显示列表指针。
+     */
     tesslo_blocks_ptr(): number;
-    /** 积木显示列表长度。 */
+    /**
+     * 积木显示列表长度。
+     */
     tesslo_blocks_len(): number;
 }
 
-/** 皮肤几何（与 Rust `SkinInfo` 同形）。 */
+/**
+ * 皮肤几何（与 Rust `SkinInfo` 同形）。
+ */
 export interface SkinRegistration {
-    /** 宿主皮肤 ID。 */
+    /**
+     * 宿主皮肤 ID。
+     */
     readonly id: number;
-    /** 物理像素宽。 */
+    /**
+     * 物理像素宽。
+     */
     readonly width: number;
-    /** 物理像素高。 */
+    /**
+     * 物理像素高。
+     */
     readonly height: number;
-    /** 旋转中心 X（造型逻辑单位）。 */
+    /**
+     * 旋转中心 X（造型逻辑单位）。
+     */
     readonly rotationX: number;
-    /** 旋转中心 Y。 */
+    /**
+     * 旋转中心 Y。
+     */
     readonly rotationY: number;
-    /** 位图分辨率。 */
+    /**
+     * 位图分辨率。
+     */
     readonly resolution: number;
 }
 
-/** 扩展积木的宿主实现：核心不认识的 opcode 会走到这里。 */
+/**
+ * 扩展积木的宿主实现：核心不认识的 opcode 会走到这里。
+ */
 export interface ExtensionDispatcher {
     /**
      * 执行一个扩展积木。
@@ -188,28 +352,39 @@ export interface ExtensionDispatcher {
      * @param args - 实参（数字 / 字符串 / 布尔）。
      * @returns 返回值；返回 `undefined` 表示不认识。
      */
-    call(
-        opcode: string,
-        args: Readonly<Record<string, number | string | boolean>>
-    ): unknown;
+    call(opcode: string, args: Readonly<Record<string, number | string | boolean>>): unknown;
 }
 
-/** 会话创建选项。 */
+/**
+ * 会话创建选项。
+ */
 export interface CoreSessionOptions {
-    /** 扩展分发器。 */
+    /**
+     * 扩展分发器。
+     */
     readonly host?: ExtensionDispatcher;
     /**
-     * 是否声明宿主已接渲染器。
-     * 尺寸类积木在无渲染器时按官方 headless 语义不生效，播放端要开。
+     * 是否声明宿主已接渲染器。 尺寸类积木在无渲染器时按官方 headless 语义不生效，播放端要开。
      */
     readonly renderer?: boolean;
-    /** 颜色侦测：目标 ID、颜色 1、颜色 2（单色为 0）、容差 0..255。 */
-    readonly colorProbe?: (targetId: string, rgb1: number, rgb2: number, tolerance: number) => boolean;
+    /**
+     * 颜色侦测：目标 ID、颜色 1、颜色 2（单色为 0）、容差 0..255。
+     */
+    readonly colorProbe?: (
+        targetId: string,
+        rgb1: number,
+        rgb2: number,
+        tolerance: number
+    ) => boolean;
 }
 
-/** 核心返回非零时的错误。 */
+/**
+ * 核心返回非零时的错误。
+ */
 export class CoreError extends Error {
-    /** 核心返回码。 */
+    /**
+     * 核心返回码。
+     */
     readonly code: number;
 
     /**
@@ -223,7 +398,9 @@ export class CoreError extends Error {
     }
 }
 
-/** 一个已加载的作品会话。 */
+/**
+ * 一个已加载的作品会话。
+ */
 // wasm 导入桥：把扩展调用转给 JS，并把结果按句柄登记，供核心回读。
 class HostBridge {
     private readonly host: ExtensionDispatcher | undefined;
@@ -251,8 +428,12 @@ class HostBridge {
     public imports(): {env: Record<string, (...args: number[]) => number>} {
         return {
             env: {
-                host_call: (opPtr: number, opLen: number, argsPtr: number, argsLen: number): number =>
-                    this.call(opPtr, opLen, argsPtr, argsLen),
+                host_call: (
+                    opPtr: number,
+                    opLen: number,
+                    argsPtr: number,
+                    argsLen: number
+                ): number => this.call(opPtr, opLen, argsPtr, argsLen),
                 host_result_len: (handle: number): number => this.results.get(handle)?.length ?? -1,
                 host_result_copy: (handle: number, dstPtr: number, capacity: number): number =>
                     this.copy(handle, dstPtr, capacity),
@@ -295,7 +476,10 @@ class HostBridge {
         const opcode = this.readText(opPtr, opLen);
         let args: Record<string, number | string | boolean>;
         try {
-            args = JSON.parse(this.readText(argsPtr, argsLen)) as Record<string, number | string | boolean>;
+            args = JSON.parse(this.readText(argsPtr, argsLen)) as Record<
+                string,
+                number | string | boolean
+            >;
         } catch {
             return -1;
         }
@@ -334,11 +518,17 @@ class HostBridge {
     }
 }
 
-/** 一个已加载的作品会话。 */
+/**
+ * 一个已加载的作品会话。
+ */
 export class CoreSession {
-    /** 核心导出面。 */
+    /**
+     * 核心导出面。
+     */
     private readonly exports: CoreExports;
-    /** 是否按"宿主已接渲染器"加载作品。 */
+    /**
+     * 是否按"宿主已接渲染器"加载作品。
+     */
     private readonly hasRenderer: boolean;
 
     /**
@@ -353,10 +543,13 @@ export class CoreSession {
     /**
      * 实例化核心。
      *
-     * @param source - wasm 字节。
+     * @param source - Wasm 字节。
      * @returns 会话（尚未加载作品）。
      */
-    static async create(source: BufferSource, options: CoreSessionOptions = {}): Promise<CoreSession> {
+    static async create(
+        source: BufferSource,
+        options: CoreSessionOptions = {}
+    ): Promise<CoreSession> {
         // 先 compile 再 instantiate：BufferSource 的重载在部分 TS 版本里
         // 被推断成返回 Instance，分开调用可以避开歧义。
         const module = await WebAssembly.compile(source);
@@ -386,7 +579,9 @@ export class CoreSession {
         return this.exports.tesslo_paint_new(width, height) === 0;
     }
 
-    /** 清空画板。 */
+    /**
+     * 清空画板。
+     */
     public paintClear(): void {
         this.exports.tesslo_paint_clear();
     }
@@ -417,21 +612,34 @@ export class CoreSession {
      * @param radius - 半径。
      * @param color - 0xRRGGBBAA。
      */
-    public paintLine(x1: number, y1: number, x2: number, y2: number, radius: number, color: number): void {
+    public paintLine(
+        x1: number,
+        y1: number,
+        x2: number,
+        y2: number,
+        radius: number,
+        color: number
+    ): void {
         this.exports.tesslo_paint_line(x1, y1, x2, y2, radius, color);
     }
 
-    /** 填充矩形。 */
+    /**
+     * 填充矩形。
+     */
     public paintRect(x: number, y: number, width: number, height: number, color: number): void {
         this.exports.tesslo_paint_rect(x, y, width, height, color);
     }
 
-    /** 填充椭圆。 */
+    /**
+     * 填充椭圆。
+     */
     public paintEllipse(cx: number, cy: number, rx: number, ry: number, color: number): void {
         this.exports.tesslo_paint_ellipse(cx, cy, rx, ry, color);
     }
 
-    /** 擦除线条。 */
+    /**
+     * 擦除线条。
+     */
     public paintEraseLine(x1: number, y1: number, x2: number, y2: number, radius: number): void {
         this.exports.tesslo_paint_erase_line(x1, y1, x2, y2, radius);
     }
@@ -460,7 +668,7 @@ export class CoreSession {
      * 原地更新角色属性，不重载工程。
      *
      * @param id - 目标 ID。
-     * @param field - x/y/size/direction/visible。
+     * @param field - X/y/size/direction/visible。
      * @param value - 新值。
      * @returns 是否成功。
      */
@@ -490,7 +698,7 @@ export class CoreSession {
      * 原地更新角色旋转方式，不重载工程。
      *
      * @param id - 目标 ID。
-     * @param style - all around / left-right / don't rotate。
+     * @param style - All around / left-right / don't rotate。
      * @returns 是否成功。
      */
     public patchRotationStyle(id: string, style: string): boolean {
@@ -514,12 +722,16 @@ export class CoreSession {
         return code === 0;
     }
 
-    /** 标记一次绘制操作的起点。 */
+    /**
+     * 标记一次绘制操作的起点。
+     */
     public paintMark(): void {
         this.exports.tesslo_paint_mark();
     }
 
-    /** 撤销一步。 */
+    /**
+     * 撤销一步。
+     */
     public paintUndo(): boolean {
         return this.exports.tesslo_paint_undo() === 0;
     }
@@ -546,7 +758,14 @@ export class CoreSession {
      * @param dx - 平移 X。
      * @param dy - 平移 Y。
      */
-    public paintMoveRegion(x: number, y: number, width: number, height: number, dx: number, dy: number): void {
+    public paintMoveRegion(
+        x: number,
+        y: number,
+        width: number,
+        height: number,
+        dx: number,
+        dy: number
+    ): void {
         this.exports.tesslo_paint_move_region(x, y, width, height, dx, dy);
     }
 
@@ -562,12 +781,16 @@ export class CoreSession {
         this.exports.tesslo_paint_erase_region(x, y, width, height);
     }
 
-    /** 油漆桶。 */
+    /**
+     * 油漆桶。
+     */
     public paintFill(x: number, y: number, color: number): void {
         this.exports.tesslo_paint_fill(x, y, color);
     }
 
-    /** 取画板像素。 */
+    /**
+     * 取画板像素。
+     */
     public paintPixels(): {width: number; height: number; data: Uint8ClampedArray} | null {
         const width = this.exports.tesslo_paint_width();
         const height = this.exports.tesslo_paint_height();
@@ -611,7 +834,11 @@ export class CoreSession {
      * @param width - 宽。
      * @param height - 高。
      */
-    public rasterizeSvg(bytes: Uint8Array, width: number, height: number): {width: number; height: number; data: Uint8ClampedArray} | null {
+    public rasterizeSvg(
+        bytes: Uint8Array,
+        width: number,
+        height: number
+    ): {width: number; height: number; data: Uint8ClampedArray} | null {
         const pointer = this.exports.tesslo_alloc(bytes.length);
         if (pointer === 0) {
             return null;
@@ -645,7 +872,9 @@ export class CoreSession {
      * @param bytes - WAV 字节。
      * @returns 交错采样；失败为 null。
      */
-    public decodeWav(bytes: Uint8Array): {sampleRate: number; channels: number; frames: number; samples: Float32Array} | null {
+    public decodeWav(
+        bytes: Uint8Array
+    ): {sampleRate: number; channels: number; frames: number; samples: Float32Array} | null {
         const pointer = this.exports.tesslo_alloc(bytes.length);
         if (pointer === 0) {
             return null;
@@ -739,8 +968,7 @@ export class CoreSession {
     /**
      * 回答「询问并等待」：唤醒等待中的线程。
      *
-     * 空回答也要提交：`tesslo_alloc` 约定 0 长度返回空指针，这里改申请
-     * 1 字节并按 0 长度传给 `tesslo_answer`，保证空串同样唤醒线程。
+     * 空回答也要提交：`tesslo_alloc` 约定 0 长度返回空指针，这里改申请 1 字节并按 0 长度传给 `tesslo_answer`，保证空串同样唤醒线程。
      *
      * @param text - 回答文本。
      */
@@ -922,7 +1150,9 @@ export class CoreSession {
         this.exports.tesslo_free(pointer, bytes.length);
     }
 
-    /** 清空皮肤表（重新加载作品前调用）。 */
+    /**
+     * 清空皮肤表（重新加载作品前调用）。
+     */
     clearSkins(): void {
         this.exports.tesslo_skin_clear();
     }
@@ -980,6 +1210,8 @@ export class CoreSession {
         }
         const pointer = this.exports.tesslo_hit_ptr();
         const length = this.exports.tesslo_hit_len();
-        return new TextDecoder().decode(new Uint8Array(this.exports.memory.buffer, pointer, length));
+        return new TextDecoder().decode(
+            new Uint8Array(this.exports.memory.buffer, pointer, length)
+        );
     }
 }

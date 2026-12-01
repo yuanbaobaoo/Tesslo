@@ -41,13 +41,10 @@ const resolveNdk = (): string => {
  * 定位命令行工具 bin 目录（hvigorw / ohpm 所在）。
  *
  * @param ndk - NDK 根。
- * @returns bin 目录；找不到时返回 null。
+ * @returns Bin 目录；找不到时返回 null。
  */
 const resolveToolBin = (ndk: string): string | null => {
-    const candidates = [
-        path.resolve(ndk, '../../../bin'),
-        path.resolve(ndk, '../../bin')
-    ];
+    const candidates = [path.resolve(ndk, '../../../bin'), path.resolve(ndk, '../../bin')];
     for (const candidate of candidates) {
         if (fs.existsSync(path.join(candidate, 'hvigorw'))) {
             return candidate;
@@ -62,7 +59,7 @@ const toolBin = resolveToolBin(ndk);
 const env = {
     ...process.env,
     OHOS_NDK_HOME: ndk,
-    PATH: toolBin === null ? process.env['PATH'] ?? '' : `${toolBin}:${process.env['PATH'] ?? ''}`
+    PATH: toolBin === null ? (process.env['PATH'] ?? '') : `${toolBin}:${process.env['PATH'] ?? ''}`
 };
 
 execFileSync(
@@ -85,11 +82,10 @@ execFileSync(
     {cwd: ohosRoot, env, stdio: 'inherit'}
 );
 
-const hap = path.join(
-    ohosRoot,
-    'entry/build/default/outputs/default/entry-default-signed.hap'
-);
+const hap = path.join(ohosRoot, 'entry/build/default/outputs/default/entry-default-signed.hap');
 if (!fs.existsSync(hap)) {
     throw new Error(`未找到签名 HAP：${hap}`);
 }
-console.log(`[desktop:ohos] ${path.relative(repoRoot, hap)} (${Math.round(fs.statSync(hap).size / 1024 / 1024)} MB)`);
+console.log(
+    `[desktop:ohos] ${path.relative(repoRoot, hap)} (${Math.round(fs.statSync(hap).size / 1024 / 1024)} MB)`
+);

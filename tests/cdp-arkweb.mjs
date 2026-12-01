@@ -20,20 +20,32 @@ console.error('target:', page.title, page.url.slice(0, 80));
 const ws = new WebSocket(page.webSocketDebuggerUrl);
 let messageId = 0;
 const pending = new Map();
-const send = (method, params = {}) => new Promise((resolve, reject) => {
-    const id = ++messageId;
-    pending.set(id, {resolve, reject});
-    ws.send(JSON.stringify({id, method, params}));
-});
+const send = (method, params = {}) =>
+    new Promise((resolve, reject) => {
+        const id = ++messageId;
+        pending.set(id, {resolve, reject});
+        ws.send(JSON.stringify({id, method, params}));
+    });
 const consoleLogs = [];
 ws.onmessage = event => {
     const msg = JSON.parse(event.data);
     if (msg.method === 'Runtime.consoleAPICalled') {
-        consoleLogs.push(`[${msg.params.type}] ` + msg.params.args.map(a => a.value ?? a.description ?? '').join(' ').slice(0, 400));
+        consoleLogs.push(
+            `[${msg.params.type}] ` +
+                msg.params.args
+                    .map(a => a.value ?? a.description ?? '')
+                    .join(' ')
+                    .slice(0, 400)
+        );
     }
     if (msg.method === 'Runtime.exceptionThrown') {
         const d = msg.params.exceptionDetails;
-        consoleLogs.push('[exception] ' + (d.text ?? '') + ' ' + (d.exception?.description ?? '').split('\n').slice(0, 5).join(' | '));
+        consoleLogs.push(
+            '[exception] ' +
+                (d.text ?? '') +
+                ' ' +
+                (d.exception?.description ?? '').split('\n').slice(0, 5).join(' | ')
+        );
     }
     if (msg.id && pending.has(msg.id)) {
         const {resolve, reject} = pending.get(msg.id);
@@ -47,7 +59,7 @@ ws.onmessage = event => {
 };
 await new Promise((resolve, reject) => {
     ws.onopen = resolve;
-    ws.onerror = () => reject(new Error("ws error"));
+    ws.onerror = () => reject(new Error('ws error'));
 });
 
 if (expr === '--screenshot') {

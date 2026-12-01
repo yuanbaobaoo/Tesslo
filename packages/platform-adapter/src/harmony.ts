@@ -3,9 +3,19 @@
 // Web 侧只有本文件允许出现端口字面量（adapter 是唯一出口）。
 // v5：项目工作区以目录结构（tesslo.json/project.json/assets）进出，
 // .tess/.sb3 只是导出产物；旧 .tess 经 E_LEGACY + readLegacyTess 迁移。
-import {ADAPTER_PROTOCOL, type AssetStore, type PlatformAdapter, type ProjectAsset,
-    type ProjectBundle, type ProjectIdentityQuery, type ProjectMeta, type ProjectSnapshot,
-    type ProjectStore, type ProjectSummary, type SnapshotContent} from './types.ts';
+import {
+    ADAPTER_PROTOCOL,
+    type AssetStore,
+    type PlatformAdapter,
+    type ProjectAsset,
+    type ProjectBundle,
+    type ProjectIdentityQuery,
+    type ProjectMeta,
+    type ProjectSnapshot,
+    type ProjectStore,
+    type ProjectSummary,
+    type SnapshotContent
+} from './types.ts';
 import {requestJson, TIMEOUT_MS_DEFAULT, TIMEOUT_MS_PICKER, TIMEOUT_MS_SLOW} from './envelope.ts';
 import {platformError} from './errors.ts';
 
@@ -105,92 +115,114 @@ const fromProjectAsset = (asset: ProjectAsset): AssetBody => ({
  * @returns 走 ProjectServer JSON API 的实现。
  */
 const createProjectStore = (): ProjectStore => ({
-    listProjects: () => requestJson<ProjectSummary[]>(
-        `${projectBase}/projects`, {method: 'GET'}, TIMEOUT_MS_DEFAULT
-    ),
+    listProjects: () =>
+        requestJson<ProjectSummary[]>(
+            `${projectBase}/projects`,
+            {method: 'GET'},
+            TIMEOUT_MS_DEFAULT
+        ),
 
-    createProject: (name, options) => requestJson<ProjectSummary>(
-        `${projectBase}/projects`,
-        jsonInit('POST', {name, customDirUri: options?.customDirUri})
-    ),
+    createProject: (name, options) =>
+        requestJson<ProjectSummary>(
+            `${projectBase}/projects`,
+            jsonInit('POST', {name, customDirUri: options?.customDirUri})
+        ),
 
-    readProject: id => requestJson<BundleBody>(
-        `${projectBase}/projects/${encodeURIComponent(id)}`, {method: 'GET'}, TIMEOUT_MS_SLOW
-    ).then(body => ({
-        meta: body.meta,
-        project: body.project,
-        assets: body.assets.map(toProjectAsset)
-    })),
+    readProject: id =>
+        requestJson<BundleBody>(
+            `${projectBase}/projects/${encodeURIComponent(id)}`,
+            {method: 'GET'},
+            TIMEOUT_MS_SLOW
+        ).then(body => ({
+            meta: body.meta,
+            project: body.project,
+            assets: body.assets.map(toProjectAsset)
+        })),
 
-    saveProject: (id, bundle: ProjectBundle) => requestJson<ProjectSummary>(
-        `${projectBase}/projects/${encodeURIComponent(id)}`,
-        jsonInit('PUT', {
-            meta: bundle.meta,
-            project: bundle.project,
-            assets: bundle.assets.map(fromProjectAsset)
+    saveProject: (id, bundle: ProjectBundle) =>
+        requestJson<ProjectSummary>(
+            `${projectBase}/projects/${encodeURIComponent(id)}`,
+            jsonInit('PUT', {
+                meta: bundle.meta,
+                project: bundle.project,
+                assets: bundle.assets.map(fromProjectAsset)
+            }),
+            TIMEOUT_MS_SLOW
+        ),
+
+    deleteProject: (id, options) =>
+        requestJson<void>(
+            `${projectBase}/projects/${encodeURIComponent(id)}?deleteDir=${options.deleteDir ? 1 : 0}`,
+            {method: 'DELETE'}
+        ).then(() => undefined),
+
+    renameProject: (id, name) =>
+        requestJson<ProjectSummary>(
+            `${projectBase}/projects/${encodeURIComponent(id)}/meta`,
+            jsonInit('PUT', {name})
+        ),
+
+    duplicateProject: (id, newName) =>
+        requestJson<ProjectSummary>(
+            `${projectBase}/projects/${encodeURIComponent(id)}/duplicate`,
+            jsonInit('POST', {newName})
+        ),
+
+    listSnapshots: id =>
+        requestJson<ProjectSnapshot[]>(
+            `${projectBase}/projects/${encodeURIComponent(id)}/snapshots`,
+            {method: 'GET'}
+        ),
+
+    readSnapshot: (id, snapshotId) =>
+        requestJson<SnapshotBundleBody | SnapshotTessBody>(
+            `${projectBase}/projects/${encodeURIComponent(id)}/snapshots/${encodeURIComponent(snapshotId)}`,
+            {method: 'GET'},
+            TIMEOUT_MS_SLOW
+        ).then((body): SnapshotContent => {
+            if (body.kind === 'tess') {
+                return {kind: 'tess', bytes: base64ToBytes((body as SnapshotTessBody).tessBase64)};
+            }
+            const bundle = body as SnapshotBundleBody;
+            return {kind: 'bundle', meta: bundle.meta, project: bundle.project};
         }),
-        TIMEOUT_MS_SLOW
-    ),
 
-    deleteProject: (id, options) => requestJson<void>(
-        `${projectBase}/projects/${encodeURIComponent(id)}?deleteDir=${options.deleteDir ? 1 : 0}`,
-        {method: 'DELETE'}
-    ).then(() => undefined),
+    relinkProject: (id, dirUri) =>
+        requestJson<ProjectSummary>(
+            `${projectBase}/projects/${encodeURIComponent(id)}/relink`,
+            jsonInit('POST', {dirUri})
+        ),
 
-    renameProject: (id, name) => requestJson<ProjectSummary>(
-        `${projectBase}/projects/${encodeURIComponent(id)}/meta`,
-        jsonInit('PUT', {name})
-    ),
+    setFavorite: (id, favorite) =>
+        requestJson<ProjectSummary>(
+            `${projectBase}/projects/${encodeURIComponent(id)}/meta`,
+            jsonInit('PUT', {favorite})
+        ),
 
-    duplicateProject: (id, newName) => requestJson<ProjectSummary>(
-        `${projectBase}/projects/${encodeURIComponent(id)}/duplicate`,
-        jsonInit('POST', {newName})
-    ),
+    findExistingProject: (query: ProjectIdentityQuery) =>
+        requestJson<FindBody>(
+            `${projectBase}/projects/find`,
+            jsonInit('POST', {
+                projectId: query.projectId,
+                fingerprint: query.fingerprint
+            })
+        ).then(body => (body.found && body.project ? body.project : null)),
 
-    listSnapshots: id => requestJson<ProjectSnapshot[]>(
-        `${projectBase}/projects/${encodeURIComponent(id)}/snapshots`, {method: 'GET'}
-    ),
-
-    readSnapshot: (id, snapshotId) => requestJson<SnapshotBundleBody | SnapshotTessBody>(
-        `${projectBase}/projects/${encodeURIComponent(id)}/snapshots/${encodeURIComponent(snapshotId)}`,
-        {method: 'GET'}, TIMEOUT_MS_SLOW
-    ).then((body): SnapshotContent => {
-        if (body.kind === 'tess') {
-            return {kind: 'tess', bytes: base64ToBytes((body as SnapshotTessBody).tessBase64)};
-        }
-        const bundle = body as SnapshotBundleBody;
-        return {kind: 'bundle', meta: bundle.meta, project: bundle.project};
-    }),
-
-    relinkProject: (id, dirUri) => requestJson<ProjectSummary>(
-        `${projectBase}/projects/${encodeURIComponent(id)}/relink`,
-        jsonInit('POST', {dirUri})
-    ),
-
-    setFavorite: (id, favorite) => requestJson<ProjectSummary>(
-        `${projectBase}/projects/${encodeURIComponent(id)}/meta`,
-        jsonInit('PUT', {favorite})
-    ),
-
-    findExistingProject: (query: ProjectIdentityQuery) => requestJson<FindBody>(
-        `${projectBase}/projects/find`,
-        jsonInit('POST', {
-            projectId: query.projectId,
-            fingerprint: query.fingerprint
-        })
-    ).then(body => (body.found && body.project ? body.project : null)),
-
-    readLegacyTess: id => requestJson<LegacyTessBody>(
-        `${projectBase}/projects/${encodeURIComponent(id)}/legacy`,
-        {method: 'GET'}, TIMEOUT_MS_SLOW
-    ).then(body => base64ToBytes(body.tessBase64)),
+    readLegacyTess: id =>
+        requestJson<LegacyTessBody>(
+            `${projectBase}/projects/${encodeURIComponent(id)}/legacy`,
+            {method: 'GET'},
+            TIMEOUT_MS_SLOW
+        ).then(body => base64ToBytes(body.tessBase64)),
 
     // 单文件 HTML 在宿主侧组装（模板 13MB，经页面 base64 传输会卡死主线程）；
     // 服务端在用户完成保存选择器后才返回，沿用 picker 超时
-    exportHtmlProject: id => requestJson<void>(
-        `${projectBase}/projects/${encodeURIComponent(id)}/export-html`,
-        jsonInit('POST', {}), TIMEOUT_MS_PICKER
-    ).then(() => undefined)
+    exportHtmlProject: id =>
+        requestJson<void>(
+            `${projectBase}/projects/${encodeURIComponent(id)}/export-html`,
+            jsonInit('POST', {}),
+            TIMEOUT_MS_PICKER
+        ).then(() => undefined)
 });
 
 /**
@@ -205,14 +237,17 @@ const createAssetStore = (): AssetStore => ({
         }
         const response = await fetch(`${assetBase}/static/fetched/${assetId}.${dataFormat}`);
         if (!response.ok) {
-            throw platformError('E_IO', `asset ${assetId}.${dataFormat} returned ${response.status}`);
+            throw platformError(
+                'E_IO',
+                `asset ${assetId}.${dataFormat} returned ${response.status}`
+            );
         }
         return new Uint8Array(await response.arrayBuffer());
     }
 });
 
 /**
- * harmony 平台完整 adapter（ArkWeb 宿主内使用）。
+ * Harmony 平台完整 adapter（ArkWeb 宿主内使用）。
  */
 export const harmonyAdapter: PlatformAdapter = {
     protocol: ADAPTER_PROTOCOL,
@@ -221,9 +256,12 @@ export const harmonyAdapter: PlatformAdapter = {
 
     // 宿主返回 {dirUri, persisted}：必须解包成 URI 字符串（曾把对象直接当目录传入，
     // 服务端见非字符串字段按缺省处理，自定义目录被静默回落到默认库）
-    pickProjectDir: () => requestJson<PickDirBody>(
-        `${projectBase}/pick-dir`, {method: 'POST'}, TIMEOUT_MS_PICKER
-    ).then(body => body.dirUri),
+    pickProjectDir: () =>
+        requestJson<PickDirBody>(
+            `${projectBase}/pick-dir`,
+            {method: 'POST'},
+            TIMEOUT_MS_PICKER
+        ).then(body => body.dirUri),
 
     // 下载落盘由宿主 DownloadSaver 承接（复用存量下载链路）
     saveDownload: async (fileName, bytes, mimeType) => {

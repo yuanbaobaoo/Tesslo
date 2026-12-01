@@ -8,10 +8,14 @@ import type {Frame, RenderOp} from '@tesslo/runtime';
 
 import type {ProjectSkins, Skin} from './project-skins.ts';
 
-/** 舞台逻辑宽（与官方一致）。 */
+/**
+ * 舞台逻辑宽（与官方一致）。
+ */
 export const STAGE_WIDTH = 480;
 
-/** 舞台逻辑高。 */
+/**
+ * 舞台逻辑高。
+ */
 export const STAGE_HEIGHT = 360;
 
 /**
@@ -43,29 +47,45 @@ export function traceRoundedRect(
     context.closePath();
 }
 
-/** 把 0..1 的 RGBA 分量转成 CSS 颜色。 */
+/**
+ * 把 0..1 的 RGBA 分量转成 CSS 颜色。
+ */
 const cssColor = (color: readonly [number, number, number, number]): string => {
     const [red, green, blue, alpha] = color;
     return `rgba(${Math.round(red * 255)},${Math.round(green * 255)},${Math.round(blue * 255)},${alpha})`;
 };
 
-/** 舞台渲染器。 */
+/**
+ * 舞台渲染器。
+ */
 export class CanvasRenderer {
-    /** 渲染器类型（UI 显示用）。 */
+    /**
+     * 渲染器类型（UI 显示用）。
+     */
     public readonly kind = 'canvas2d' as const;
-    /** 主画布。 */
+    /**
+     * 主画布。
+     */
     private readonly canvas: HTMLCanvasElement;
-    /** 主上下文。 */
+    /**
+     * 主上下文。
+     */
     private readonly context: CanvasRenderingContext2D;
-    /** 累计画笔命令（直接重放到主画布，避免 ArkWeb 离屏合成问题）。 */
+    /**
+     * 累计画笔命令（直接重放到主画布，避免 ArkWeb 离屏合成问题）。
+     */
     private penHistory: Array<Frame['commands'][number]> = [];
-    /** 最近一帧的数据，颜色侦测用。 */
+    /**
+     * 最近一帧的数据，颜色侦测用。
+     */
     private lastFrame: Frame | null = null;
     private lastSkins: ProjectSkins | null = null;
     private lastOps: readonly RenderOp[] = [];
     private probeScene: CanvasRenderer | null = null;
     private probeMask: CanvasRenderer | null = null;
-    /** 当前 devicePixelRatio（画布物理尺寸按它放大）。 */
+    /**
+     * 当前 devicePixelRatio（画布物理尺寸按它放大）。
+     */
     private ratio = 1;
 
     /**
@@ -81,7 +101,9 @@ export class CanvasRenderer {
         this.resize();
     }
 
-    /** 按当前设备像素比重建画布，避免高分屏发虚。 */
+    /**
+     * 按当前设备像素比重建画布，避免高分屏发虚。
+     */
     public resize(): void {
         this.ratio = Math.min(window.devicePixelRatio || 1, 3);
         const width = Math.round(STAGE_WIDTH * this.ratio);
@@ -91,7 +113,9 @@ export class CanvasRenderer {
         this.context.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
     }
 
-    /** 清空画笔层。 */
+    /**
+     * 清空画笔层。
+     */
     public clearPen(): void {
         this.penHistory = [];
     }
@@ -196,12 +220,29 @@ export class CanvasRenderer {
                 continue;
             }
             if (second === 0) {
-                if (matches(scenePixels[index] ?? 0, scenePixels[index + 1] ?? 0, scenePixels[index + 2] ?? 0, first)) {
+                if (
+                    matches(
+                        scenePixels[index] ?? 0,
+                        scenePixels[index + 1] ?? 0,
+                        scenePixels[index + 2] ?? 0,
+                        first
+                    )
+                ) {
                     return true;
                 }
             } else if (
-                matches(maskPixels[index] ?? 0, maskPixels[index + 1] ?? 0, maskPixels[index + 2] ?? 0, first) &&
-                matches(scenePixels[index] ?? 0, scenePixels[index + 1] ?? 0, scenePixels[index + 2] ?? 0, second)
+                matches(
+                    maskPixels[index] ?? 0,
+                    maskPixels[index + 1] ?? 0,
+                    maskPixels[index + 2] ?? 0,
+                    first
+                ) &&
+                matches(
+                    scenePixels[index] ?? 0,
+                    scenePixels[index + 1] ?? 0,
+                    scenePixels[index + 2] ?? 0,
+                    second
+                )
             ) {
                 return true;
             }
@@ -209,7 +250,9 @@ export class CanvasRenderer {
         return false;
     }
 
-    /** 创建一个 480×360 的离屏侦测渲染器。 */
+    /**
+     * 创建一个 480×360 的离屏侦测渲染器。
+     */
     private createProbeRenderer(): CanvasRenderer {
         const canvas = document.createElement('canvas');
         canvas.width = STAGE_WIDTH;
@@ -223,7 +266,9 @@ export class CanvasRenderer {
         return renderer;
     }
 
-    /** 只画显示列表（不画画笔/气泡），用于颜色侦测。 */
+    /**
+     * 只画显示列表（不画画笔/气泡），用于颜色侦测。
+     */
     private drawProbe(
         _frame: Frame,
         skins: ProjectSkins,

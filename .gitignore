@@ -1,54 +1,38 @@
+# 依赖与构建产物
 node_modules/
-target/
-dist/
-build/
-build-output/
-*.log
-.DS_Store
-static/fetched/
 packages/*/node_modules/
 target/
+dist/
 packages/*/dist/
+build/
 packages/*/build/
 packages/*/playground/
 packages/*/locales/
 packages/*/types/
 packages/*/dist.js
-vendor/scratch/*/node_modules/
-target/
-vendor/scratch/*/dist/
-vendor/scratch/*/build/
-vendor/scratch/*/playground/
-vendor/scratch/*/locales/
-vendor/scratch/*/types/
-vendor/scratch/*/dist.js
-vendor/scratch/scratch-gui/.l10n-trimmed/
+*.log
+.DS_Store
+
+# 鸿蒙打包产物
 *.hap
 *.app
+
+# 本地签名与密钥：绝不入库
 signing.*.local.json
+.certs/
+
+# 工具链与本地产物
 .idea
-.env
-.env.toolchain
-.toolchain/
 .zcode
 .hvigor
 .openidea
-
-apps/host/ohos/entry/libs/
-apps/host/ohos/entry/src/main/resources/rawfile/
-apps/host/ohos/entry/oh_modules/
-apps/host/ohos/oh_modules/
-apps/host/ohos/**/build/
-apps/host/ohos/.hvigor/
-apps/host/ohos/build-profile.json5
-
-packages/scratch-link/ohos-net/runtime/runtime.linux-musl-*/
-packages/scratch-link/napi/*.so
-apps/host/ohos/build-profile*.local
-
-# signing:keygen 产物（含私钥，绝不入库）
-.certs/
+.env
+.env.toolchain
+.toolchain/
 /.pnpm-store/
+
+# 素材服务镜像：由宿主回环服务按需填充
+static/fetched/
 
 # wasm 核心由 scripts/sync-core-wasm.mts 生成
 apps/ui/public/wasm/

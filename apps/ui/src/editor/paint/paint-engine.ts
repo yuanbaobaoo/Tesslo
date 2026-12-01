@@ -3,7 +3,9 @@
 // 只做纯状态与决策，不碰 DOM / wasm：指针事件由 PaintEditor 翻译成这里的
 // 调用，返回值决定向 Rust 画板下发哪种操作。可被 node:test 直接单测。
 
-/** 画板工具（顺序与造型 tab 工具条一致）。 */
+/**
+ * 画板工具（顺序与造型 tab 工具条一致）。
+ */
 export type PaintTool =
     | 'select'
     | 'brush'
@@ -15,56 +17,98 @@ export type PaintTool =
     | 'fill'
     | 'eyedropper';
 
-/** 需要拖拽预览的形状工具。 */
+/**
+ * 需要拖拽预览的形状工具。
+ */
 export type ShapeTool = 'line' | 'rect' | 'ellipse';
 
-/** 画板坐标点。 */
+/**
+ * 画板坐标点。
+ */
 export interface PaintPoint {
-    /** X。 */
+    /**
+     * X。
+     */
     x: number;
-    /** Y。 */
+    /**
+     * Y。
+     */
     y: number;
 }
 
-/** 整数像素矩形（选区）。 */
+/**
+ * 整数像素矩形（选区）。
+ */
 export interface PaintRect {
-    /** X。 */
+    /**
+     * X。
+     */
     x: number;
-    /** Y。 */
+    /**
+     * Y。
+     */
     y: number;
-    /** 宽。 */
+    /**
+     * 宽。
+     */
     width: number;
-    /** 高。 */
+    /**
+     * 高。
+     */
     height: number;
 }
 
-/** 拖拽会话类型。 */
+/**
+ * 拖拽会话类型。
+ */
 export type DragKind = 'draw' | 'marquee' | 'move' | 'none';
 
-/** 拖拽结束的结论：告诉调用方发生了什么。 */
+/**
+ * 拖拽结束的结论：告诉调用方发生了什么。
+ */
 export interface DragResult {
-    /** 会话类型。 */
+    /**
+     * 会话类型。
+     */
     kind: DragKind;
-    /** marquee 结束时的选区；move 结束时是移动后的选区；其余为 null。 */
+    /**
+     * Marquee 结束时的选区；move 结束时是移动后的选区；其余为 null。
+     */
     rect: PaintRect | null;
-    /** 是否实际改动过像素（draw/move 为真，点击取消选区为假）。 */
+    /**
+     * 是否实际改动过像素（draw/move 为真，点击取消选区为假）。
+     */
     changed: boolean;
-    /** 拖拽起点（画板坐标）。 */
+    /**
+     * 拖拽起点（画板坐标）。
+     */
     from: PaintPoint;
-    /** 拖拽终点（画板坐标）。 */
+    /**
+     * 拖拽终点（画板坐标）。
+     */
     to: PaintPoint;
 }
 
-/** 重做栈上限（与 Rust 侧撤销快照同量级）。 */
+/**
+ * 重做栈上限（与 Rust 侧撤销快照同量级）。
+ */
 const REDO_LIMIT = 12;
 
-/** 画板导出交给宿主落盘的载荷（覆盖 PNG 或追加新造型）。 */
+/**
+ * 画板导出交给宿主落盘的载荷（覆盖 PNG 或追加新造型）。
+ */
 export interface PaintApplyPayload {
-    /** 画板导出的 PNG 字节。 */
+    /**
+     * 画板导出的 PNG 字节。
+     */
     bytes: ArrayBuffer;
-    /** true：覆盖 `md5ext` 指向的原素材；false：追加为新造型。 */
+    /**
+     * True：覆盖 `md5ext` 指向的原素材；false：追加为新造型。
+     */
     overwrite: boolean;
-    /** 覆盖模式下的原素材名；追加模式为空。 */
+    /**
+     * 覆盖模式下的原素材名；追加模式为空。
+     */
     md5ext?: string;
 }
 
@@ -74,23 +118,41 @@ export interface PaintApplyPayload {
  * 持有当前工具、拖拽会话与选区；重做栈存像素快照（Rust 只管撤销）。
  */
 export class PaintEngine {
-    /** 当前工具。 */
+    /**
+     * 当前工具。
+     */
     public tool: PaintTool = 'brush';
-    /** 上一个取色工具（吸管用完切回）。 */
+    /**
+     * 上一个取色工具（吸管用完切回）。
+     */
     public previousTool: PaintTool = 'brush';
-    /** 当前选区；null 表示没有。 */
+    /**
+     * 当前选区；null 表示没有。
+     */
     public selection: PaintRect | null = null;
-    /** 进行中的拖拽类型；'none' 表示空闲。 */
+    /**
+     * 进行中的拖拽类型；'none' 表示空闲。
+     */
     public dragKind: DragKind = 'none';
-    /** 是否在本次拖拽里改动过像素。 */
+    /**
+     * 是否在本次拖拽里改动过像素。
+     */
     public dragChanged = false;
-    /** 拖拽起点（画板坐标）。 */
+    /**
+     * 拖拽起点（画板坐标）。
+     */
     private dragStart: PaintPoint = {x: 0, y: 0};
-    /** 上一次事件点（画板坐标）。 */
+    /**
+     * 上一次事件点（画板坐标）。
+     */
     private dragLast: PaintPoint = {x: 0, y: 0};
-    /** move 会话已落盘的整数位移。 */
+    /**
+     * Move 会话已落盘的整数位移。
+     */
     private moveApplied: PaintPoint = {x: 0, y: 0};
-    /** TS 侧重做栈（像素快照，后进先出）。 */
+    /**
+     * TS 侧重做栈（像素快照，后进先出）。
+     */
     private redoStack: Uint8ClampedArray[] = [];
 
     /**
@@ -165,7 +227,7 @@ export class PaintEngine {
      * 推进拖拽。
      *
      * @param point - 画板坐标。
-     * @returns move 会话返回本次应平移的整数步长；其余返回 null。
+     * @returns Move 会话返回本次应平移的整数步长；其余返回 null。
      */
     public updateDrag(point: PaintPoint): PaintPoint | null {
         if (this.dragKind === 'none') {
@@ -204,14 +266,15 @@ export class PaintEngine {
             this.selection = rect.width >= 2 && rect.height >= 2 ? rect : null;
             rect = this.selection === null ? null : {...this.selection};
         } else if (kind === 'move') {
-            rect = this.selection === null
-                ? null
-                : {
-                    x: this.selection.x + this.moveApplied.x,
-                    y: this.selection.y + this.moveApplied.y,
-                    width: this.selection.width,
-                    height: this.selection.height
-                };
+            rect =
+                this.selection === null
+                    ? null
+                    : {
+                          x: this.selection.x + this.moveApplied.x,
+                          y: this.selection.y + this.moveApplied.y,
+                          width: this.selection.width,
+                          height: this.selection.height
+                      };
             this.selection = rect === null ? null : {...rect};
         }
         this.dragKind = 'none';
@@ -221,7 +284,7 @@ export class PaintEngine {
     /**
      * 取消进行中的拖拽（指针中断）。
      *
-     * @returns move 会话已落盘的位移，供调用方决定是否撤销半步；其余 null。
+     * @returns Move 会话已落盘的位移，供调用方决定是否撤销半步；其余 null。
      */
     public cancelDrag(): PaintPoint | null {
         if (this.dragKind === 'none') {
@@ -238,7 +301,9 @@ export class PaintEngine {
      * @returns 归一化矩形；不在 marquee 会话时返回 null。
      */
     public activeMarquee(): PaintRect | null {
-        return this.dragKind === 'marquee' ? this.normalizeRect(this.dragStart, this.dragLast) : null;
+        return this.dragKind === 'marquee'
+            ? this.normalizeRect(this.dragStart, this.dragLast)
+            : null;
     }
 
     /**
@@ -279,12 +344,16 @@ export class PaintEngine {
         return {...this.selection};
     }
 
-    /** 清掉选区（点击外部 / Esc / 删除后）。 */
+    /**
+     * 清掉选区（点击外部 / Esc / 删除后）。
+     */
     public clearSelection(): void {
         this.selection = null;
     }
 
-    /** 新增一笔绘制：TS 侧重做栈作废。 */
+    /**
+     * 新增一笔绘制：TS 侧重做栈作废。
+     */
     public clearRedo(): void {
         this.redoStack = [];
     }
@@ -310,7 +379,9 @@ export class PaintEngine {
         return this.redoStack.pop() ?? null;
     }
 
-    /** 重做栈是否为空。 */
+    /**
+     * 重做栈是否为空。
+     */
     public get redoEmpty(): boolean {
         return this.redoStack.length === 0;
     }
@@ -339,7 +410,7 @@ export class PaintEngine {
  * @returns 是否命中。
  */
 export const pointInRect = (point: PaintPoint, rect: PaintRect): boolean =>
-    point.x >= rect.x
-    && point.x < rect.x + rect.width
-    && point.y >= rect.y
-    && point.y < rect.y + rect.height;
+    point.x >= rect.x &&
+    point.x < rect.x + rect.width &&
+    point.y >= rect.y &&
+    point.y < rect.y + rect.height;

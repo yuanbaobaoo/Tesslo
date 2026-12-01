@@ -42,12 +42,16 @@ onBeforeUnmount(() => {
     player = null;
 });
 
-/** 绿旗。 */
+/**
+ * 绿旗。
+ */
 const start = (): void => {
     player?.start();
 };
 
-/** 停止。 */
+/**
+ * 停止。
+ */
 const stop = (): void => {
     player?.stop();
 };
@@ -82,10 +86,7 @@ const stop = (): void => {
                 </button>
             </div>
         </header>
-        <p
-            v-if="failure !== ''"
-            class="player-view__error"
-        >
+        <p v-if="failure !== ''" class="player-view__error">
             {{ failure }}
         </p>
         <div class="player-view__stage">

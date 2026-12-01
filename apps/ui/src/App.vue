@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {onMounted, ref, shallowRef} from 'vue';
 
-import {buildSb3} from '@tesslo/formats';
+import {buildSb3} from '@tesslo/runtime';
 import {
     desktopProjects,
     hostInfo,
@@ -14,14 +14,16 @@ import {
 } from '@tesslo/platform-adapter';
 
 import EditorView from './editor/EditorView.vue';
-import {fingerprintProject, readTess, sb3ToTess} from '@tesslo/formats';
+import {fingerprintProject, readTess, sb3ToTess} from '@tesslo/runtime';
 
 import LibraryView from './library/LibraryView.vue';
 import ProjectPage from './library/ProjectPage.vue';
 import PlayerView from './player/PlayerView.vue';
 import {AssetCache, mimeOf} from './stage/assets.ts';
 
-/** 当前打开的作品。 */
+/**
+ * 当前打开的作品。
+ */
 interface OpenProject {
     readonly id: string;
     readonly name: string;
@@ -79,7 +81,9 @@ const editorKey = ref(0);
 // 编辑器实例引用：自动保存时取舞台缩略图（与手动保存同一生成路径）
 const editorView = ref<InstanceType<typeof EditorView> | null>(null);
 
-/** 读取内置示例的 project.json。 */
+/**
+ * 读取内置示例的 project.json。
+ */
 const demoProject = async (): Promise<Record<string, unknown>> => {
     const response = await fetch(new URL('demo/project.json', document.baseURI));
     if (!response.ok) {
@@ -88,7 +92,9 @@ const demoProject = async (): Promise<Record<string, unknown>> => {
     return (await response.json()) as Record<string, unknown>;
 };
 
-/** 读取内置示例的素材字节。 */
+/**
+ * 读取内置示例的素材字节。
+ */
 const demoAsset = async (md5ext: string): Promise<ArrayBuffer> => {
     const response = await fetch(new URL(`demo/${md5ext}`, document.baseURI));
     if (!response.ok) {
@@ -128,7 +134,9 @@ const assetNames = (project: Record<string, unknown>): string[] => {
     return [...names];
 };
 
-/** 刷新作品库。 */
+/**
+ * 刷新作品库。
+ */
 const refresh = async (): Promise<void> => {
     if (host === null) {
         return;
@@ -144,7 +152,9 @@ const refresh = async (): Promise<void> => {
     }
 };
 
-/** 打开作品。 */
+/**
+ * 打开作品。
+ */
 const open = async (id: string): Promise<void> => {
     if (host === null) {
         return;
@@ -248,7 +258,9 @@ const importSb3 = async (file: File): Promise<void> => {
     }
 };
 
-/** 打开设备面板并通过宿主命令发现外设。 */
+/**
+ * 打开设备面板并通过宿主命令发现外设。
+ */
 const openDevices = async (): Promise<void> => {
     devicesOpen.value = true;
     devices.value = [];
@@ -284,20 +296,24 @@ const connectDevice = async (peripheralId: string): Promise<void> => {
     }
 };
 
-/** 关闭设备面板。 */
+/**
+ * 关闭设备面板。
+ */
 const closeDevices = (): void => {
     devicesOpen.value = false;
 };
 
-/** 格式化快照时间。 */
+/**
+ * 格式化快照时间。
+ */
 const formatTime = (iso: string): string => {
     const time = new Date(iso);
-    return Number.isNaN(time.getTime())
-        ? iso
-        : time.toLocaleString('zh-CN', {hour12: false});
+    return Number.isNaN(time.getTime()) ? iso : time.toLocaleString('zh-CN', {hour12: false});
 };
 
-/** 打开历史版本。 */
+/**
+ * 打开历史版本。
+ */
 const openHistory = async (): Promise<void> => {
     const project = current.value;
     if (host === null || project === null) {
@@ -333,7 +349,9 @@ const restoreSnapshot = async (snapshot: string): Promise<void> => {
     }
 };
 
-/** 删除作品。 */
+/**
+ * 删除作品。
+ */
 const remove = async (id: string): Promise<void> => {
     if (host === null) {
         return;
@@ -350,7 +368,9 @@ const remove = async (id: string): Promise<void> => {
     }
 };
 
-/** 收藏 / 取消收藏。 */
+/**
+ * 收藏 / 取消收藏。
+ */
 const favorite = async (id: string, value: boolean): Promise<void> => {
     if (host === null) {
         return;
@@ -378,7 +398,9 @@ const writeAsset = async (md5ext: string, bytes: ArrayBuffer): Promise<void> => 
     await host.writeAsset(project.id, md5ext, bytes);
 };
 
-/** 保存当前作品（编辑能力接入前保存的是原始工程）。 */
+/**
+ * 保存当前作品（编辑能力接入前保存的是原始工程）。
+ */
 const save = async (thumbnail: string | null = null): Promise<void> => {
     const project = current.value;
     if (host === null || project === null) {
@@ -401,7 +423,9 @@ const save = async (thumbnail: string | null = null): Promise<void> => {
     }
 };
 
-/** 导出 .sb3 到沙箱（文件对话框接入前先把产物落到项目目录）。 */
+/**
+ * 导出 .sb3 到沙箱（文件对话框接入前先把产物落到项目目录）。
+ */
 const exportSb3 = async (): Promise<void> => {
     const project = current.value;
     if (host === null || project === null) {
@@ -424,7 +448,9 @@ const exportSb3 = async (): Promise<void> => {
     }
 };
 
-/** ArrayBuffer → base64。 */
+/**
+ * ArrayBuffer → base64。
+ */
 const toBase64 = (bytes: ArrayBuffer): string => {
     const view = new Uint8Array(bytes);
     const chunks: string[] = [];
@@ -454,14 +480,21 @@ const exportHtml = async (): Promise<void> => {
         for (const link of document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')) {
             css += await (await fetch(link.href)).text();
         }
-        const wasm = await (await fetch(new URL('wasm/tesslo_core.wasm', document.baseURI))).arrayBuffer();
+        const wasm = await (
+            await fetch(new URL('wasm/tesslo_engine.wasm', document.baseURI))
+        ).arrayBuffer();
         const assets: Record<string, string> = {};
         for (const [name, bytes] of project.assets.entries()) {
             assets[name] = `data:${mimeOf(name)};base64,${toBase64(bytes)}`;
         }
-        const payload = JSON.stringify({name: project.name, projectJson: project.projectJson, assets});
+        const payload = JSON.stringify({
+            name: project.name,
+            projectJson: project.projectJson,
+            assets
+        });
         const closeScript = '</' + 'script>';
-        const escape = (text: string): string => text.split('</script').join('<\\/script');
+        // 拆开写，避免源码里出现字面量闭合标签（格式化器会转义它，lint 会报多余转义）
+        const escape = (text: string): string => text.split(closeScript).join('<\\/' + 'script');
         const html = `<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -498,7 +531,9 @@ const exportHtml = async (): Promise<void> => {
  *
  * @param projectJson - 新的工程 JSON。
  */
-/** 修改作品名称。 */
+/**
+ * 修改作品名称。
+ */
 const renameProject = async (name: string): Promise<void> => {
     const project = current.value;
     if (project === null || name === '' || name === project.name) {
@@ -550,7 +585,9 @@ const updateProject = (projectJson: string): void => {
     }, 1500);
 };
 
-/** 回到作品库（我的作品）。 */
+/**
+ * 回到作品库（我的作品）。
+ */
 const toLibrary = (): void => {
     view.value = 'library';
     void refresh();
@@ -611,16 +648,22 @@ const duplicate = async (id: string): Promise<void> => {
     }
 };
 
-/** 新建作品默认名：按时间生成（触摸端打字不便）。 */
+/**
+ * 新建作品默认名：按时间生成（触摸端打字不便）。
+ */
 const defaultProjectName = (): string =>
     `未命名作品 ${new Date().toLocaleString('zh-CN', {hour12: false})}`;
 
-/** 工具行 / 顶栏"创建"：直接新建并打开。 */
+/**
+ * 工具行 / 顶栏"创建"：直接新建并打开。
+ */
 const createDefault = async (): Promise<void> => {
     await create(defaultProjectName());
 };
 
-/** 打开关于弹层（应用名 / 版本 / 宿主信息）。 */
+/**
+ * 打开关于弹层（应用名 / 版本 / 宿主信息）。
+ */
 const openAbout = async (): Promise<void> => {
     aboutOpen.value = true;
     aboutInfo.value = null;
@@ -752,21 +795,12 @@ onMounted(async () => {
         @rename="renameProject"
         @back="toLibrary"
     />
-    <main
-        v-else
-        class="shell"
-    >
+    <main v-else class="shell">
         <p class="sidebar__error">
             {{ failure }}
         </p>
     </main>
-    <div
-        v-if="devicesOpen"
-        class="history-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label="设备"
-    >
+    <div v-if="devicesOpen" class="history-modal" role="dialog" aria-modal="true" aria-label="设备">
         <div class="history-modal__panel">
             <header class="history-modal__head">
                 <h2>设备</h2>
@@ -784,10 +818,7 @@ onMounted(async () => {
                 <span v-if="deviceConnectStatus"> · {{ deviceConnectStatus }}</span>
             </p>
             <ul class="history-modal__list">
-                <li
-                    v-for="device in devices"
-                    :key="device.peripheralId"
-                >
+                <li v-for="device in devices" :key="device.peripheralId">
                     <span class="history-modal__item">
                         <span>{{ device.name }}</span>
                         <span>{{ device.rssi ?? '—' }} dBm</span>
@@ -825,16 +856,11 @@ onMounted(async () => {
             <p class="history-modal__hint">
                 Tesslo 是一个兼容 Scratch 3 的积木编辑器（HarmonyOS 版）。
             </p>
-            <p
-                v-if="aboutInfo !== null"
-                class="history-modal__hint"
-            >
+            <p v-if="aboutInfo !== null" class="history-modal__hint">
                 宿主：{{ aboutInfo.name }} · 版本 {{ aboutInfo.version }} · 壳协议
                 {{ aboutInfo.protocol }}
             </p>
-            <p class="history-modal__hint">
-                Powered by Scratch。本应用与 Scratch 项目无隶属关系。
-            </p>
+            <p class="history-modal__hint">Powered by Scratch。本应用与 Scratch 项目无隶属关系。</p>
         </div>
     </div>
     <div
@@ -856,17 +882,11 @@ onMounted(async () => {
                     ✕
                 </button>
             </header>
-            <p
-                v-if="historyItems.length === 0"
-                class="history-modal__hint"
-            >
+            <p v-if="historyItems.length === 0" class="history-modal__hint">
                 还没有历史版本（每次保存会留一份快照）。
             </p>
             <ul class="history-modal__list">
-                <li
-                    v-for="item in historyItems"
-                    :key="item.id"
-                >
+                <li v-for="item in historyItems" :key="item.id">
                     <button
                         type="button"
                         class="history-modal__item"

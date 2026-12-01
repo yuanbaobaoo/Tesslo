@@ -1476,7 +1476,9 @@ button.sidebar__sound {
     min-width: 0;
     min-height: 0;
     overflow: hidden;
-    background: radial-gradient(circle, rgba(87, 94, 117, 0.18) 1px, transparent 1.5px) 0 0 / 1rem 1rem, var(--t-ui-white);
+    background:
+        radial-gradient(circle, rgba(87, 94, 117, 0.18) 1px, transparent 1.5px) 0 0 / 1rem 1rem,
+        var(--t-ui-white);
 }
 
 .scratch-workspace .block-canvas {
@@ -3079,7 +3081,7 @@ button.sidebar__sound {
 
 .tut-card__left-card::after,
 .tut-card__right-card::after {
-    content: "";
+    content: '';
     position: absolute;
     top: 0;
     left: 0;

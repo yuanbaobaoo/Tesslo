@@ -16,7 +16,9 @@ import {
 } from '../apps/ui/src/editor/sound/sound-engine.ts';
 import {md5Hex} from '../apps/ui/src/editor/sound/md5.ts';
 
-/** 单声道测试缓冲。 */
+/**
+ * 单声道测试缓冲。
+ */
 const mono = (samples: number[]): SoundBuffer => ({
     sampleRate: 48_000,
     channels: 1,
@@ -56,12 +58,20 @@ test('粘贴：无选区插到播放头，缺播放头贴到末尾，有选区�
     engine.playhead = 0.5;
     const inserted = engine.paste(buffer);
     assert.ok(inserted);
-    assert.deepEqual([...inserted.buffer.samples], [0.125, 0.25, 0.25, 0.5, 0.5, 0.75], '应插在播放头');
+    assert.deepEqual(
+        [...inserted.buffer.samples],
+        [0.125, 0.25, 0.25, 0.5, 0.5, 0.75],
+        '应插在播放头'
+    );
     engine.playhead = null;
     engine.clearSelection();
     const appended = engine.paste(buffer);
     assert.ok(appended);
-    assert.deepEqual([...appended.buffer.samples], [0.125, 0.25, 0.5, 0.75, 0.25, 0.5], '无播放头贴末尾');
+    assert.deepEqual(
+        [...appended.buffer.samples],
+        [0.125, 0.25, 0.5, 0.75, 0.25, 0.5],
+        '无播放头贴末尾'
+    );
     engine.setSelection(0.5, 1);
     const replaced = engine.paste(buffer);
     assert.ok(replaced);
@@ -122,7 +132,11 @@ test('撤销栈：切声音清栈但保留剪贴板', () => {
 });
 
 test('重采样与克隆：剪贴板跨采样率粘贴时插值', () => {
-    const buffer: SoundBuffer = {sampleRate: 44_100, channels: 1, samples: Float32Array.from([0, 1])};
+    const buffer: SoundBuffer = {
+        sampleRate: 44_100,
+        channels: 1,
+        samples: Float32Array.from([0, 1])
+    };
     const same = resampleToRate(buffer, 44_100);
     assert.equal(same.sampleRate, 44_100);
     assert.notEqual(same.samples, buffer.samples, '应返回拷贝');
@@ -138,11 +152,16 @@ test('faster/slower 后的选区换算与时长文案', () => {
     // 前半为选区：总长 10000 帧 → 选区 5000 帧 → 加快后 floor(5000/r) 帧。
     const previousFrames = 10_000;
     const region = {start: 0.5, end: 1};
-    const newRegionFrames = Math.floor((previousFrames / 2) / PITCH_RATIO);
+    const newRegionFrames = Math.floor(previousFrames / 2 / PITCH_RATIO);
     const nextFrames = previousFrames / 2 + newRegionFrames;
-    const adjusted = SoundEngine.adjustedRegion(previousFrames, nextFrames, region, newRegionFrames);
+    const adjusted = SoundEngine.adjustedRegion(
+        previousFrames,
+        nextFrames,
+        region,
+        newRegionFrames
+    );
     assert.ok(
-        Math.abs(adjusted.start - (previousFrames / 2) / nextFrames) < 1e-9,
+        Math.abs(adjusted.start - previousFrames / 2 / nextFrames) < 1e-9,
         '选区起点帧不变，比例按新总长换算'
     );
     assert.ok(Math.abs(adjusted.end - 1) < 1e-9, '选区终点应贴到末尾');

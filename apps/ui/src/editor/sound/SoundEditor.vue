@@ -13,35 +13,61 @@ import {
 import {SoundEffectKind, SoundWasm} from './audio-wasm.ts';
 import {md5Hex} from './md5.ts';
 
-/** 波形柱数量（与原型 wave bars 同量级）。 */
+/**
+ * 波形柱数量（与原型 wave bars 同量级）。
+ */
 const BAR_COUNT = 80;
-/** 官方 RMS 分块大小（`audio-util.js` `computeChunkedRMS`）。 */
+/**
+ * 官方 RMS 分块大小（`audio-util.js` `computeChunkedRMS`）。
+ */
 const RMS_CHUNK = 1024;
-/** 官方 RMS 缩放（`computeRMS` 默认 scaling）。 */
+/**
+ * 官方 RMS 缩放（`computeRMS` 默认 scaling）。
+ */
 const RMS_SCALING = 0.55;
-/** 官方最大 RMS（`sound-editor.jsx` `MAX_RMS`）。 */
+/**
+ * 官方最大 RMS（`sound-editor.jsx` `MAX_RMS`）。
+ */
 const MAX_RMS = 1.2;
-/** 拖拽超过该像素距离才算选区，否则是点击设播放头。 */
+/**
+ * 拖拽超过该像素距离才算选区，否则是点击设播放头。
+ */
 const DRAG_THRESHOLD_PX = 3;
 
-/** 声音列表条目（父组件按选中目标派生）。 */
+/**
+ * 声音列表条目（父组件按选中目标派生）。
+ */
 interface SoundEntry {
-    /** 声音名。 */
+    /**
+     * 声音名。
+     */
     name: string;
-    /** 素材键。 */
+    /**
+     * 素材键。
+     */
     md5ext: string;
 }
 
 const props = defineProps<{
-    /** 当前目标的声音列表。 */
+    /**
+     * 当前目标的声音列表。
+     */
     sounds: ReadonlyArray<SoundEntry>;
-    /** 当前编辑的声音下标。 */
+    /**
+     * 当前编辑的声音下标。
+     */
     currentIndex: number;
-    /** 素材缓存。 */
+    /**
+     * 素材缓存。
+     */
     assets: AssetCache;
-    /** 取运行时实例（Rust WAV 解码挂在 Player 上）。 */
+    /**
+     * 取运行时实例（Rust WAV 解码挂在 Player 上）。
+     */
     getPlayer: () => Player | null;
-    /** 宿主写素材；缺省时只改内存缓存。 */
+    /**
+     * 宿主写素材；缺省时只改内存缓存。
+     */
     writeAsset?: (md5ext: string, bytes: ArrayBuffer) => Promise<void>;
 }>();
 
@@ -89,10 +115,14 @@ const durations = ref<Record<string, number>>({});
 // 波形柱容器（指针换算与覆盖层定位的坐标系）
 const barsBox = ref<HTMLElement | null>(null);
 
-/** 当前声音条目。 */
+/**
+ * 当前声音条目。
+ */
 const currentSound = computed<SoundEntry | undefined>(() => props.sounds[props.currentIndex]);
 
-/** 当前声音总时长（秒）。 */
+/**
+ * 当前声音总时长（秒）。
+ */
 const totalDuration = computed(() => {
     const buffer = currentBuffer.value;
     if (buffer === null || buffer.sampleRate === 0) {
@@ -101,7 +131,9 @@ const totalDuration = computed(() => {
     return buffer.samples.length / buffer.channels / buffer.sampleRate;
 });
 
-/** 当前时间文案（右上角 `0:00 / 0:00`）。 */
+/**
+ * 当前时间文案（右上角 `0:00 / 0:00`）。
+ */
 const timeLabel = computed(() => {
     if (status.value !== '') {
         return status.value;
@@ -110,16 +142,22 @@ const timeLabel = computed(() => {
     return `${formatDuration(fraction * totalDuration.value)} / ${formatDuration(totalDuration.value)}`;
 });
 
-/** 列表底部计数文案。 */
+/**
+ * 列表底部计数文案。
+ */
 const soundCount = computed(() => `${props.sounds.length} 个声音`);
 
-/** 列表条目的时长文案。 */
+/**
+ * 列表条目的时长文案。
+ */
 const durationOf = (md5ext: string): string => {
     const seconds = durations.value[md5ext];
     return seconds === undefined ? '0:00' : formatDuration(seconds);
 };
 
-/** 官方图标地址（撤销/重做沿用画板的图标）。 */
+/**
+ * 官方图标地址（撤销/重做沿用画板的图标）。
+ */
 const iconUrl = (name: string): string => new URL(`icons/paint/${name}`, document.baseURI).href;
 
 /**
@@ -145,8 +183,8 @@ const computeBars = (buffer: SoundBuffer): number[] => {
     const bars: number[] = [];
     for (let bar = 0; bar < BAR_COUNT; bar += 1) {
         // 每根柱对应一段采样；按官方 chunkSize 再切块求 RMS，取块最大值。
-        const from = Math.floor(bar * frames / BAR_COUNT);
-        const to = Math.max(from + 1, Math.floor((bar + 1) * frames / BAR_COUNT));
+        const from = Math.floor((bar * frames) / BAR_COUNT);
+        const to = Math.max(from + 1, Math.floor(((bar + 1) * frames) / BAR_COUNT));
         let level = 0;
         for (let start = from; start < to; start += RMS_CHUNK) {
             let sum = 0;
@@ -163,7 +201,7 @@ const computeBars = (buffer: SoundBuffer): number[] => {
                 level = Math.max(level, Math.sqrt(Math.sqrt(sum / count) / RMS_SCALING));
             }
         }
-        bars.push(Math.round(Math.min(level, MAX_RMS) / MAX_RMS * 100));
+        bars.push(Math.round((Math.min(level, MAX_RMS) / MAX_RMS) * 100));
     }
     return bars;
 };
@@ -234,7 +272,9 @@ const tickPlayhead = (): void => {
     if (context === null || playback.duration <= 0) {
         return;
     }
-    const progress = (context.currentTime - playback.startedAt) / Math.max(0.001, (playback.to - playback.from) * playback.duration);
+    const progress =
+        (context.currentTime - playback.startedAt) /
+        Math.max(0.001, (playback.to - playback.from) * playback.duration);
     if (progress >= 1) {
         return;
     }
@@ -282,7 +322,9 @@ const startPlayback = (from: number, to: number): void => {
     playback.frame = requestAnimationFrame(tickPlayhead);
 };
 
-/** 停止预览播放。 */
+/**
+ * 停止预览播放。
+ */
 const stopPlayback = (): void => {
     cancelAnimationFrame(playback.frame);
     if (playback.source !== null) {
@@ -311,7 +353,9 @@ const playSelected = (): void => {
     startPlayback(region.start, region.end);
 };
 
-/** 重放按钮：从头播放。 */
+/**
+ * 重放按钮：从头播放。
+ */
 const replaySelected = (): void => {
     startPlayback(0, engine.selection?.end ?? 1);
 };
@@ -376,11 +420,11 @@ let wasmInstance: Promise<SoundWasm | null> | null = null;
 /**
  * 拉取声音编辑 wasm（懒加载，失败置状态提示）。
  *
- * @returns wasm 会话；不可用时为 null。
+ * @returns Wasm 会话；不可用时为 null。
  */
 const loadWasm = (): Promise<SoundWasm | null> => {
     if (wasmInstance === null) {
-        wasmInstance = SoundWasm.load(new URL('wasm/tesslo_audio.wasm', document.baseURI).href);
+        wasmInstance = SoundWasm.load(new URL('wasm/tesslo_engine.wasm', document.baseURI).href);
     }
     return wasmInstance;
 };
@@ -454,9 +498,15 @@ const runEffect = async (kind: SoundEffectKind): Promise<void> => {
     // 官方：效果后保留选区；faster/slower 的选区时长按速率换算。
     if (engine.selection !== null) {
         if (kind === SoundEffectKind.faster || kind === SoundEffectKind.slower) {
-            const rate = kind === SoundEffectKind.faster ? 1.259_921_049_894_873_2 : 1 / 1.259_921_049_894_873_2;
+            const rate =
+                kind === SoundEffectKind.faster
+                    ? 1.259_921_049_894_873_2
+                    : 1 / 1.259_921_049_894_873_2;
             const adjusted = SoundEngine.adjustedRegion(
-                previousFrames, nextFrames, region, Math.floor((region.end - region.start) * previousFrames / rate)
+                previousFrames,
+                nextFrames,
+                region,
+                Math.floor(((region.end - region.start) * previousFrames) / rate)
             );
             engine.setSelection(adjusted.start, adjusted.end);
         }
@@ -465,7 +515,9 @@ const runEffect = async (kind: SoundEffectKind): Promise<void> => {
     syncFromEngine();
 };
 
-/** 复制按钮：选区（无选区整段）进会话剪贴板。 */
+/**
+ * 复制按钮：选区（无选区整段）进会话剪贴板。
+ */
 const copySelection = (): void => {
     if (currentBuffer.value === null) {
         return;
@@ -474,7 +526,9 @@ const copySelection = (): void => {
     syncFromEngine();
 };
 
-/** 粘贴按钮：播放头插入或替换选区。 */
+/**
+ * 粘贴按钮：播放头插入或替换选区。
+ */
 const pasteClipboard = (): void => {
     const buffer = currentBuffer.value;
     if (buffer === null) {
@@ -488,7 +542,9 @@ const pasteClipboard = (): void => {
     syncFromEngine();
 };
 
-/** 删除按钮：删除选区。 */
+/**
+ * 删除按钮：删除选区。
+ */
 const deleteSelection = (): void => {
     const buffer = currentBuffer.value;
     if (buffer === null) {
@@ -502,7 +558,9 @@ const deleteSelection = (): void => {
     syncFromEngine();
 };
 
-/** 撤销按钮。 */
+/**
+ * 撤销按钮。
+ */
 const undoSound = (): void => {
     const buffer = currentBuffer.value;
     if (buffer === null) {
@@ -515,7 +573,9 @@ const undoSound = (): void => {
     syncFromEngine();
 };
 
-/** 重做按钮。 */
+/**
+ * 重做按钮。
+ */
 const redoSound = (): void => {
     const buffer = currentBuffer.value;
     if (buffer === null) {
@@ -612,14 +672,16 @@ const onVolumeInput = (): void => {
 };
 
 /**
- * 声音键盘：Esc 取选区，Delete 删选区，Ctrl/Cmd+Z（±Shift）走声音撤销，
- * Ctrl/Cmd+C/V 走复制/粘贴（官方 sound-editor 的快捷键）。
+ * 声音键盘：Esc 取选区，Delete 删选区，Ctrl/Cmd+Z（±Shift）走声音撤销， Ctrl/Cmd+C/V 走复制/粘贴（官方 sound-editor 的快捷键）。
  *
  * @param event - 键盘事件。
  */
 const onSoundKey = (event: KeyboardEvent): void => {
     const target = event.target as HTMLElement | null;
-    if (target !== null && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) {
+    if (
+        target !== null &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')
+    ) {
         return;
     }
     if (event.key === 'Escape') {
@@ -706,31 +768,40 @@ const loadCurrent = async (): Promise<void> => {
     }
 };
 
-watch(() => currentSound.value?.md5ext, () => {
-    void loadCurrent();
-}, {immediate: true});
+watch(
+    () => currentSound.value?.md5ext,
+    () => {
+        void loadCurrent();
+    },
+    {immediate: true}
+);
 
-watch(() => props.sounds.map(sound => sound.md5ext).join('|'), () => {
-    // 列表时长懒解码；缓存命中的直接出时长。
-    void (async () => {
-        for (const sound of props.sounds) {
-            if (durations.value[sound.md5ext] !== undefined) {
-                continue;
-            }
-            try {
-                const buffer = await loadBuffer(sound.md5ext);
-                if (buffer !== null) {
-                    durations.value = {
-                        ...durations.value,
-                        [sound.md5ext]: buffer.samples.length / buffer.channels / buffer.sampleRate
-                    };
+watch(
+    () => props.sounds.map(sound => sound.md5ext).join('|'),
+    () => {
+        // 列表时长懒解码；缓存命中的直接出时长。
+        void (async () => {
+            for (const sound of props.sounds) {
+                if (durations.value[sound.md5ext] !== undefined) {
+                    continue;
                 }
-            } catch {
-                // 解码失败保持 0:00 占位。
+                try {
+                    const buffer = await loadBuffer(sound.md5ext);
+                    if (buffer !== null) {
+                        durations.value = {
+                            ...durations.value,
+                            [sound.md5ext]:
+                                buffer.samples.length / buffer.channels / buffer.sampleRate
+                        };
+                    }
+                } catch {
+                    // 解码失败保持 0:00 占位。
+                }
             }
-        }
-    })();
-}, {immediate: true});
+        })();
+    },
+    {immediate: true}
+);
 </script>
 
 <template>
@@ -754,7 +825,10 @@ watch(() => props.sounds.map(sound => sound.md5ext).join('|'), () => {
             >
                 <button
                     type="button"
-                    :class="['scratch-asset-item', {'scratch-asset-item--active': index === currentIndex}]"
+                    :class="[
+                        'scratch-asset-item',
+                        {'scratch-asset-item--active': index === currentIndex}
+                    ]"
                     @click="emit('select-sound', index)"
                 >
                     <span>♪</span>
@@ -778,38 +852,21 @@ watch(() => props.sounds.map(sound => sound.md5ext).join('|'), () => {
                     ×
                 </button>
             </div>
-            <p
-                v-if="sounds.length === 0"
-                class="scratch-asset-empty"
-            >
-                还没有声音
-            </p>
+            <p v-if="sounds.length === 0" class="scratch-asset-empty">还没有声音</p>
             <div class="sound-list__foot">
                 {{ soundCount }}
             </div>
         </aside>
         <div class="scratch-sound-editor">
             <div class="scratch-sound-toolbar">
-                <button
-                    type="button"
-                    :disabled="currentBuffer === null"
-                    @click="playSelected"
-                >
+                <button type="button" :disabled="currentBuffer === null" @click="playSelected">
                     {{ playing ? '停止' : '播放' }}
                 </button>
-                <button
-                    type="button"
-                    :disabled="currentBuffer === null"
-                    @click="replaySelected"
-                >
+                <button type="button" :disabled="currentBuffer === null" @click="replaySelected">
                     重放
                 </button>
                 <span class="scratch-sound-divider" />
-                <button
-                    type="button"
-                    :disabled="currentBuffer === null"
-                    @click="copySelection"
-                >
+                <button type="button" :disabled="currentBuffer === null" @click="copySelection">
                     复制
                 </button>
                 <button
@@ -886,11 +943,7 @@ watch(() => props.sounds.map(sound => sound.md5ext).join('|'), () => {
                         :disabled="!undoAvailable"
                         @click="undoSound"
                     >
-                        <img
-                            class="scratch-paint-tool__icon"
-                            :src="iconUrl('undo.svg')"
-                            alt=""
-                        >
+                        <img class="scratch-paint-tool__icon" :src="iconUrl('undo.svg')" alt="" />
                     </button>
                     <button
                         type="button"
@@ -900,11 +953,7 @@ watch(() => props.sounds.map(sound => sound.md5ext).join('|'), () => {
                         :disabled="!redoAvailable"
                         @click="redoSound"
                     >
-                        <img
-                            class="scratch-paint-tool__icon"
-                            :src="iconUrl('redo.svg')"
-                            alt=""
-                        >
+                        <img class="scratch-paint-tool__icon" :src="iconUrl('redo.svg')" alt="" />
                     </button>
                 </span>
             </div>
@@ -920,10 +969,7 @@ watch(() => props.sounds.map(sound => sound.md5ext).join('|'), () => {
                 @pointerup="onWavePointerUp"
                 @pointercancel="onWavePointerUp"
             >
-                <div
-                    ref="barsBox"
-                    class="scratch-waveform__bars"
-                >
+                <div ref="barsBox" class="scratch-waveform__bars">
                     <span
                         v-for="(height, index) in waveform"
                         :key="index"
@@ -939,7 +985,10 @@ watch(() => props.sounds.map(sound => sound.md5ext).join('|'), () => {
                     />
                     <div
                         class="scratch-waveform__playhead"
-                        :style="{left: `${(playheadFraction ?? 0) * 100}%`, display: playheadFraction === null ? 'none' : 'block'}"
+                        :style="{
+                            left: `${(playheadFraction ?? 0) * 100}%`,
+                            display: playheadFraction === null ? 'none' : 'block'
+                        }"
                     />
                 </div>
             </div>
@@ -960,7 +1009,7 @@ watch(() => props.sounds.map(sound => sound.md5ext).join('|'), () => {
                     min="0"
                     max="100"
                     @input="onVolumeInput"
-                >
+                />
             </div>
         </div>
     </section>

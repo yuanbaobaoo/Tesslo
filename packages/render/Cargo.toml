@@ -1,9 +1,0 @@
-[package]
-name = "tesslo-render"
-version.workspace = true
-edition.workspace = true
-license.workspace = true
-description = "Tesslo 渲染器：drawable 账本、图层顺序、变换与命中测试"
-
-[dependencies]
-tesslo-core = { path = "../core" }
