@@ -5,6 +5,7 @@ import type {BlockElement} from '@tesslo/runtime';
 
 import {Player, type PlayerState} from '../stage/player.ts';
 import BlockCanvas from './BlockCanvas.vue';
+import BlockPreview from './BlockPreview.vue';
 import {mimeOf, type AssetCache} from '../stage/assets.ts';
 import {
     libraryAssetUrl,
@@ -158,6 +159,22 @@ const targets = computed(() => working.value.targets.map((target, index) => ({
     isStage: target.isStage === true,
     visible: target.visible !== false
 })));
+
+/** 打开的菜单（文件/编辑）。 */
+const openMenu = ref<'file' | 'edit' | null>(null);
+
+/**
+ * 切换菜单。
+ *
+ * @param menu - 菜单名。
+ */
+const toggleMenu = (menu: 'file' | 'edit'): void => {
+    openMenu.value = openMenu.value === menu ? null : menu;
+};
+
+const closeMenu = (): void => {
+    openMenu.value = null;
+};
 
 /** 角色卡片缩略图（目标 key → blob URL）。 */
 const spriteThumbs = ref<Record<string, string>>({});
@@ -438,21 +455,74 @@ const soundEntries = computed<PaletteEntry[]>(() => {
     ];
 });
 
-/** 调色板：静态分组 + 当前目标的声音/变量。 */
-const palette = computed<readonly PaletteGroup[]>(() => [
-    ...staticPalette,
-    {
+/** 调色板：按 Scratch 顺序（运动/外观/声音/事件/控制/侦测/运算/变量/画笔）。 */
+const palette = computed<readonly PaletteGroup[]>(() => {
+    const sound: PaletteGroup = {
         name: '声音',
         entries: soundEntries.value,
         hint: soundEntries.value.length === 0 ? '该角色没有声音' : undefined
-    },
-    {
+    };
+    const variable: PaletteGroup = {
         name: '变量',
         action: 'variable',
         entries: variableEntries.value,
         hint: variableEntries.value.length === 0 ? '还没有变量' : undefined
+    };
+    const pen = staticPalette.filter(group => group.name === '画笔');
+    const rest = staticPalette.filter(group => group.name !== '画笔');
+    return [...rest.slice(0, 2), sound, ...rest.slice(2), variable, ...pen];
+});
+
+/** 调色板积木的 Rust 布局预览（key = 分类:opcode）。 */
+const palettePreviews = ref<Record<string, readonly BlockElement[]>>({});
+
+/**
+ * 为调色板每一项生成真实积木形状的布局。
+ */
+const refreshPalettePreviews = (): void => {
+    if (player === null) {
+        return;
     }
-]);
+    const next: Record<string, readonly BlockElement[]> = {};
+    for (const group of palette.value) {
+        for (const entry of group.entries) {
+            if (entry.reporter === true) {
+                continue;
+            }
+            const id = 'preview-block';
+            const block: Record<string, unknown> = {
+                opcode: entry.opcode,
+                next: null,
+                parent: null,
+                inputs: JSON.parse(JSON.stringify(entry.inputs)) as Record<string, unknown>,
+                fields: {},
+                shadow: false,
+                topLevel: true,
+                x: 0,
+                y: 0
+            };
+            const blocks: Record<string, unknown> = {[id]: block};
+            if (entry.menu !== undefined) {
+                const menuId = 'preview-menu';
+                (block['inputs'] as Record<string, unknown>)[entry.menu.input] = [1, menuId];
+                blocks[menuId] = {
+                    opcode: entry.menu.opcode,
+                    next: null,
+                    parent: id,
+                    inputs: {},
+                    fields: {[entry.menu.field]: [entry.menu.value, null]},
+                    shadow: true
+                };
+            }
+            try {
+                next[`${group.name}:${entry.opcode}`] = player.layoutBlocks(JSON.stringify(blocks));
+            } catch {
+                // 布局失败时回退到文字按钮
+            }
+        }
+    }
+    palettePreviews.value = next;
+};
 
 /** 分类颜色（Scratch 分类色）。 */
 const CATEGORY_COLORS: Readonly<Record<string, string>> = {
@@ -472,7 +542,6 @@ const categoryColor = (name: string): string => CATEGORY_COLORS[name] ?? '#855cd
 
 /** 积木调色板滚动容器。 */
 const paletteScroll = ref<HTMLElement | null>(null);
-
 /**
  * 跳到分类。
  *
@@ -514,6 +583,7 @@ const refreshBlocks = (): void => {
 };
 
 watch(selectedBlocksJson, refreshBlocks);
+watch(palette, refreshPalettePreviews, {deep: true});
 
 // 切换目标时清掉积木选择。
 watch(() => working.value.targets, () => {
@@ -913,6 +983,7 @@ const savePaint = async (): Promise<void> => {
 
 onMounted(async () => {
     window.addEventListener('keydown', onStageKey);
+    window.addEventListener('pointerdown', closeMenu);
     void refreshSpriteThumbs();
     const firstSprite = working.value.targets.findIndex(target => target.isStage !== true);
     selectedIndex.value = firstSprite >= 0 ? firstSprite : 0;
@@ -928,6 +999,7 @@ onMounted(async () => {
         await player.load(props.projectJson, props.assets);
         player.start();
         refreshBlocks();
+        refreshPalettePreviews();
     } catch (cause) {
         failure.value = cause instanceof Error ? cause.message : String(cause);
     }
@@ -2060,33 +2132,77 @@ const switchCostume = (event: Event): void => {
         <header class="scratch-menu-bar">
             <div class="scratch-menu-bar__left">
                 <span class="scratch-logo">TESSLO</span>
+                <div class="scratch-menu-dropdown">
+                    <button
+                        type="button"
+                        class="scratch-menu-item"
+                        :aria-expanded="openMenu === 'file'"
+                        @click.stop="toggleMenu('file')"
+                    >
+                        文件
+                    </button>
+                    <div
+                        v-if="openMenu === 'file'"
+                        class="scratch-menu-popup"
+                        @click.stop
+                    >
+                        <button
+                            type="button"
+                            :disabled="!props.canSave"
+                            @click="save(); closeMenu()"
+                        >
+                            保存
+                        </button>
+                        <button
+                            type="button"
+                            :disabled="!props.canSave"
+                            @click="emit('export'); closeMenu()"
+                        >
+                            导出 .sb3
+                        </button>
+                        <button
+                            type="button"
+                            @click="emit('exportHtml'); closeMenu()"
+                        >
+                            导出 HTML
+                        </button>
+                        <button
+                            type="button"
+                            @click="emit('back'); closeMenu()"
+                        >
+                            作品库
+                        </button>
+                    </div>
+                </div>
+                <div class="scratch-menu-dropdown">
+                    <button
+                        type="button"
+                        class="scratch-menu-item"
+                        :aria-expanded="openMenu === 'edit'"
+                        @click.stop="toggleMenu('edit')"
+                    >
+                        编辑
+                    </button>
+                    <div
+                        v-if="openMenu === 'edit'"
+                        class="scratch-menu-popup"
+                        @click.stop
+                    >
+                        <button
+                            type="button"
+                            :disabled="history.length === 0"
+                            @click="undo(); closeMenu()"
+                        >
+                            撤销
+                        </button>
+                    </div>
+                </div>
                 <button
                     type="button"
                     class="scratch-menu-item"
-                    @click="save"
+                    @click="emit('devices')"
                 >
-                    保存
-                </button>
-                <button
-                    type="button"
-                    class="scratch-menu-item"
-                    @click="emit('export')"
-                >
-                    导出
-                </button>
-                <button
-                    type="button"
-                    class="scratch-menu-item"
-                    @click="emit('exportHtml')"
-                >
-                    HTML
-                </button>
-                <button
-                    type="button"
-                    class="scratch-menu-item"
-                    @click="undo"
-                >
-                    撤销
+                    设备
                 </button>
             </div>
             <div class="scratch-menu-bar__title">
@@ -2100,13 +2216,6 @@ const switchCostume = (event: Event): void => {
                     @click="emit('history')"
                 >
                     历史
-                </button>
-                <button
-                    type="button"
-                    class="scratch-menu-item"
-                    @click="emit('devices')"
-                >
-                    设备
                 </button>
                 <button
                     type="button"
@@ -2199,11 +2308,17 @@ const switchCostume = (event: Event): void => {
                                 v-for="entry in group.entries"
                                 :key="entry.opcode"
                                 type="button"
-                                class="scratch-block"
-                                :style="{ backgroundColor: entry.color }"
+                                :class="['scratch-block', {'scratch-block--preview': palettePreviews[`${group.name}:${entry.opcode}`] !== undefined}]"
+                                :style="palettePreviews[`${group.name}:${entry.opcode}`] === undefined ? {backgroundColor: entry.color} : undefined"
                                 @click="addBlock(entry)"
                             >
-                                {{ entry.label }}
+                                <BlockPreview
+                                    v-if="palettePreviews[`${group.name}:${entry.opcode}`] !== undefined"
+                                    :elements="palettePreviews[`${group.name}:${entry.opcode}`] ?? []"
+                                />
+                                <template v-else>
+                                    {{ entry.label }}
+                                </template>
                             </button>
                         </section>
                     </div>
@@ -2424,9 +2539,6 @@ const switchCostume = (event: Event): void => {
                         >
                             <span aria-hidden="true">■</span>
                         </button>
-                        <span class="scratch-stage-header__state">
-                            {{ state.running ? '运行中' : '已停止' }}
-                        </span>
                     </div>
                     <div class="scratch-stage-header__right">
                         <button

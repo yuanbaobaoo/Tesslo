@@ -2103,3 +2103,65 @@ button.sidebar__sound {
 .scratch-sprite-add:hover {
     background: var(--t-ui-secondary);
 }
+
+.scratch-block--preview {
+    min-height: 0;
+    padding: 0;
+    background: transparent !important;
+    box-shadow: none;
+    overflow: visible;
+}
+
+.scratch-block--preview::before,
+.scratch-block--preview::after {
+    display: none;
+}
+
+.block-preview {
+    display: block;
+    width: auto;
+    max-width: 100%;
+    height: auto;
+    font-family: var(--t-font-family);
+    overflow: visible;
+}
+
+.scratch-menu-dropdown {
+    position: relative;
+}
+
+.scratch-menu-popup {
+    position: absolute;
+    top: 2.25rem;
+    left: 0;
+    z-index: 40;
+    display: flex;
+    flex-direction: column;
+    min-width: 10rem;
+    padding: 0.25rem;
+    border: 1px solid var(--t-ui-black-transparent);
+    border-radius: 0.375rem;
+    background: var(--t-ui-white);
+    box-shadow: var(--t-shadow-pop);
+}
+
+.scratch-menu-popup button {
+    padding: 0.5rem 0.625rem;
+    border: 0;
+    border-radius: 0.25rem;
+    background: transparent;
+    color: var(--t-text-primary);
+    font: inherit;
+    font-size: 0.75rem;
+    text-align: left;
+    cursor: pointer;
+}
+
+.scratch-menu-popup button:hover:not(:disabled) {
+    background: var(--t-ui-secondary);
+}
+
+.scratch-menu-popup button:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
