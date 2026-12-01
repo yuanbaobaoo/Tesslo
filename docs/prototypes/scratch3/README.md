@@ -25,7 +25,7 @@ python3 -m http.server 8123
 | 小猫、狗、球、苹果、蝴蝶、恐龙、幽灵、机器人、Abby、鸭子、企鹅、独角兽等 | `scratch-gui` 官方素材库（本仓库 `apps/ui/public/library`） |
 | 背景 Arctic / Blue Sky / Basketball / Beach Malibu / Bedroom 等 | 同上 |
 | 绿旗、停止、全屏、加速、代码/造型/声音 tab 图标 | `scratch-gui` 官方 SVG（从 git 历史恢复） |
-| 积木凹凸/帽子/C 形轮廓 | `shapes.js` 按 Scratch 的 4px 圆角、20px 凹槽、4px 下凸绘制 SVG |
+| 积木凹凸/帽子/C 形轮廓 | 按 Scratch 的 4px 圆角、20px 凹槽、4px 下凸用 CSS 绘制 |
 | 字体/颜色/尺寸 | `scratch-gui` 的 `colors.css` + `units.css` |
 
 ## 页面
@@ -64,4 +64,4 @@ python3 build_standalone.py   # 修改 source.html 后重新生成 index.html
 2. 菜单栏、tab、分类栏、调色板、舞台、角色面板的尺寸与层级
 3. 造型/声音页布局（画板工具条、波形区域）
 4. 素材库、作品详情、我的作品是否保留/调整
-5. 积木已用 SVG 补了凹凸/C 形；是否还需要做到 scratch-blocks 的逐像素（含文字基线、输入槽尺寸）
+5. 积木已按 Scratch 尺寸补了凹凸/C 形；是否还需要做到 scratch-blocks 的逐像素（含文字基线、输入槽尺寸）
