@@ -1751,6 +1751,16 @@ button.sidebar__sound {
     touch-action: none;
 }
 
+/* 气泡/画笔覆盖画布：Player 会把 .stage-panel__overlay 追加进舞台容器，
+   编辑器侧也要按播放器的规则浮在主画布上（对齐 .stage-panel__canvas 规则）。 */
+.scratch-stage .stage-panel__overlay {
+    position: absolute;
+    inset: 0;
+    aspect-ratio: auto;
+    background: transparent;
+    pointer-events: none;
+}
+
 .scratch-stage--fullscreen {
     position: fixed;
     inset: 0;

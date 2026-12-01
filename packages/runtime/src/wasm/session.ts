@@ -695,17 +695,23 @@ export class CoreSession {
     /**
      * 回答「询问并等待」：唤醒等待中的线程。
      *
+     * 空回答也要提交：`tesslo_alloc` 约定 0 长度返回空指针，这里改申请
+     * 1 字节并按 0 长度传给 `tesslo_answer`，保证空串同样唤醒线程。
+     *
      * @param text - 回答文本。
      */
     setAnswer(text: string): void {
         const bytes = new TextEncoder().encode(text);
-        const pointer = this.exports.tesslo_alloc(bytes.length);
+        const length = Math.max(bytes.length, 1);
+        const pointer = this.exports.tesslo_alloc(length);
         if (pointer === 0) {
             throw new CoreError('核心分配内存失败', 1);
         }
-        new Uint8Array(this.exports.memory.buffer, pointer, bytes.length).set(bytes);
+        if (bytes.length > 0) {
+            new Uint8Array(this.exports.memory.buffer, pointer, bytes.length).set(bytes);
+        }
         const code = this.exports.tesslo_answer(pointer, bytes.length);
-        this.exports.tesslo_free(pointer, bytes.length);
+        this.exports.tesslo_free(pointer, length);
         if (code !== 0) {
             throw new CoreError(`回答失败（返回码 ${code}）`, code);
         }

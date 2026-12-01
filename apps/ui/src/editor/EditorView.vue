@@ -341,12 +341,6 @@ const hideMonitor = (id: string): void => {
 /** 监视器拖动状态。 */
 const monitorDrag = ref<{id: string; startX: number; startY: number; x: number; y: number} | null>(null);
 
-/**
- * 开始拖动变量监视器。
- *
- * @param event - 指针事件。
- * @param id - 监视器 ID。
- */
 /** 提交询问回答：优先读 DOM 当前值，避免 IME 与 v-model 不同步。 */
 const submitAnswer = (): void => {
     const value = answerInput.value?.value ?? answerText.value;
@@ -355,6 +349,12 @@ const submitAnswer = (): void => {
     answerInput.value?.focus();
 };
 
+/**
+ * 开始拖动变量监视器。
+ *
+ * @param event - 指针事件。
+ * @param id - 监视器 ID。
+ */
 const startMonitorDrag = (event: PointerEvent, id: string): void => {
     if (event.button !== 0) {
         return;

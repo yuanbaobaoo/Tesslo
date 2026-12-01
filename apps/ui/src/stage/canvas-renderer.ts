@@ -10,10 +10,39 @@ import type {ProjectSkins, Skin} from './project-skins.ts';
 
 /** 舞台逻辑宽（与官方一致）。 */
 export const STAGE_WIDTH = 480;
+
 /** 舞台逻辑高。 */
 export const STAGE_HEIGHT = 360;
 
-/** 画笔层：与舞台同尺寸的离屏画布。 */
+/**
+ * 追踪一个圆角矩形路径（`roundRect` 在部分 ArkWeb 内核上不可用）。
+ *
+ * @param context - 2D 上下文。
+ * @param left - 左边缘。
+ * @param top - 上边缘。
+ * @param width - 宽。
+ * @param height - 高。
+ * @param radius - 圆角半径。
+ */
+export function traceRoundedRect(
+    context: CanvasRenderingContext2D,
+    left: number,
+    top: number,
+    width: number,
+    height: number,
+    radius: number
+): void {
+    const right = left + width;
+    const bottom = top + height;
+    const r = Math.min(radius, width / 2, height / 2);
+    context.moveTo(left + r, top);
+    context.arcTo(right, top, right, bottom, r);
+    context.arcTo(right, bottom, left, bottom, r);
+    context.arcTo(left, bottom, left, top, r);
+    context.arcTo(left, top, right, top, r);
+    context.closePath();
+}
+
 /** 把 0..1 的 RGBA 分量转成 CSS 颜色。 */
 const cssColor = (color: readonly [number, number, number, number]): string => {
     const [red, green, blue, alpha] = color;
@@ -113,12 +142,6 @@ export class CanvasRenderer {
         context.restore();
     }
 
-    /**
-     * 执行一条显示列表指令。
-     *
-     * @param op - 指令。
-     * @param skins - 皮肤表。
-     */
     /**
      * 颜色侦测：把目标轮廓与场景分开画到离屏画布，再做像素比较。
      *
@@ -223,6 +246,12 @@ export class CanvasRenderer {
         context.restore();
     }
 
+    /**
+     * 执行一条显示列表指令。
+     *
+     * @param op - 指令。
+     * @param skins - 皮肤表。
+     */
     private drawOp(op: RenderOp, skins: ProjectSkins): void {
         const skin = skins.getById(op.skin);
         if (skin === undefined) {
@@ -307,7 +336,7 @@ export class CanvasRenderer {
         context.strokeStyle = 'rgba(0,0,0,.15)';
         context.lineWidth = 1;
         context.beginPath();
-        context.roundRect(left, top, width, height, 8);
+        traceRoundedRect(context, left, top, width, height, 8);
         context.fill();
         context.stroke();
         context.fillStyle = '#575e75';

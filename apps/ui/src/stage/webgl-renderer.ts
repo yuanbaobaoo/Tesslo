@@ -5,7 +5,7 @@
 import type {Frame, RenderOp} from '@tesslo/runtime';
 
 import type {ProjectSkins, Skin} from './project-skins.ts';
-import {STAGE_HEIGHT, STAGE_WIDTH} from './canvas-renderer.ts';
+import {STAGE_HEIGHT, STAGE_WIDTH, traceRoundedRect} from './canvas-renderer.ts';
 
 /** 3×3 列主序矩阵。 */
 type Mat3 = Float32Array;
@@ -386,7 +386,7 @@ export class WebGLRenderer {
         context.strokeStyle = 'rgba(0,0,0,.15)';
         context.lineWidth = 1;
         context.beginPath();
-        context.roundRect(left, top, width, height, 8);
+        traceRoundedRect(context, left, top, width, height, 8);
         context.fill();
         context.stroke();
         context.fillStyle = '#575e75';

@@ -217,6 +217,56 @@ test('询问并等待：宿主作答后线程继续', async () => {
     assert.equal(after?.variables['v'], '小明', '作答后应当把回答写进变量');
 });
 
+test('询问并等待：空回答也应当唤醒线程', async () => {
+    const project = JSON.stringify({
+        targets: [
+            {
+                isStage: true, name: 'Stage', id: 'stage', blocks: {},
+                currentCostume: 0, volume: 100, layerOrder: 0
+            },
+            {
+                isStage: false, name: 'Sprite1', id: 'sprite1',
+                x: 0, y: 0, direction: 90, size: 100, visible: true,
+                currentCostume: 0, volume: 100, layerOrder: 1,
+                variables: {v: ['v', '']},
+                costumes: [{name: 'c1', md5ext: 'a.svg', rotationCenterX: 0, rotationCenterY: 0}],
+                blocks: {
+                    hat: {
+                        opcode: 'event_whenflagclicked', next: 'ask', parent: null,
+                        inputs: {}, fields: {}, topLevel: true
+                    },
+                    ask: {
+                        opcode: 'sensing_askandwait', next: 'set', parent: 'hat',
+                        inputs: {QUESTION: [1, [10, '名字？']]}, fields: {}
+                    },
+                    set: {
+                        opcode: 'data_setvariableto', next: null, parent: 'ask',
+                        inputs: {VALUE: [3, 'rep']}, fields: {VARIABLE: ['v', 'v']}
+                    },
+                    rep: {
+                        opcode: 'sensing_answer', next: null, parent: 'set',
+                        inputs: {}, fields: {}
+                    }
+                }
+            }
+        ]
+    });
+    const session = await CoreSession.create(readFileSync(wasmPath));
+    session.loadProject(project);
+    session.greenFlag();
+    session.tick(0);
+    assert.ok(session.askQuestion(), '询问应当处于等待状态');
+
+    // 空串作答：覆盖层关闭、线程继续（变量保持空串）。
+    session.setAnswer('');
+    session.tick(20);
+    assert.equal(session.askQuestion(), null, '空回答后问题应当清除');
+    const target = session.frame().targets.find(item => item.id === 'sprite1');
+    assert.equal(target?.variables['v'], '', '空回答写进变量仍是空串');
+    assert.equal(session.frame().threads.length, 0, '脚本应当执行完毕');
+});
+
+
 test('扩展宿主：wasm 导入回调把未知 opcode 交给 JS', async () => {
     const project = JSON.stringify({
         targets: [
