@@ -39,6 +39,15 @@ interface TargetJson {
 interface ProjectJson {
     targets: TargetJson[];
     extensions?: string[];
+    monitors?: Array<{
+        id?: string;
+        mode?: string;
+        visible?: boolean;
+        x?: number;
+        y?: number;
+        variable?: string;
+        spriteName?: string | null;
+    }>;
     [key: string]: unknown;
 }
 
@@ -182,6 +191,31 @@ const toggleMenu = (menu: 'file' | 'edit'): void => {
 const closeMenu = (): void => {
     openMenu.value = null;
 };
+
+/** 舞台上可见的变量监视器（只渲染全局变量）。 */
+const visibleMonitors = computed(() => {
+    const monitors = working.value.monitors ?? [];
+    const stage = working.value.targets.find(target => target.isStage === true);
+    const variables = (stage?.variables ?? {}) as Record<string, unknown>;
+    const live = state.value.targets.find(target => target.isStage)?.variables ?? {};
+    return monitors
+        .filter(monitor => monitor.visible !== false && monitor.mode !== 'list')
+        .map(monitor => {
+            const id = monitor.id ?? '';
+            const entry = variables[id];
+            const name = Array.isArray(entry) && typeof entry[0] === 'string'
+                ? entry[0]
+                : monitor.variable ?? '变量';
+            const fallback = Array.isArray(entry) ? entry[1] : 0;
+            return {
+                id,
+                name,
+                value: live[id] ?? String(fallback ?? 0),
+                left: `${((monitor.x ?? 5) / 480) * 100}%`,
+                top: `${((monitor.y ?? 5) / 360) * 100}%`
+            };
+        });
+});
 
 /** 角色卡片缩略图（目标 key → blob URL）。 */
 const spriteThumbs = ref<Record<string, string>>({});
@@ -661,6 +695,18 @@ const addVariable = (): void => {
     }
     const id = `var-${Date.now().toString(36)}-${index}`;
     stage.variables = {...existing, [id]: [`变量${index}`, 0]};
+    project.monitors = [
+        ...(project.monitors ?? []),
+        {
+            id,
+            mode: 'default',
+            visible: true,
+            x: 5,
+            y: 5,
+            variable: `变量${index}`,
+            spriteName: null
+        }
+    ];
     activeGroup.value = '变量';
     commit(project);
 };
@@ -3054,6 +3100,17 @@ const switchCostume = (event: Event): void => {
                         @pointerup="stagePointerUp"
                         @pointercancel="stagePointerUp"
                     />
+                    <div class="scratch-monitors">
+                        <div
+                            v-for="monitor in visibleMonitors"
+                            :key="monitor.id"
+                            class="scratch-monitor"
+                            :style="{left: monitor.left, top: monitor.top}"
+                        >
+                            <span>{{ monitor.name }}</span>
+                            <b>{{ monitor.value }}</b>
+                        </div>
+                    </div>
                     <button
                         v-if="stageFullscreen"
                         type="button"

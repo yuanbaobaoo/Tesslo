@@ -21,6 +21,8 @@ export interface PlayerTarget {
     readonly isStage: boolean;
     /** 是否可见。 */
     readonly visible: boolean;
+    /** 变量：ID → 字符串值。 */
+    readonly variables: Readonly<Record<string, string>>;
 }
 
 /** 播放器对外暴露的快照。 */
@@ -632,7 +634,8 @@ export class Player {
                 id: target.id,
                 name: target.name,
                 isStage: target.isStage,
-                visible: target.visible
+                visible: target.visible,
+                variables: target.variables
             }));
         const audio = this.audio?.stats();
         this.onState({

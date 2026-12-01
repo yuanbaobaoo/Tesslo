@@ -2540,3 +2540,35 @@ button.sidebar__sound {
 .scratch-add-menu button:hover {
     background: var(--t-ui-secondary);
 }
+
+.scratch-monitors {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 2;
+}
+
+.scratch-monitor {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.125rem 0.375rem;
+    border: 1px solid var(--t-ui-black-transparent);
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.94);
+    color: var(--t-text-primary);
+    font-size: 0.6875rem;
+    white-space: nowrap;
+}
+
+.scratch-monitor b {
+    min-width: 2rem;
+    padding: 0 0.375rem;
+    border-radius: 3px;
+    background: var(--t-red-primary);
+    color: #fff;
+    font-weight: 600;
+    text-align: center;
+}
