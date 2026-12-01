@@ -655,3 +655,26 @@ button { cursor: pointer; }
     .palette { flex-basis: 220px; }
     .menu-bar__title small { display: none; }
 }
+
+/* —— Scratch 积木轮廓（shapes.js 注入 SVG 背景后） —— */
+.s3-shaped,
+.s3-c { position: relative; background: transparent !important; box-shadow: none !important; isolation: isolate; }
+.s3-shaped::before,
+.s3-shaped::after,
+.s3-c::before,
+.s3-c::after { display: none !important; }
+.s3-shape { position: absolute; left: 0; top: 0; z-index: -1; overflow: visible; pointer-events: none; }
+.s3-c > .block__head { background: transparent !important; box-shadow: none !important; }
+.s3-c > .block__foot { background: transparent !important; box-shadow: none !important; }
+.s3-c > .block__body { border-left: 0 !important; margin-left: 16px; padding-left: 8px; }
+
+.s3-cp {
+    position: relative;
+    background: transparent !important;
+    box-shadow: none !important;
+    isolation: isolate;
+    padding-bottom: 10px !important;
+    border-bottom: 0 !important;
+}
+.s3-cp::before,
+.s3-cp::after { display: none !important; }
