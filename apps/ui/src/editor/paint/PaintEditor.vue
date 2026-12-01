@@ -2,7 +2,7 @@
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue';
 
 import type {Player} from '../../stage/player.ts';
-import type {AssetCache} from '../../stage/assets.ts';
+import {mimeOf, type AssetCache} from '../../stage/assets.ts';
 import {
     PaintEngine,
     type PaintApplyPayload,
@@ -786,11 +786,12 @@ const refreshThumbs = async (): Promise<void> => {
         }
         try {
             const bytes = await props.assets.get(costume.md5ext);
-            const url = URL.createObjectURL(new Blob([bytes], {type: 'image/png'}));
+            // MIME 按扩展名决定：示例造型多为 SVG，硬编码 PNG 会破图。
+            const url = URL.createObjectURL(new Blob([bytes], {type: mimeOf(costume.md5ext)}));
             built[costume.md5ext] = url;
             urls.push(url);
         } catch {
-            // 缺素材时留空：行内退化为首字符。
+            // 缺素材时不写入 built：行内退化为首字符占位。
         }
     }
     for (const url of thumbUrls) {
