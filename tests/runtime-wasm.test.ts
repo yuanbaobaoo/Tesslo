@@ -412,6 +412,40 @@ test('wasm 通路：原地补丁大小/显示且不重置步数', async () => {
     assert.equal(sprite.visible, false);
 });
 
+test('wasm 通路：询问问题、回答后继续', async () => {
+    const project = JSON.stringify({
+        targets: [
+            {isStage: true, name: 'Stage', id: 'stage', blocks: {},
+             currentCostume: 0, volume: 100, layerOrder: 0},
+            {isStage: false, name: 'Sprite1', id: 'sprite1',
+             x: 0, y: 0, direction: 90, size: 100, visible: true,
+             currentCostume: 0, volume: 100, layerOrder: 1,
+             variables: {v: ['v', '']},
+             blocks: {
+                 hat: {opcode: 'event_whenflagclicked', next: 'ask',
+                       parent: null, inputs: {}, fields: {}, topLevel: true},
+                 ask: {opcode: 'sensing_askandwait', next: 'set',
+                       parent: 'hat', inputs: {QUESTION: [1, [10, '名字？']]}, fields: {}},
+                 set: {opcode: 'data_setvariableto', next: null, parent: 'ask',
+                       inputs: {VALUE: [3, 'rep']}, fields: {VARIABLE: ['v', 'v']}},
+                 rep: {opcode: 'sensing_answer', next: null, parent: 'set',
+                       inputs: {}, fields: {}}
+             }}
+        ]
+    });
+    const session = await CoreSession.create(readFileSync(wasmPath));
+    session.loadProject(project);
+    session.greenFlag();
+    session.tick(0);
+    assert.equal(session.askQuestion(), '名字？');
+    session.setAnswer('小明');
+    session.tick(0);
+    const sprite = session.frame().targets.find(target => target.id === 'sprite1');
+    assert.ok(sprite);
+    assert.equal(sprite.variables['v'], '小明');
+    assert.equal(session.askQuestion(), null);
+});
+
 test('wasm 通路：原地切换旋转方式且不重置步数', async () => {
     const session = await CoreSession.create(readFileSync(wasmPath));
     session.loadProject(PROJECT);

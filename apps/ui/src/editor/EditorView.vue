@@ -90,6 +90,7 @@ const state = ref<PlayerState>({
     audioRustMixer: false,
     turbo: false,
     audioError: '',
+    ask: '',
     renderer: '',
     penStrokes: 0,
     penLast: '',
@@ -271,6 +272,8 @@ const spriteThumbs = ref<Record<string, string>>({});
 const thumbUrls = new Set<string>();
 /** 舞台全屏。 */
 const stageFullscreen = ref(false);
+/** 询问回答输入。 */
+const answerText = ref('');
 /** 小舞台模式。 */
 const stageSmall = ref(false);
 /** 当前造型预览 URL。 */
@@ -435,6 +438,8 @@ const staticPalette: readonly PaletteGroup[] = [
         entries: [
             {opcode: 'motion_xposition', label: 'x 坐标', color: '#5cb1d6', inputs: {}, reporter: true},
             {opcode: 'motion_yposition', label: 'y 坐标', color: '#5cb1d6', inputs: {}, reporter: true},
+            {opcode: 'sensing_askandwait', label: '询问 你叫什么名字？ 并等待', color: '#5cb1d6', inputs: {QUESTION: [1, [10, '你叫什么名字？']]}},
+            {opcode: 'sensing_answer', label: '回答', color: '#5cb1d6', inputs: {}, reporter: true},
             {opcode: 'sensing_timer', label: '计时器', color: '#5cb1d6', inputs: {}, reporter: true},
             {opcode: 'sensing_mousex', label: '鼠标 x 坐标', color: '#5cb1d6', inputs: {}, reporter: true}
         ]
@@ -3335,6 +3340,21 @@ const switchCostume = (event: Event): void => {
                         @pointerup="stagePointerUp"
                         @pointercancel="stagePointerUp"
                     />
+                    <form
+                        v-if="state.ask"
+                        class="scratch-ask"
+                        @submit.prevent="player?.answer(answerText); answerText = ''"
+                    >
+                        <p>{{ state.ask }}</p>
+                        <div>
+                            <input
+                                v-model="answerText"
+                                autofocus
+                                aria-label="回答"
+                            >
+                            <button type="submit">确认</button>
+                        </div>
+                    </form>
                     <div class="scratch-monitors">
                         <div
                             v-for="monitor in visibleMonitors"

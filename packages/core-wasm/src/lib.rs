@@ -42,6 +42,8 @@ struct State {
     hit: Vec<u8>,
     /// 最近一次积木布局的显示列表。
     blocks_layout: Vec<u8>,
+    /// 当前等待回答的问题（UTF-8）。
+    ask: Vec<u8>,
 }
 
 /// ABI 版本号。
@@ -683,6 +685,39 @@ pub unsafe extern "C" fn tesslo_patch_rotation_style(
         }
         None => 3,
     })
+}
+
+/// 读取当前等待回答的问题；返回字节数，0 表示没有。
+///
+/// @returns 问题 UTF-8 字节数。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_ask_question() -> usize {
+    STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        let question = state
+            .runtime
+            .as_ref()
+            .and_then(Runtime::ask_question)
+            .unwrap_or_default();
+        state.ask = question.into_bytes();
+        state.ask.len()
+    })
+}
+
+/// 当前问题字节地址。
+///
+/// @returns wasm 线性内存地址。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_ask_question_ptr() -> *const u8 {
+    STATE.with(|state| state.borrow().ask.as_ptr())
+}
+
+/// 当前问题字节数。
+///
+/// @returns 字节数。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_ask_question_len() -> usize {
+    STATE.with(|state| state.borrow().ask.len())
 }
 
 /// 注入鼠标状态（舞台坐标）。

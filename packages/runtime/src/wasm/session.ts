@@ -29,6 +29,12 @@ export interface CoreExports {
     tesslo_set_turbo(on: number): number;
     /** 回答「询问并等待」。 */
     tesslo_answer(pointer: number, length: number): number;
+    /** 读取当前问题（返回字节数）。 */
+    tesslo_ask_question(): number;
+    /** 当前问题字节地址。 */
+    tesslo_ask_question_ptr(): number;
+    /** 当前问题字节数。 */
+    tesslo_ask_question_len(): number;
     /** 注入一次点击。 */
     tesslo_click(pointer: number, length: number): number;
     /** 注入一次按键。 */
@@ -648,6 +654,21 @@ export class CoreSession {
         if (code !== 0) {
             throw new CoreError(`绿旗失败（返回码 ${code}）`, code);
         }
+    }
+
+    /**
+     * 读取当前等待回答的问题。
+     *
+     * @returns 问题文本；没有时为 null。
+     */
+    public askQuestion(): string | null {
+        const length = this.exports.tesslo_ask_question();
+        if (length === 0) {
+            return null;
+        }
+        const pointer = this.exports.tesslo_ask_question_ptr();
+        const bytes = new Uint8Array(this.exports.memory.buffer, pointer, length);
+        return new TextDecoder().decode(bytes);
     }
 
     /**

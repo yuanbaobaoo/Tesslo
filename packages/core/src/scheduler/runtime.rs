@@ -471,6 +471,13 @@ impl Runtime {
     /// 宿主给出回答：唤醒等待「询问并等待」的线程（下一拍继续）。
     ///
     /// @param text - 回答文本。
+    /// 当前正在等待回答的问题。
+    ///
+    /// @returns 问题文本；没有等待时为 None。
+    pub fn ask_question(&self) -> Option<String> {
+        self.flags.question.clone()
+    }
+
     pub fn set_answer(&mut self, text: String) {
         self.flags.answer = text;
         self.flags.answer_ready = true;

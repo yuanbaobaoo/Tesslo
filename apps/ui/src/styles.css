@@ -2682,3 +2682,47 @@ button.sidebar__sound {
     background: rgba(255, 255, 255, 0.16);
     border-radius: 4px;
 }
+
+.scratch-ask {
+    position: absolute;
+    left: 50%;
+    bottom: 1rem;
+    z-index: 5;
+    width: min(22rem, 86%);
+    padding: 0.5rem;
+    border: 1px solid var(--t-ui-black-transparent);
+    border-radius: 0.5rem;
+    background: var(--t-ui-white);
+    box-shadow: var(--t-shadow-pop);
+    transform: translateX(-50%);
+}
+
+.scratch-ask p {
+    margin: 0 0 0.375rem;
+    font-size: 0.75rem;
+}
+
+.scratch-ask div {
+    display: flex;
+    gap: 0.375rem;
+}
+
+.scratch-ask input {
+    flex: 1;
+    min-width: 0;
+    padding: 0.25rem 0.5rem;
+    border: 1px solid var(--t-ui-black-transparent);
+    border-radius: 0.25rem;
+    font: inherit;
+    font-size: 0.75rem;
+}
+
+.scratch-ask button {
+    padding: 0.25rem 0.625rem;
+    border: 0;
+    border-radius: 0.25rem;
+    background: var(--t-blue-primary);
+    color: #fff;
+    font: inherit;
+    font-size: 0.75rem;
+}

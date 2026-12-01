@@ -47,6 +47,8 @@ export interface PlayerState {
     readonly turbo: boolean;
     /** 最近一次音频错误。 */
     readonly audioError: string;
+    /** 当前等待回答的问题；空串表示没有。 */
+    readonly ask: string;
     /** 当前渲染后端。 */
     readonly renderer: 'webgl' | 'canvas2d' | '';
     /** 累计画笔命令数。 */
@@ -311,6 +313,16 @@ export class Player {
         });
         // 解码/播放是异步的，稍后再把统计刷到 UI。
         window.setTimeout(() => this.emit(''), 500);
+    }
+
+    /**
+     * 回答「询问并等待」。
+     *
+     * @param text - 回答文本。
+     */
+    public answer(text: string): void {
+        this.session?.setAnswer(text);
+        this.drawOnce();
     }
 
     /** 生成舞台缩略图（PNG data URL）。 */
@@ -638,6 +650,7 @@ export class Player {
                 variables: target.variables
             }));
         const audio = this.audio?.stats();
+        const ask = session?.askQuestion() ?? '';
         this.onState({
             running: this.running,
             steps: session === null ? 0 : session.steps(),
@@ -649,6 +662,7 @@ export class Player {
             audioRustMixer: audio?.rustMixer ?? false,
             turbo: this.turbo,
             audioError: audio?.error ?? '',
+            ask,
             renderer: this.renderer.kind,
             penStrokes: this.penStrokes,
             penLast: this.penLast,
