@@ -497,12 +497,27 @@ const sounds = computed(() => soundItems.value.map(sound => sound.name));
 
 // 最近试听的声音名（界面反馈）
 const previewedSound = ref('');
+/** 当前编辑的声音下标。 */
+const selectedSoundIndex = ref(0);
+/** 当前编辑的声音音量。 */
+const soundVolume = ref(100);
 
 /** 试听声音。 */
 const previewSound = (md5ext: string, name: string): void => {
-    player?.previewSound(md5ext, name);
+    player?.previewSound(md5ext, name, soundVolume.value);
     previewedSound.value = name;
     void loadWaveform(md5ext);
+};
+
+/** 选择声音并显示其波形。 */
+const selectSound = (index: number): void => {
+    const sound = soundItems.value[index];
+    if (sound === undefined) {
+        return;
+    }
+    selectedSoundIndex.value = index;
+    previewedSound.value = '';
+    void loadWaveform(sound.md5ext);
 };
 
 /** 变量积木（每个变量一组）。 */
@@ -786,6 +801,16 @@ watch(() => working.value.targets, () => {
 watch([selectedIndex, () => selected.value?.currentCostume, () => working.value.targets], () => {
     void refreshCostumePreview();
 }, {deep: true});
+
+watch(soundItems, items => {
+    if (selectedSoundIndex.value >= items.length) {
+        selectedSoundIndex.value = Math.max(0, items.length - 1);
+    }
+    const sound = items[selectedSoundIndex.value];
+    if (sound !== undefined) {
+        void loadWaveform(sound.md5ext);
+    }
+});
 
 watch([selectedIndex, soundItems], () => {
     const first = soundItems.value[0];
@@ -2502,6 +2527,7 @@ const deleteSound = (index: number): void => {
     const removed = list[index] as {name?: string} | undefined;
     list.splice(index, 1);
     target.sounds = list;
+    selectedSoundIndex.value = Math.min(selectedSoundIndex.value, Math.max(0, list.length - 1));
     if (previewedSound.value === removed?.name) {
         previewedSound.value = '';
     }
@@ -3048,8 +3074,8 @@ const switchCostume = (event: Event): void => {
                         >
                             <button
                                 type="button"
-                                class="scratch-asset-item"
-                                @click="previewSound(sound.md5ext, sound.name)"
+                                :class="['scratch-asset-item', {'scratch-asset-item--active': index === selectedSoundIndex}]"
+                                @click="selectSound(index)"
                             >
                                 <span>♪</span>
                                 <span>{{ sound.name }}</span>
@@ -3089,7 +3115,7 @@ const switchCostume = (event: Event): void => {
                             <button type="button">机器人</button>
                         </div>
                         <div class="scratch-sound-name">
-                            <strong>{{ soundItems[0]?.name ?? '声音' }}</strong>
+                            <strong>{{ soundItems[selectedSoundIndex]?.name ?? '声音' }}</strong>
                             <span>{{ previewedSound ? `已试听 ${previewedSound}` : '0:00 / 0:00' }}</span>
                         </div>
                         <div class="scratch-waveform">
@@ -3104,19 +3130,19 @@ const switchCostume = (event: Event): void => {
                         </div>
                         <div class="scratch-sound-bottom">
                             <button
-                                v-if="soundItems[0]"
+                                v-if="soundItems[selectedSoundIndex]"
                                 type="button"
                                 class="scratch-sound-play"
-                                @click="previewSound(soundItems[0].md5ext, soundItems[0].name)"
+                                @click="previewSound(soundItems[selectedSoundIndex]!.md5ext, soundItems[selectedSoundIndex]!.name)"
                             >
                                 ▶
                             </button>
                             <span>音量</span>
                             <input
+                                v-model.number="soundVolume"
                                 type="range"
                                 min="0"
                                 max="100"
-                                value="100"
                             >
                         </div>
                     </div>

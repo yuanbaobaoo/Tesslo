@@ -299,13 +299,13 @@ export class Player {
      * @param md5ext - 素材键。
      * @param name - 声音名。
      */
-    public previewSound(md5ext: string, name: string): void {
+    public previewSound(md5ext: string, name: string, volume = 100): void {
         this.audio?.handle({
             kind: 'play',
             targetId: 'preview',
             soundName: name,
             md5ext,
-            volume: 100,
+            volume,
             pitch: 0,
             pan: 0
         });
