@@ -119,6 +119,7 @@ const blockElements = ref<readonly BlockElement[]>([]);
 const selectedBlock = ref<{blockId: string; scriptId: string; x: number; y: number} | null>(null);
 // 撤销历史（工程 JSON 快照）
 const history = ref<readonly string[]>([]);
+const future = ref<readonly string[]>([]);
 // 待插入脚本的顶层块 ID（按钮式接入目标）
 const pendingInsert = ref<string | null>(null);
 // 画板弹窗
@@ -963,6 +964,7 @@ const stagePointerUp = (): void => {
     target.y = Math.max(-180, Math.min(180, Math.round(drag.y)));
     // 只改位置：写入工程并原地补丁，不重载运行时（脚本继续跑）。
     history.value = [...history.value.slice(-49), JSON.stringify(working.value)];
+    future.value = [];
     working.value = project;
     const text = JSON.stringify(project);
     emit('update', text);
@@ -1232,6 +1234,7 @@ const savePaint = async (): Promise<void> => {
 
 onMounted(async () => {
     window.addEventListener('keydown', onStageKey);
+    window.addEventListener('keydown', onEditorKey);
     window.addEventListener('pointerdown', closeMenu);
     void refreshSpriteThumbs();
     void refreshCostumePreview();
@@ -1260,6 +1263,23 @@ watch(() => props.paused, paused => {
         player?.stop();
     }
 });
+
+/** 撤销/重做快捷键（输入控件内不拦截）。 */
+const onEditorKey = (event: KeyboardEvent): void => {
+    if ((event.ctrlKey || event.metaKey) === false || event.key.toLowerCase() !== 'z') {
+        return;
+    }
+    const tag = (event.target as HTMLElement | null)?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+        return;
+    }
+    event.preventDefault();
+    if (event.shiftKey) {
+        redo();
+    } else {
+        undo();
+    }
+};
 
 onBeforeUnmount(() => {
     player?.dispose();
@@ -1310,6 +1330,7 @@ const applyProject = (project: ProjectJson): void => {
  */
 const commit = (project: ProjectJson): void => {
     history.value = [...history.value.slice(-49), JSON.stringify(working.value)];
+    future.value = [];
     applyProject(project);
 };
 
@@ -1320,7 +1341,20 @@ const undo = (): void => {
         return;
     }
     history.value = history.value.slice(0, -1);
+    future.value = [...future.value.slice(-49), JSON.stringify(working.value)];
     applyProject(JSON.parse(previous) as ProjectJson);
+    selectedBlock.value = null;
+};
+
+/** 重做上一步编辑。 */
+const redo = (): void => {
+    const next = future.value[future.value.length - 1];
+    if (next === undefined) {
+        return;
+    }
+    future.value = future.value.slice(0, -1);
+    history.value = [...history.value.slice(-49), JSON.stringify(working.value)];
+    applyProject(JSON.parse(next) as ProjectJson);
     selectedBlock.value = null;
 };
 
@@ -1561,6 +1595,7 @@ const applyLive = (mutate: (target: TargetJson) => void, field: string, value: n
     }
     mutate(target);
     history.value = [...history.value.slice(-49), JSON.stringify(working.value)];
+    future.value = [];
     working.value = project;
     emit('update', JSON.stringify(project));
     const id = target.id ?? target.name;
@@ -2619,6 +2654,7 @@ const setRotationStyle = (event: Event): void => {
     }
     target.rotationStyle = style;
     history.value = [...history.value.slice(-49), JSON.stringify(working.value)];
+    future.value = [];
     working.value = project;
     emit('update', JSON.stringify(project));
     const id = target.id ?? target.name;
@@ -2705,6 +2741,13 @@ const switchCostume = (event: Event): void => {
                             @click="undo(); closeMenu()"
                         >
                             撤销
+                        </button>
+                        <button
+                            type="button"
+                            :disabled="future.length === 0"
+                            @click="redo(); closeMenu()"
+                        >
+                            重做
                         </button>
                     </div>
                 </div>
