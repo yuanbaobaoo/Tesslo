@@ -266,6 +266,94 @@ test('询问并等待：空回答也应当唤醒线程', async () => {
     assert.equal(session.frame().threads.length, 0, '脚本应当执行完毕');
 });
 
+test('wasm 通路：说…秒气泡写进帧（sb3 TEXT 与编辑器 MESSAGE 两种输入名）', async () => {
+    const makeProject = (textInputName: 'TEXT' | 'MESSAGE'): string => JSON.stringify({
+        targets: [
+            {
+                isStage: true, name: 'Stage', id: 'stage', blocks: {},
+                currentCostume: 0, volume: 100, layerOrder: 0
+            },
+            {
+                isStage: false, name: 'Sprite1', id: 'sprite1',
+                x: 0, y: 0, direction: 90, size: 100, visible: true,
+                currentCostume: 0, volume: 100, layerOrder: 1,
+                costumes: [{name: 'c1', md5ext: 'a.svg', rotationCenterX: 0, rotationCenterY: 0}],
+                blocks: {
+                    hat: {
+                        opcode: 'event_whenflagclicked', next: 'say', parent: null,
+                        inputs: {}, fields: {}, topLevel: true
+                    },
+                    say: {
+                        opcode: 'looks_sayforsecs', next: null, parent: 'hat',
+                        inputs: {[textInputName]: [1, [10, '嗨']], SECS: [1, [4, '5']]},
+                        fields: {}
+                    }
+                }
+            }
+        ]
+    });
+    for (const inputName of ['TEXT', 'MESSAGE'] as const) {
+        const session = await CoreSession.create(readFileSync(wasmPath));
+        session.loadProject(makeProject(inputName));
+        session.greenFlag();
+        session.tick(0);
+        const sprite = session.frame().targets.find(target => target.id === 'sprite1');
+        assert.equal(sprite?.say, '嗨', `${inputName} 输入名的气泡文本应当进帧`);
+        session.stopAll();
+    }
+});
+
+test('wasm 通路：调色板同款“说…秒”（TEXT）能出槽位且气泡进帧', async () => {
+    // 与 EditorView.vue 调色板定义一致：文本输入名是官方的 TEXT。
+    const project = JSON.stringify({
+        targets: [
+            {
+                isStage: true, name: 'Stage', id: 'stage', blocks: {},
+                currentCostume: 0, volume: 100, layerOrder: 0
+            },
+            {
+                isStage: false, name: 'Sprite1', id: 'sprite1',
+                x: 0, y: 0, direction: 90, size: 100, visible: true,
+                currentCostume: 0, volume: 100, layerOrder: 1,
+                costumes: [{name: 'c1', md5ext: 'a.svg', rotationCenterX: 0, rotationCenterY: 0}],
+                blocks: {
+                    hat: {
+                        opcode: 'event_whenflagclicked', next: 'say', parent: null,
+                        inputs: {}, fields: {}, topLevel: true
+                    },
+                    say: {
+                        opcode: 'looks_sayforsecs', next: null, parent: 'hat',
+                        inputs: {TEXT: [1, [10, '你好！']], SECS: [1, [4, '2']]},
+                        fields: {}
+                    }
+                }
+            }
+        ]
+    });
+    const session = await CoreSession.create(readFileSync(wasmPath));
+    session.loadProject(project);
+
+    // 布局：TEXT 槽位应当带出“你好！”，秒数槽位带出“2”。
+    const spriteBlocks = JSON.parse(project).targets.find(
+        (target: {id?: string}) => target.id === 'sprite1'
+    ).blocks;
+    const elements = session.layoutBlocks(JSON.stringify(spriteBlocks));
+    const slots = elements.filter(
+        element => element.kind === 'slot' && element.blockId === 'say'
+    );
+    assert.deepEqual(
+        slots.map(slot => [slot.input, slot.text]),
+        [['TEXT', '你好！'], ['SECS', '2']],
+        '调色板同款积木的槽位应当按 TEXT 输出名带出文本'
+    );
+
+    // 运行：气泡文本进帧。
+    session.greenFlag();
+    session.tick(0);
+    const sprite = session.frame().targets.find(target => target.id === 'sprite1');
+    assert.equal(sprite?.say, '你好！', 'TEXT 输入的气泡文本应当进帧');
+});
+
 
 test('扩展宿主：wasm 导入回调把未知 opcode 交给 JS', async () => {
     const project = JSON.stringify({

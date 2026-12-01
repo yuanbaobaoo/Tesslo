@@ -2297,7 +2297,7 @@ mod tests {
                "hat": {"opcode": "event_whenflagclicked", "next": "say",
                         "parent": null, "inputs": {}, "fields": {}, "topLevel": true},
                "say": {"opcode": "looks_sayforsecs", "next": null, "parent": "hat",
-                        "inputs": {"MESSAGE": [1, [10, "hi"]], "SECS": [1, [4, "0.1"]]},
+                        "inputs": {"TEXT": [1, [10, "hi"]], "SECS": [1, [4, "0.1"]]},
                         "fields": {}}
              }}
           ]
@@ -2314,6 +2314,33 @@ mod tests {
         runtime.set_now(200.0);
         runtime.tick();
         assert_eq!(runtime.target("sprite1").expect("角色").say, "");
+    }
+
+    #[test]
+    fn say_for_secs_accepts_editor_message_input() {
+        // 编辑器自建作品用内部输入名 MESSAGE（sb3 导入路径用 TEXT）。
+        let json = r#"{
+          "targets": [
+            {"isStage": true, "name": "Stage", "id": "stage", "blocks": {},
+             "currentCostume": 0, "volume": 100, "layerOrder": 0},
+            {"isStage": false, "name": "Sprite1", "id": "sprite1",
+             "x": 0, "y": 0, "direction": 90, "size": 100, "visible": true,
+             "currentCostume": 0, "volume": 100, "layerOrder": 1,
+             "blocks": {
+               "hat": {"opcode": "event_whenflagclicked", "next": "say",
+                        "parent": null, "inputs": {}, "fields": {}, "topLevel": true},
+               "say": {"opcode": "looks_sayforsecs", "next": null, "parent": "hat",
+                        "inputs": {"MESSAGE": [1, [10, "你好"]], "SECS": [1, [4, "0.1"]]},
+                        "fields": {}}
+             }}
+          ]
+        }"#;
+        let project = Project::from_json_str(json).expect("项目应当可解析");
+        let mut runtime = Runtime::new(project, true, Box::new(OnePassClock::default()));
+        runtime.green_flag();
+        runtime.set_now(0.0);
+        runtime.tick();
+        assert_eq!(runtime.target("sprite1").expect("角色").say, "你好");
     }
 
     #[test]

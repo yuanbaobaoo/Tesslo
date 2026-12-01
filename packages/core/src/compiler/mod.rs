@@ -608,8 +608,14 @@ impl Compiler<'_> {
                 self.code.push(Instr::StopAllSounds);
             }
             "looks_sayforsecs" | "looks_thinkforsecs" => {
+                // sb3 官方格式的输入名是 TEXT；编辑器自建作品沿用内部名 MESSAGE。
+                let text = if block.inputs.contains_key("TEXT") {
+                    self.expr_of_input(block, "TEXT")
+                } else {
+                    self.expr_of_input(block, "MESSAGE")
+                };
                 self.code.push(Instr::SayForSecs {
-                    text: self.expr_of_input(block, "MESSAGE"),
+                    text,
                     secs: self.expr_of_input(block, "SECS"),
                     think: block.opcode == "looks_thinkforsecs",
                 });

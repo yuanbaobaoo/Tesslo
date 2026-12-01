@@ -136,7 +136,8 @@ fn spec_of(opcode: &str) -> Spec {
         "looks_say" => ("说 {}", &["MESSAGE"][..], Shape::Stack, 0x9966FFFF),
         "looks_sayforsecs" => (
             "说 {} {} 秒",
-            &["MESSAGE", "SECS"][..],
+            // 官方 sb3 的文本输入名是 TEXT；旧 Tesslo 工程是 MESSAGE，由 slot_input 回退。
+            &["TEXT", "SECS"][..],
             Shape::Stack,
             0x9966FFFF,
         ),
@@ -440,6 +441,18 @@ fn slot_text(id: &str, blocks: &HashMap<String, ParsedBlock>) -> String {
     spec.template.to_string()
 }
 
+/// 读积木输入：`looks_sayforsecs` 的文本输入官方名是 `TEXT`，旧 Tesslo 工程
+/// 存的是 `MESSAGE`，读不到 `TEXT` 时按 `MESSAGE` 回退，否则旧工程会显示空槽。
+fn slot_input<'a>(block: &'a ParsedBlock, name: &str) -> Option<&'a InputValue> {
+    if name == "TEXT" {
+        return block
+            .inputs
+            .get(name)
+            .or_else(|| block.inputs.get("MESSAGE"));
+    }
+    block.inputs.get(name)
+}
+
 /// 一侧槽位的布局结果。
 struct SlotLayout {
     /// 槽位文本。
@@ -529,7 +542,7 @@ fn layout_block(
     // 解析槽位文本与宽度。
     let mut slots: Vec<SlotLayout> = Vec::new();
     for name in spec.slots {
-        let (text, kind, type_code, child_id) = match block.inputs.get(*name) {
+        let (text, kind, type_code, child_id) = match slot_input(block, name) {
             Some(InputValue::Literal(text, code)) => {
                 (text.clone(), "literal", *code, String::new())
             }

@@ -114,6 +114,76 @@ test('sb3 互通：官方 sb3（无静默成员）按文件名派生身份', asy
     assert.deepEqual(imported.project, sampleProject());
 });
 
+test('sb3 导出：调色板同款 looks_sayforsecs 的文本输入名为官方 TEXT', async () => {
+    // 与 EditorView.vue 调色板定义一致：TEXT 输入、SECS 数字输入。
+    const project = sampleProject() as {
+        targets: Array<Record<string, unknown>>;
+    };
+    project.targets.push({
+        isStage: false,
+        name: 'Sprite1',
+        variables: {},
+        lists: {},
+        broadcasts: {},
+        blocks: {
+            hat: {
+                opcode: 'event_whenflagclicked', next: 'say', parent: null,
+                inputs: {}, fields: {}, topLevel: true, shadow: false
+            },
+            say: {
+                opcode: 'looks_sayforsecs', next: 'forever', parent: 'hat',
+                inputs: {TEXT: [1, [10, '你好！']], SECS: [1, [4, '2']]},
+                fields: {}, topLevel: false, shadow: false
+            },
+            forever: {
+                opcode: 'control_forever', next: null, parent: 'say',
+                inputs: {SUBSTACK: [2, 'move']}, fields: {}, topLevel: false, shadow: false
+            },
+            move: {
+                opcode: 'motion_movesteps', next: null, parent: 'forever',
+                inputs: {STEPS: [1, [4, '10']]}, fields: {}, topLevel: false, shadow: false
+            }
+        },
+        comments: {},
+        currentCostume: 0,
+        costumes: [{
+            assetId: 'f9a1c175e2a407db2d1417f1c4cdcf73',
+            name: '造型1',
+            md5ext: 'f9a1c175e2a407db2d1417f1c4cdcf73.svg',
+            dataFormat: 'svg',
+            rotationCenterX: 0,
+            rotationCenterY: 0
+        }],
+        sounds: [],
+        volume: 100,
+        layerOrder: 1,
+        tempo: 60,
+        videoTransparency: 50,
+        videoState: 'off',
+        textToSpeechLanguage: null
+    });
+
+    const meta = createTessloMeta('调色板导出', 'proj-saytext');
+    const sb3Bytes = await buildSb3({meta, project, assets: sampleAssets()});
+
+    const {default: JSZip} = await import('jszip');
+    const zip = await JSZip.loadAsync(sb3Bytes);
+    const exported = JSON.parse(await zip.file('project.json').async('string')) as {
+        targets: Array<{name: string; blocks: Record<string, {
+            opcode: string; inputs: Record<string, unknown>;
+        }>}>
+    };
+    const sprite = exported.targets.find(target => target.name === 'Sprite1');
+    assert.ok(sprite, '导出的 project.json 应当包含 Sprite1');
+    const say = sprite.blocks.say;
+    assert.equal(say.opcode, 'looks_sayforsecs');
+    assert.ok('TEXT' in say.inputs, '文本输入名应当是官方 TEXT');
+    assert.equal((say.inputs.TEXT as unknown[])[0], 1);
+    assert.deepEqual((say.inputs.TEXT as unknown[])[1], [10, '你好！']);
+    assert.ok(!('MESSAGE' in say.inputs), '不应当再产出旧内部名 MESSAGE');
+    assert.ok('SECS' in say.inputs, '秒数输入名保持 SECS');
+});
+
 test('detectFormat 按扩展名分流', () => {
     assert.equal(detectFormat('作品.tess'), 'tess');
     assert.equal(detectFormat('WORK.SB3'), 'sb3');

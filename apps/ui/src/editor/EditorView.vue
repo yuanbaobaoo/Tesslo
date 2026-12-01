@@ -537,7 +537,7 @@ const staticPalette: readonly PaletteGroup[] = [
         name: '外观',
         entries: [
             {opcode: 'looks_say', label: '说 你好！', color: '#9966ff', inputs: {MESSAGE: [1, [10, '你好！']]}},
-            {opcode: 'looks_sayforsecs', label: '说 你好！ 2 秒', color: '#9966ff', inputs: {MESSAGE: [1, [10, '你好！']], SECS: [1, [4, '2']]}},
+            {opcode: 'looks_sayforsecs', label: '说 你好！ 2 秒', color: '#9966ff', inputs: {TEXT: [1, [10, '你好！']], SECS: [1, [4, '2']]}},
             {opcode: 'looks_nextcostume', label: '下一个造型', color: '#9966ff', inputs: {}},
             {opcode: 'looks_show', label: '显示', color: '#9966ff', inputs: {}},
             {opcode: 'looks_hide', label: '隐藏', color: '#9966ff', inputs: {}}
@@ -2132,6 +2132,8 @@ const INPUT_LABELS: Readonly<Record<string, string>> = {
     Y: 'y',
     DIRECTION: '方向',
     TIMES: '次数',
+    // 说…秒的文本输入：sb3 官方名是 TEXT；MESSAGE 仅为旧 Tesslo 工程的兼容读取。
+    TEXT: '内容',
     MESSAGE: '内容'
 };
 
