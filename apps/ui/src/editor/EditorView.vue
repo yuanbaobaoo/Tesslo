@@ -208,7 +208,13 @@ const toggleMenu = (menu: 'file' | 'edit'): void => {
     openMenu.value = openMenu.value === menu ? null : menu;
 };
 
-const closeMenu = (): void => {
+const closeMenu = (event?: Event): void => {
+    // 点在下拉菜单（含触发按钮）内部时不关：全局 pointerdown 比菜单项的 click
+    // 先到，先卸载弹层会让“保存/导出”等菜单项永远收不到点击（触摸设备必现）。
+    if (event !== undefined && event.target instanceof Element
+        && event.target.closest('.scratch-menu-dropdown') !== null) {
+        return;
+    }
     openMenu.value = null;
 };
 
