@@ -7,9 +7,11 @@ import {Player, type PlayerState} from '../stage/player.ts';
 import BlockCanvas from './BlockCanvas.vue';
 import BlockPreview from './BlockPreview.vue';
 import PaintEditor from './paint/PaintEditor.vue';
+import SoundEditor from './sound/SoundEditor.vue';
 import TutorialCards from './TutorialCards.vue';
 import TutorialsLibrary from './TutorialsLibrary.vue';
 import type {PaintApplyPayload, PaintTool} from './paint/paint-engine.ts';
+import type {SoundApplyPayload} from './sound/sound-engine.ts';
 import {findTutorialDeck} from './tutorials/decks.ts';
 import {mimeOf, type AssetCache} from '../stage/assets.ts';
 import {
@@ -631,47 +633,12 @@ const soundItems = computed(() => (selected.value?.sounds ?? []).map((sound, ind
 /** 当前角色的声音名。 */
 const sounds = computed(() => soundItems.value.map(sound => sound.name));
 
-// 最近试听的声音名（界面反馈）
-const previewedSound = ref('');
-/** 当前编辑的声音下标。 */
+/** 当前编辑的声音下标（声音编辑器回写）。 */
 const selectedSoundIndex = ref(0);
-/** 当前编辑的声音音量。 */
-const soundVolume = ref(100);
-/** 当前试听音高（半音）。 */
-const soundPitch = ref(0);
-/** 当前试听淡入/淡出。 */
-const previewFade = ref<'in' | 'out' | undefined>(undefined);
 
-/** 试听声音。 */
-const previewSound = (md5ext: string, name: string): void => {
-    player?.previewSound(md5ext, name, soundVolume.value, soundPitch.value, previewFade.value);
-    previewedSound.value = previewFade.value === undefined ? name : `${name}（${previewFade.value === 'in' ? '淡入' : '淡出'}）`;
-    void loadWaveform(md5ext);
-};
-
-/**
- * 试听当前选中的声音。
- *
- * @param fade - 淡入/淡出。
- */
-const previewSelectedSound = (fade?: 'in' | 'out'): void => {
-    const sound = soundItems.value[selectedSoundIndex.value];
-    if (sound === undefined) {
-        return;
-    }
-    previewFade.value = fade;
-    previewSound(sound.md5ext, sound.name);
-};
-
-/** 选择声音并显示其波形。 */
+/** 选择声音（声音编辑器列表回调）。 */
 const selectSound = (index: number): void => {
-    const sound = soundItems.value[index];
-    if (sound === undefined) {
-        return;
-    }
     selectedSoundIndex.value = index;
-    previewedSound.value = '';
-    void loadWaveform(sound.md5ext);
 };
 
 /** 变量积木（每个变量一组）。 */
@@ -832,53 +799,6 @@ const categoryColor = (name: string): string => CATEGORY_COLORS[name] ?? '#855cd
 /** 官方图标 URL（相对打包根）。 */
 const iconUrl = (name: string): string => new URL(`icons/${name}`, document.baseURI).href;
 
-/** 声音波形柱高（0–100）。 */
-const waveform = ref<number[]>([]);
-/** 已算过的波形缓存（md5ext → 柱高）。 */
-const waveformCache = new Map<string, number[]>();
-
-/** 生成占位波形，避免无音频解码能力时空白。 */
-const fallbackWaveform = (seed: string): number[] =>
-    Array.from({length: 80}, (_, index) => 18 + ((index * 37 + seed.length * 11) % 62));
-
-/**
- * 读取声音并生成波形柱高。
- *
- * @param md5ext - 声音素材名。
- */
-const loadWaveform = async (md5ext: string): Promise<void> => {
-    if (md5ext === '') {
-        waveform.value = [];
-        return;
-    }
-    const cached = waveformCache.get(md5ext);
-    if (cached !== undefined) {
-        waveform.value = cached;
-        return;
-    }
-    try {
-        const bytes = await props.assets.get(md5ext);
-        const context = new AudioContext();
-        const buffer = await context.decodeAudioData(bytes.slice(0));
-        await context.close();
-        const data = buffer.getChannelData(0);
-        const bars: number[] = [];
-        const bucket = Math.max(1, Math.floor(data.length / 80));
-        for (let index = 0; index < 80; index += 1) {
-            let peak = 0;
-            const start = index * bucket;
-            for (let cursor = start; cursor < Math.min(start + bucket, data.length); cursor += 1) {
-                peak = Math.max(peak, Math.abs(data[cursor] ?? 0));
-            }
-            bars.push(Math.max(8, Math.round(peak * 100)));
-        }
-        waveformCache.set(md5ext, bars);
-        waveform.value = bars;
-    } catch {
-        waveform.value = fallbackWaveform(md5ext);
-    }
-};
-
 /** 预览里是否已经有 Rust 布局的文字（C 形积木可能没有）。 */
 const previewHasText = (elements: readonly BlockElement[]): boolean =>
     elements.some(element => element.kind === 'text' || (element.kind === 'slot' && element.text !== ''));
@@ -956,20 +876,11 @@ watch(soundItems, items => {
     if (selectedSoundIndex.value >= items.length) {
         selectedSoundIndex.value = Math.max(0, items.length - 1);
     }
-    const sound = items[selectedSoundIndex.value];
-    if (sound !== undefined) {
-        void loadWaveform(sound.md5ext);
-    }
 });
 
-watch([selectedIndex, soundItems], () => {
-    const first = soundItems.value[0];
-    if (first !== undefined) {
-        void loadWaveform(first.md5ext);
-    } else {
-        waveform.value = [];
-    }
-}, {deep: true, immediate: true});
+watch(selectedIndex, () => {
+    selectedSoundIndex.value = 0;
+});
 
 watch(selectedIndex, () => {
     selectedBlock.value = null;
@@ -1245,6 +1156,10 @@ const onEditorKey = (event: KeyboardEvent): void => {
         return;
     }
     if ((event.ctrlKey || event.metaKey) === false || event.key.toLowerCase() !== 'z') {
+        return;
+    }
+    if (activeTab.value === 'sound') {
+        // 声音 tab 内撤销归声音编辑器（其窗口监听会处理并 stopPropagation）。
         return;
     }
     const tag = (event.target as HTMLElement | null)?.tagName;
@@ -2633,13 +2548,9 @@ const deleteSound = (index: number): void => {
     if (target === undefined) {
         return;
     }
-    const removed = list[index] as {name?: string} | undefined;
     list.splice(index, 1);
     target.sounds = list;
     selectedSoundIndex.value = Math.min(selectedSoundIndex.value, Math.max(0, list.length - 1));
-    if (previewedSound.value === removed?.name) {
-        previewedSound.value = '';
-    }
     commit(project);
 };
 
@@ -2678,6 +2589,46 @@ const duplicateSound = (index: number): void => {
     target.sounds = list;
     selectedSoundIndex.value = index + 1;
     commit(project);
+};
+
+/**
+ * 应用声音编辑：重编码的 WAV 按内容寻址写盘，并更新声音条目。
+ *
+ * 编辑后的声音按官方行为落成 WAV；条目名不变，`md5ext` / `rate` /
+ * `sampleCount` 指向新素材，走现有自动保存。
+ *
+ * @param payload - 声音编辑落盘载荷。
+ */
+const applySound = async (payload: SoundApplyPayload): Promise<void> => {
+    if (props.writeAsset === undefined) {
+        failure.value = '当前宿主不支持写入素材';
+        return;
+    }
+    const target = working.value.targets[selectedIndex.value];
+    if (target === undefined) {
+        return;
+    }
+    // 覆盖前确认素材键仍属于当前条目，避免把编辑写错条目。
+    const entry = (target.sounds ?? [])[payload.index] as {md5ext?: unknown} | undefined;
+    if (entry === undefined || entry.md5ext !== payload.overwrite) {
+        return;
+    }
+    try {
+        await props.writeAsset(payload.md5ext, payload.bytes);
+        const project = cloneProject();
+        const fresh = project.targets[selectedIndex.value];
+        const sound = (fresh?.sounds ?? [])[payload.index] as Record<string, unknown> | undefined;
+        if (fresh === undefined || sound === undefined || sound['md5ext'] !== payload.overwrite) {
+            return;
+        }
+        sound['md5ext'] = payload.md5ext;
+        sound['dataFormat'] = 'wav';
+        sound['rate'] = payload.rate;
+        sound['sampleCount'] = payload.sampleCount;
+        commit(project);
+    } catch (cause) {
+        failure.value = cause instanceof Error ? cause.message : String(cause);
+    }
 };
 
 /** 旋转方式。 */
@@ -3173,172 +3124,19 @@ const switchCostume = (event: Event): void => {
                     @apply="applyPaint"
                 />
 
-                <div
+                <SoundEditor
                     v-if="activeTab === 'sound'"
-                    class="scratch-asset-page"
-                >
-                    <aside class="scratch-asset-list">
-                        <header>
-                            <span>声音</span>
-                            <button
-                                type="button"
-                                class="scratch-round-button"
-                                @click="openPicker('sound')"
-                            >
-                                ＋
-                            </button>
-                        </header>
-                        <div
-                            v-for="(sound, index) in soundItems"
-                            :key="`${sound.name}-${index}`"
-                            class="scratch-asset-row"
-                        >
-                            <button
-                                type="button"
-                                :class="['scratch-asset-item', {'scratch-asset-item--active': index === selectedSoundIndex}]"
-                                @click="selectSound(index)"
-                            >
-                                <span>♪</span>
-                                <span>{{ sound.name }}</span>
-                            </button>
-                            <button
-                                type="button"
-                                class="scratch-asset-duplicate"
-                                title="复制声音"
-                                @click="duplicateSound(index)"
-                            >
-                                ⧉
-                            </button>
-                            <button
-                                type="button"
-                                class="scratch-asset-delete"
-                                title="删除声音"
-                                @click="deleteSound(index)"
-                            >
-                                ×
-                            </button>
-                        </div>
-                        <p
-                            v-if="soundItems.length === 0"
-                            class="scratch-asset-empty"
-                        >
-                            还没有声音
-                        </p>
-                    </aside>
-                    <div class="scratch-sound-editor">
-                        <div class="scratch-sound-toolbar">
-                            <button
-                                type="button"
-                                disabled
-                            >
-                                撤销
-                            </button>
-                            <button
-                                type="button"
-                                disabled
-                            >
-                                重做
-                            </button>
-                            <span class="scratch-sound-divider" />
-                            <button
-                                type="button"
-                                @click="duplicateSound(selectedSoundIndex)"
-                            >
-                                复制
-                            </button>
-                            <button
-                                type="button"
-                                @click="duplicateSound(selectedSoundIndex)"
-                            >
-                                粘贴
-                            </button>
-                            <span class="scratch-sound-divider" />
-                            <button
-                                type="button"
-                                @click="soundPitch = Math.min(12, soundPitch + 1)"
-                            >
-                                快
-                            </button>
-                            <button
-                                type="button"
-                                @click="soundPitch = Math.max(-12, soundPitch - 1)"
-                            >
-                                慢
-                            </button>
-                            <button
-                                type="button"
-                                @click="soundVolume = Math.min(100, soundVolume + 10)"
-                            >
-                                响
-                            </button>
-                            <button
-                                type="button"
-                                @click="soundVolume = Math.max(0, soundVolume - 10)"
-                            >
-                                轻
-                            </button>
-                            <span class="scratch-sound-divider" />
-                            <button
-                                type="button"
-                                :class="{'scratch-sound-tool--active': previewFade === 'in'}"
-                                @click="previewSelectedSound('in')"
-                            >
-                                淡入
-                            </button>
-                            <button
-                                type="button"
-                                :class="{'scratch-sound-tool--active': previewFade === 'out'}"
-                                @click="previewSelectedSound('out')"
-                            >
-                                淡出
-                            </button>
-                            <button
-                                type="button"
-                                disabled
-                            >
-                                反向
-                            </button>
-                            <button
-                                type="button"
-                                disabled
-                            >
-                                机器人
-                            </button>
-                        </div>
-                        <div class="scratch-sound-name">
-                            <strong>{{ soundItems[selectedSoundIndex]?.name ?? '声音' }}</strong>
-                            <span>{{ previewedSound ? `已试听 ${previewedSound}` : '0:00 / 0:00' }}</span>
-                        </div>
-                        <div class="scratch-waveform">
-                            <div class="scratch-waveform__bars">
-                                <span
-                                    v-for="(height, index) in waveform"
-                                    :key="index"
-                                    :style="{ height: `${height}%` }"
-                                />
-                            </div>
-                            <div class="scratch-waveform__playhead" />
-                        </div>
-                        <div class="scratch-sound-bottom">
-                            <button
-                                v-if="soundItems[selectedSoundIndex]"
-                                type="button"
-                                class="scratch-sound-play"
-                                @click="previewSelectedSound()"
-                            >
-                                ▶
-                            </button>
-                            <span>音量 {{ soundVolume }}</span>
-                            <span class="scratch-sound-pitch">音高 {{ soundPitch > 0 ? '+' : '' }}{{ soundPitch }}</span>
-                            <input
-                                v-model.number="soundVolume"
-                                type="range"
-                                min="0"
-                                max="100"
-                            >
-                        </div>
-                    </div>
-                </div>
+                    :sounds="soundItems"
+                    :current-index="selectedSoundIndex"
+                    :assets="assets"
+                    :get-player="getPlayer"
+                    :write-asset="writeAsset"
+                    @select-sound="selectSound"
+                    @duplicate-sound="duplicateSound"
+                    @delete-sound="deleteSound"
+                    @add-sound="openPicker('sound')"
+                    @apply="applySound"
+                />
             </section>
 
             <div

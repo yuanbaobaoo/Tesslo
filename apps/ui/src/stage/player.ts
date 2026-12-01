@@ -317,6 +317,16 @@ export class Player {
     }
 
     /**
+     * 用 Rust 音频引擎解码 WAV（声音编辑器取采样用）。
+     *
+     * @param bytes - WAV 字节。
+     * @returns 交错采样；失败为 null。
+     */
+    public decodeWav(bytes: Uint8Array): {sampleRate: number; channels: number; frames: number; samples: Float32Array} | null {
+        return this.session?.decodeWav(bytes) ?? null;
+    }
+
+    /**
      * 设置变量值（监视器滑杆）。
      *
      * @param id - 变量 ID。
