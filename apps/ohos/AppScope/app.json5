@@ -1,10 +1,15 @@
 {
   "app": {
-    "bundleName": "com.tesslo.desktop",
-    "vendor": "",
-    "versionCode": 1000001,
-    "versionName": "0.1.0",
-    "icon": "$media:layered_image",
-    "label": "$string:app_name"
+    "bundleName": "io.github.yuanbaobaoo.tesslo",
+    "vendor": "Tesslo",
+    "versionCode": 1000007,
+    "versionName": "1.1.2",
+    "icon": "$media:tesslo_app_icon",
+    "label": "$string:app_name",
+    "configuration": "$profile:configuration",
+    "multiAppMode": {
+      "multiAppModeType": "multiInstance",
+      "maxCount": 1
+    }
   }
 }

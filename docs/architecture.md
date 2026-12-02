@@ -18,17 +18,27 @@ core/src/host/               宿主能力：store/ assets/ link（仅原生编�
 core/src/abi/                wasm ABI：project/ control/ tick/ render/ blocks/
                              audio/ sound/ svg/ paint/ color/ encode
 core/src/bin/                trace / bench 原生 CLI
-apps/                        Tauri 应用根（Cargo.toml / tauri.conf.json 在这一层）
-apps/src/                    Rust 壳（lib.rs / main.rs / projects.rs）
+apps/                        Tauri 应用根（Cargo.toml / Cargo.lock / tauri.conf.json /
+                             tauri.dev.conf.json 在这一层；后者是 dev 身份配置变体）
+apps/src/                    Rust 壳（lib.rs / main.rs / projects.rs），以及 build.rs、
+                             capabilities/、icons/（build.rs 用 [package] build 指定，
+                             能力文件经 capabilities_path_pattern、图标经 bundle.icon 指向）
 apps/ui/                     独立 Vue 项目（package.json / tsconfig / vite 配置）
 apps/ui/src/engine           引擎胶水：wasm 会话、帧解码、.sb3/.tess 编解码
 apps/ui/src/platform         宿主桥（唯一允许 import Tauri 的目录）
-apps/ohos/                   鸿蒙宿主工程（ArkTS + hvigor；一次性脚手架生成后
+apps/ohos/                   鸿蒙壳工程（ArkTS + hvigor；一次性脚手架生成后
                              入库手工维护，BLE 桥、EntryAbility、蓝牙权限在此）
+apps/gen/                    tauri-build 生成物目录，只有随编译重建的 schemas/（不入库）
 apps/.taurignore             tauri dev 的监听排除规则
 resources/media              离线素材源（内容寻址，构建时同步进 UI）
 tests/                       跨模块测试与金标准 fixtures
 ```
+
+应用身份：正式包名 `io.github.yuanbaobaoo.tesslo` 在 `apps/tauri.conf.json`
+（`identifier`）与 `apps/ohos/AppScope/app.json5`（`bundleName`）保持一致；
+真机调试使用 dev 包名 `io.github.yuanbaobaoo.tesslo.dev`——hvigor 侧由 dev
+product 覆盖，Rust 侧经 `TAURI_CONFIG` 合并 `apps/tauri.dev.conf.json`，
+与正式版同机共存。
 
 依赖方向只有一条：`apps/ui 的 editor/stage → @/engine → 无`；`@/platform →
 @tauri-apps/api`（且 @/engine 不得反向依赖 @/platform）；`apps → core/src/host → core/src/` 之外没有反向边
@@ -50,6 +60,25 @@ Tauri OHOS 宿主工程（apps/ohos，ArkTS，手工维护）
 - UI 只经 `apps/ui/src/platform` 调宿主，不直接 import Tauri API。
 - 引擎每拍产出二进制帧（magic + version + 目标状态 + 命令），TS 侧只解码。
 - 播放与混音走浏览器 Web Audio 节点；Rust 负责解码、效果数学与 WAV 编码。
+
+## 构建链路（鸿蒙 HAP）
+
+壳工程方案：ohrs 交叉编译 + hvigor 壳工程打包，不经过 Tauri CLI
+（`scripts/ohos-*.ts` 都是对工具链的薄封装）：
+
+```text
+pnpm ohos:build
+  ├─ pnpm build:ui：wasm/素材同步 + Vite 构建
+  ├─ ohrs build --arch arm64 [--release] --dist target/ohrs-dist --
+  │    --features custom-protocol：Rust 壳编成 .so，拷进
+  │    apps/ohos/entry/libs/arm64-v8a/（只拷 .so）；
+  │    dev 身份经 TAURI_CONFIG 合并 apps/tauri.dev.conf.json（编译期内嵌）
+  ├─ ohpm install
+  └─ hvigorw assembleHap -p product=<p> -p buildMode=<...>
+       （三个 product 都走这步；release 用 release，其余用 debug）
+```
+
+命令入口见 [构建与打包](build.md)。
 
 ## 端口
 

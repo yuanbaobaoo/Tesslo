@@ -1,5 +1,5 @@
 {
-    "$schema": "../gen/schemas/desktop-schema.json",
+    "$schema": "../../gen/schemas/desktop-schema.json",
     "identifier": "default",
     "description": "Tesslo 桌面壳默认能力（仅核心窗口，后续按需增量）",
     "windows": ["main"],

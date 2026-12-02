@@ -1,0 +1,13 @@
+{
+    "identifier": "io.github.yuanbaobaoo.tesslo.dev",
+    "productName": "Tesslo-dev",
+    "app": {
+        "windows": [
+            {
+                "title": "Tesslo-dev",
+                "width": 1280,
+                "height": 800
+            }
+        ]
+    }
+}

@@ -1,7 +1,7 @@
 # 发布（Release）签名详解
 
 本文解释 Tesslo 上架签名的完整原理与流程：签名材料各自是什么、构建时发生什么、
-密码存在哪、出问题怎么排查。操作层面的速查见 [构建与打包](build.md) 的「签名」一节。
+密码存在哪、出问题怎么排查。操作层面的速查见 [构建与打包](build.md) 的「常用命令」一节。
 
 ## 为什么应用必须签名
 
@@ -70,21 +70,23 @@ AGC 直接下载的 `.cer` 若只含一张证书，`certpath` 直接填它；若
 | 用途   | 真机开发调试（dev 身份，与正式版共存）                                | 商店上架                            |
 | 包名   | `io.github.yuanbaobaoo.tesslo.dev`                                    | `io.github.yuanbaobaoo.tesslo`      |
 | 材料   | DevEco / devecocli 生成的调试证书与 Profile（华为账号登录，绑定设备） | AGC 申请的发布三件套（`.env` 提供） |
-| 谁在用 | `pnpm build:ohos`                                                     | 上架时手工执行 assembleApp          |
+| 谁在用 | `pnpm ohos:build --product dev`（`ohos:run` 自动走此链路）            | `pnpm ohos:release`                 |
 | 产出   | debug 模式 signed HAP                                                 | release 模式 signed App             |
 
 hvigor 的签名选择挂在 **product**（`products[].signingConfig` 引用名字）而不是
 buildMode 上——`buildModeSet` 只管编译行为（混淆、调试信息），签名是另一条正交的
 轴；且签名配置没有对应的命令行参数，只能随 product 声明。因此按 product 分开：
-`dev`（调试签名，当前 `build:ohos` 使用）与 `release`（上架签名，需
-`-p product=release` 选择）；`default` product 只出未签名包。
-构建全程不改写 build-profile.json5。
+`dev`（调试签名，dev 构建链路使用）与 `release`（上架签名，`pnpm ohos:release`
+自动以 `-p product=release` 选择）；`default` product 只出未签名包，不挂任何
+签名组。构建全程不改写 build-profile.json5；模板
+`apps/ohos/build-profile.template.json5`（入库）声明三个 product，本机的
+`apps/ohos/build-profile.json5`（不入 git）按模板配置。
 
 调试签名只给 dev 身份用，是因为自动签名每次生成都会删除并重建账号共用的
 `auto_debug` 调试证书，两个包名各用一套自动签名材料会互相顶掉。dev 签名的生成
-条件与重签方式见[构建与打包](build.md)的"签名"一节。旧机器上遗留的 `default`
-调试签名配置已无用途（材料已作废），连同 `default` product 上的
-`signingConfig: 'default'` 引用一并删除；`default` product 只用于未签名构建。
+条件与重签方式：`pnpm ohos:sign --product dev`（缺失/失效或 `--resign` 时调
+`devecocli signature generate --product dev`；devecocli 只读 app.json5 的
+原始包名，期间临时换名并还原），见[构建与打包](build.md)的「常用命令」一节。
 
 ## 端到端流程
 
@@ -104,8 +106,9 @@ buildMode 上——`buildModeSet` 只管编译行为（混淆、调试信息）�
      「证书管理」上传 CSR → 申请【发布证书】→ 下载 .cer
      「Profile 管理」申请【发布】Profile（选该证书 + 本应用）→ 下载 .p7b
 
-③ 手工维护 build-profile.json5（本机文件，不入 git；模板已内置 release
-   product 与 applyToProducts）
+③ 手工维护 build-profile.json5（本机文件，不入 git；入库模板
+   `apps/ohos/build-profile.template.json5` 已内置三个 product：default 不挂
+   签名、release 挂 release 组、dev 挂 dev 组）
      signingConfigs 加 release 条目：certpath / storeFile / profile 填三个材料
      路径（certpath 必须是单证书文件，证书链需自行拆出叶子，见下节）；keyAlias
      即第①步的证书名称；keyPassword / storePassword 填密码密文（hvigor 只认
@@ -113,44 +116,44 @@ buildMode 上——`buildModeSet` 只管编译行为（混淆、调试信息）�
      输出——两处同一串）；给 release product 加 signingConfig: 'release' 一行
      换材料、换密码：直接编辑这个文件
 
-④ 打包上架产物（当前脚本链未覆盖，见下"日常构建"）
-     → 按 hvigor assembleApp + product=release 手工执行（未验证）
+④ 打包上架产物：`pnpm ohos:release`（release 签名 HAP + assembleApp 的 .app）
 
 ⑤ AGC 网站 → 我的项目 → 版本管理 → 上传软件包（.app）
 ```
 
 ### 日常构建
 
-当前只有一个构建脚本：`pnpm build:ohos`，它用本机
-`apps/ohos/build-profile.json5` 的 product 配置出签名 HAP。
-换材料、换密码直接编辑该文件。
+`pnpm ohos:build --product <default|dev|release>`：ohrs 编译后按 product 用
+hvigor 打包（三个 product 都走 `hvigorw assembleHap -p product=<p>`），签名由
+本机 `apps/ohos/build-profile.json5` 的 product 配置决定。
+换材料、换密码直接编辑该文件；`pnpm ohos:sign --product release` 只校验配置。
 
 ### 命令矩阵
 
-| 命令              | 产物与用途                                                                                                      |
-| ----------------- | --------------------------------------------------------------------------------------------------------------- |
-| `pnpm build:ohos` | `apps/ohos/entry/build/default/outputs/default/entry-default-signed.hap`；签名由本机 `build-profile.json5` 决定 |
-
-上架用的 `.app` 打包尚未接到脚本：需要时按 hvigor 的 `assembleApp` 与 release
-product 手工执行（**未验证**，当前仓库没有对应脚本）。
+| 命令                                                      | 产物与用途                                                                                                    |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `pnpm ohos:build --product dev`（或 `--product release`） | `apps/ohos/entry/build/<product>/outputs/<target>/*-signed.hap`；签名随本机 `build-profile.json5` 的 product  |
+| `pnpm ohos:release`                                       | 签名 HAP + `apps/ohos/build/outputs/release/ohos-release-signed.app`（hvigor `assembleApp`，product=release） |
 
 `.app` 不是"另一种应用"，而是上架容器：assembleApp 以 release 配置**从头构建**签名
 HAP 后连同 `pack.info` 打包成 `.app`。所以 release HAP 就在 `.app` 里，不单独产出。
 
-## 构建内部步骤（`pnpm build:ohos`）
+## 构建内部步骤（`pnpm ohos:build`）
 
 ```text
-scripts/build-ohos.mts
-├─ ohrs build --arch arm64：用 OHOS NDK 把 Rust 壳编成 .so
-├─ 复制 .so 到 apps/ohos/entry/libs/arm64-v8a/
-├─ hvigorw assembleHap：ArkTS 宿主工程打包并签名
-│    （签名随 build-profile.json5 的 product 声明；hvigor 内部调 hap-sign-tool：
-│      p12 私钥签名 + 证书 + Profile 嵌入；密码/路径/材料配对错误会在此阶段暴露）
-└─ 产物 apps/ohos/entry/build/default/outputs/default/entry-default-signed.hap
+壳工程方案（scripts/ohos-build.ts 薄封装，不经过 Tauri CLI）
+├─ pnpm build:ui：wasm/素材同步 + Vite 构建（Rust 壳编译期内嵌 apps/ui/dist）
+├─ ohrs build --arch arm64 [--release] --dist target/ohrs-dist --
+│    --features custom-protocol：Rust 壳编成 .so，
+│    拷进 apps/ohos/entry/libs/arm64-v8a/（只拷 .so）
+│    dev 身份经 TAURI_CONFIG 合并 apps/tauri.dev.conf.json（编译期内嵌）
+└─ ohpm install + hvigorw assembleHap -p product=<p> -p buildMode=<...>：
+     签名随 build-profile.json5 的 product 声明；hvigor 内部调 hap-sign-tool：
+     p12 私钥签名 + 证书 + Profile 嵌入；密码/路径/材料配对错误会在此阶段暴露
 ```
 
-不直接 `cargo tauri ohos build`：上游 CLI 在 macOS 上把 ohpm / hvigorw 的路径硬编码
-到 DevEco Studio，本机用的是 command-line-tools。
+上架 `.app` 由 `pnpm ohos:release` 在签名 HAP 之后执行
+`hvigorw assembleApp --mode project -p product=release -p buildMode=release`。
 
 ## 安全模型：密码与私钥放在哪
 
@@ -173,7 +176,7 @@ scripts/build-ohos.mts
 | hvigor 签名阶段报密码/密钥库错误           | build-profile.json5 里的密码与 p12 不符          | 核对 release 配置里两处密码字段                                                                      |
 | hvigor 报证书与密钥不匹配                  | p12 与 certpath 不是一对，或 certpath 用了证书链 | 确认三件套同属一次申请；certpath 用单证书（叶子）文件                                                |
 | 签名/上传时报 Profile 与应用不匹配         | 拿错了 Profile（别的应用/调试型）                | 去 AGC 重新申请本应用的**发布** Profile 并更新 profile 路径                                          |
-| 上传 AGC 被拒：证书/Profile 类型不对       | 用调试材料签了包                                 | 确认走的是 `build:app`（release 配置），HAP 调试包不能上传                                           |
+| 上传 AGC 被拒：证书/Profile 类型不对       | 用调试材料签了包                                 | 确认走的是 `pnpm ohos:release`（release 签名链路），HAP 调试包不能上传                               |
 | 证书/Profile 过期                          | 发布证书 3 年，Profile 有独立有效期              | AGC 重新申请（证书未换则密钥库不动），并更新 certpath/profile 路径                                   |
 | 想换 p12 密码                              | ——                                               | 重新 keygen（`--force`）+ 重申证书/Profile，或直接改 build-profile.json5 里两处密码字段              |
 
@@ -182,7 +185,8 @@ scripts/build-ohos.mts
 上架前想验证"商店将收到的确切内容"，从 `.app` 解出 HAP 安装（即包内 release HAP）：
 
 ```sh
-cd apps/ohos/entry/build/default/outputs/default
-unzip -o entry-default-*-signed.app -d app-extract
-hdc install app-extract/entry-default-*-signed.hap
+cd apps/ohos/build/outputs/release
+unzip -o ohos-release-signed.app -d app-extract
+find app-extract -name '*-signed.hap'     # 包内的 release 签名 HAP
+hdc install app-extract/<解出的 HAP 路径>
 ```

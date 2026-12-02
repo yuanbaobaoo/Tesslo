@@ -33,6 +33,13 @@
       "name": "default"
     },
     {
+      // dev product 专用 target：桌面名换成 Tesslo-dev，与正式版区分
+      "name": "dev",
+      "source": {
+        "abilities": [{ "name": "EntryAbility", "label": "$string:EntryAbility_label_dev" }]
+      }
+    },
+    {
       "name": "ohosTest",
     }
   ]

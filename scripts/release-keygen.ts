@@ -18,7 +18,7 @@ import {encryptPassword} from './signing-encrypt.ts';
 /**
  * 应用的正式包名；发布 Profile 必须按它申请。
  */
-const BUNDLE_NAME = 'com.tesslo.desktop';
+const BUNDLE_NAME = 'io.github.yuanbaobaoo.tesslo';
 
 /**
  * 取错误的可读文本（catch 到的是 unknown）。

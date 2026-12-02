@@ -57,12 +57,13 @@ core/                 唯一 Rust 库 crate
    ├─ abi/            wasm ABI：project/ control/ tick/ render/ blocks/ audio/
    │                  sound/ svg/ paint/ color/ encode
    └─ bin/            原生 CLI（trace / bench）
-apps/                 Tauri 应用根：Cargo.toml / Cargo.lock / build.rs /
-│                     tauri.conf.json 在这一层（Rust 源码在默认的 src/）
-├─ src/               Rust 壳（lib.rs / main.rs / projects.rs）
-├─ capabilities/  icons/   Tauri 能力声明与图标
-├─ gen/schemas/       tauri-build 生成的 capability schema
-├─ .taurignore        tauri dev 的监听排除规则（把 ui/ 与 ohos/ 等排除出去）
+apps/                 Tauri 应用根：Cargo.toml / Cargo.lock / tauri.conf.json /
+│                     tauri.dev.conf.json（dev 身份配置变体）
+├─ src/               Rust 壳（lib.rs / main.rs / projects.rs），以及 build.rs、
+│                     capabilities/、icons/——Cargo 用 [package] build =
+│                     "src/build.rs" 指定构建脚本，tauri_build 用
+│                     capabilities_path_pattern 指定能力文件位置，bundle.icon
+│                     指向 src/icons
 ├─ ui/                Vue 3 前端（自带 package.json / tsconfig / vite 配置，
 │                     npm 包名 @tesslo/ui）
 │  └─ src/
@@ -70,14 +71,25 @@ apps/                 Tauri 应用根：Cargo.toml / Cargo.lock / build.rs /
 │     ├─ stage/       舞台与播放
 │     ├─ engine/      引擎胶水：wasm 会话、帧解码、.sb3/.tess 编解码
 │     └─ platform/    宿主桥（唯一允许 import Tauri 的目录）
-└─ ohos/              鸿蒙宿主工程（ArkTS + hvigor；BLE 桥等手写内容在此）
+├─ ohos/              鸿蒙宿主工程（ArkTS + hvigor；入库并手工维护，ArkTS
+│                     蓝牙桥等手写内容在此）
+├─ gen/               tauri-build 生成物目录，只有随编译重建的 schemas/（不入库）
+├─ .taurignore        tauri dev 的监听排除规则（把 ui/ 与 ohos/ 等排除出去）
+└─ target/            cargo 构建缓存（含 ohrs 中间产物 ohrs-dist/，不入库）
 resources/  scripts/  tests/  docs/
 ```
 
+鸿蒙身份：`apps/tauri.conf.json` 定义正式包名 `io.github.yuanbaobaoo.tesslo`；
+真机调试用 dev 包名 `io.github.yuanbaobaoo.tesslo.dev`——Rust 侧经
+`TAURI_CONFIG` 合并 `apps/tauri.dev.conf.json`（dev 身份配置变体），hvigor 侧由
+dev product 的包名覆盖，与正式版同机共存。
+
 不提交的生成物：`apps/ui/public/wasm/`（由 `pnpm build:wasm` 生成）、
-`apps/ui/public/library/`（由 `pnpm sync:media-library` 生成）、`apps/dist/`
-（`ohrs` 编出的 `.so`）、`apps/ohos/entry/libs/`（构建脚本拷入的 `.so`）、
-`apps/ohos/entry/build/`（HAP 产物）、`.toolchain/`、`apps/ohos/build-profile.json5`
+`apps/ui/public/library/`（由 `pnpm sync:media-library` 生成）、
+`apps/ohos/entry/libs/`（`ohrs` 编出的 `.so` 落点）、
+`apps/ohos/entry/build/`（HAP 产物）、`apps/ohos/build/`（上架 `.app` 产物）、
+`apps/gen/schemas/`（tauri-build 产物）、`apps/target/`（cargo 构建缓存）、
+`.toolchain/`（工具链自愈安装落点）、`apps/ohos/build-profile.json5`
 （本机签名材料）等。
 
 ## 常用命令
@@ -90,7 +102,12 @@ pnpm test           # 类型检查 + TS 测试 + cargo fmt/clippy/test + wasm �
 pnpm build:ui       # 核心 wasm + 素材库 → 构建 Vue
 pnpm build:wasm     # 只重建核心 wasm（改 Rust 后）
 pnpm check:core     # cargo fmt --check / clippy -D warnings / test
-pnpm build:ohos     # ohrs 编译 Rust 动态库，鸿蒙宿主工程 hvigor 出 HAP（是否签名取决于本机 build-profile.json5）
+pnpm ohos:check     # 鸿蒙工具链/ohrs/签名/设备只读体检
+pnpm ohos:setup     # CLT 自愈 + ohrs 存在性检查
+pnpm ohos:build     # ohrs + hvigor 壳工程构建（默认 default product；--product dev|release 出签名包）
+pnpm ohos:sign      # 只管签名，不构建（dev 可重签，release 只校验）
+pnpm ohos:run       # dev 包真机装机运行与验证留档
+pnpm ohos:release   # release 签名 HAP + 上架 .app
 ```
 
 完整命令、HAP 产物路径与安装步骤见 [构建与打包](docs/build.md)。

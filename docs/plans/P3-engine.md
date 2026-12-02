@@ -103,17 +103,36 @@
 
 工作区：`/Users/Shared/codes/personal/tesslo`
 
-- `apps/`：Tauri 2 应用根，`Cargo.toml` / `tauri.conf.json` / `build.rs` 在
-  这一层；Rust 壳在 `apps/src`（`lib.rs` / `main.rs` / `projects.rs`，
-  Cargo 默认源码路径）。包名 `com.tesslo.desktop`，ability `EntryAbility`。
+- `apps/`：Tauri 2 应用根，`Cargo.toml` / `Cargo.lock` / `tauri.conf.json` /
+  `tauri.dev.conf.json` 在这一层；Rust 壳在 `apps/src`（`lib.rs` /
+  `main.rs` / `projects.rs`，Cargo 默认源码路径），构建脚本 `build.rs`、
+  能力声明 `capabilities/` 与图标 `icons/` 一并收进 `apps/src`（Cargo 用
+  `[package] build = "src/build.rs"` 指定构建脚本；tauri_build 用
+  `capabilities_path_pattern` 指定能力位置；`bundle.icon` 指向
+  `src/icons`）。应用身份分两份：正式身份只在 `apps/tauri.conf.json`
+  （identifier `io.github.yuanbaobaoo.tesslo`）；dev 身份是配置变体
+  `apps/tauri.dev.conf.json`（identifier `io.github.yuanbaobaoo.tesslo.dev`、
+  productName/窗口标题 `Tesslo-dev`），构建 dev 包时经 Tauri 官方的
+  `TAURI_CONFIG` 环境变量合并进编译期配置；鸿蒙 ability 为
+  `EntryAbility`，hvigor 侧包名由 dev product 覆盖，与正式版同机共存。
 - `apps/ui`：Vue 3 + TS + Vite，编辑器/播放器/作品库（npm 包名
   `@tesslo/ui`）。
-- `apps/ohos`：鸿蒙宿主工程（ArkTS + hvigor）。由 Tauri-OHOS 工具一次性
+- `apps/ohos`：鸿蒙壳工程（ArkTS + hvigor）。由 Tauri-OHOS 工具一次性
   脚手架生成后入库，之后**手工维护**——不是生成物：BLE 桥
   `entry/src/main/ets/ble/BleTcpBridge.ets`（手写，监听 20113）、
   `EntryAbility.ets`（启动该桥）、`module.json5`（蓝牙权限）都是手写内容；
-  `build-profile.json5` 是本机签名材料，不入库。`pnpm build:ohos` 不会
-  生成或更新这个工程。
+  `build-profile.json5` 是本机签名材料，不入库（入库模板
+  `build-profile.template.json5` 三个 product：default 不挂签名、release
+  挂 release 组、dev 挂 dev 组）。`pnpm ohos:build` 不会生成或更新这个
+  工程。
+- `apps/gen`：tauri-build 生成物目录，只有随编译重建的 `schemas/`，
+  整体不入库。
+- 鸿蒙构建链路（壳工程方案，不经过 Tauri CLI）：`pnpm ohos:*`
+  （`scripts/ohos-*.ts`，全部是工具链薄封装）依次做 `pnpm build:ui` →
+  `ohrs build --arch arm64`（ohos-rs 标准工具，把 Rust 壳编成 `.so` 拷进
+  `apps/ohos/entry/libs/arm64-v8a/`）→ `ohpm install` →
+  `hvigorw assembleHap -p product=<p>`；Rust 侧 Tauri 配置是编译期内嵌
+  的，dev 身份经 `TAURI_CONFIG` 合并 `tauri.dev.conf.json`。
 - `core/`：唯一 Rust 库 crate——运行时（模型/调度/编译/原语，
   `core/src/engine/`）、wasm C ABI 出口（`core/src/abi/`）、积木布局
   （`core/src/engine/blocks/`）、宿主能力（项目库/素材/Link，

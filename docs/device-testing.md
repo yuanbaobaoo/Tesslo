@@ -5,23 +5,26 @@
 - HarmonyOS 7 设备（真机优先；模拟器只能验界面，见文末限制）。
 - 开启开发者模式与 USB 调试，`hdc list targets` 能看到序列号。
 - HarmonyOS Command Line Tools（API 26）、JDK 21、Rust 工具链就绪。
-- 已构建 HAP：
+- 构建并装机推荐直接用（签名检查、构建、安装、启动、截图与 hilog 留档一条命令）：
 
 ```sh
-pnpm build:ohos
+pnpm ohos:run [--device <serial>]
 ```
 
-产物：`apps/ohos/entry/build/default/outputs/default/entry-default-signed.hap`。
+产物：`apps/ohos/entry/build/dev/outputs/dev/entry-dev-signed.hap`（dev 调试包）。
 
-## 安装与启动
+## 安装与启动（手动等价操作）
 
 ```sh
-hdc -t <serial> install -r apps/ohos/entry/build/default/outputs/default/entry-default-signed.hap
-hdc -t <serial> shell aa force-stop com.tesslo.desktop
-hdc -t <serial> shell aa start -b com.tesslo.desktop -a EntryAbility
+hdc -t <serial> install -r apps/ohos/entry/build/dev/outputs/dev/entry-dev-signed.hap
+hdc -t <serial> shell aa force-stop io.github.yuanbaobaoo.tesslo.dev
+hdc -t <serial> shell aa start -b io.github.yuanbaobaoo.tesslo.dev -a EntryAbility
 ```
 
-包名 `com.tesslo.desktop`，ability `EntryAbility`。
+包名 `io.github.yuanbaobaoo.tesslo.dev`（dev product；正式包 `io.github.yuanbaobaoo.tesslo`，
+定义在 `apps/tauri.conf.json` 的 identifier），
+ability `EntryAbility`。注意设备密码锁屏会拒绝 `aa start`（错误码 10106102），
+必须先人工解锁。
 
 ## 截图与坐标
 
@@ -87,8 +90,8 @@ LED/电机。
 ## 日志
 
 ```sh
-hdc -t <serial> shell "hilog -x" > hilog.txt   # 再按应用 pid 过滤
-hdc -t <serial> shell pidof com.tesslo.desktop
+hdc -t <serial> shell "hilog -x -P <pid>" > hilog.txt   # hilog 原生按 pid 过滤
+hdc -t <serial> shell pidof io.github.yuanbaobaoo.tesslo.dev
 ```
 
 应用被杀（例如 JS 堆 OOM）时原因在系统日志里，不在应用自身日志里。

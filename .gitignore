@@ -5,6 +5,8 @@ target/
 !core/src/engine/model/target/
 dist/
 build/
+# tauri-build 生成的 capability schema，随编译重建，不入库
+apps/gen/
 *.log
 .DS_Store
 
@@ -35,6 +37,8 @@ apps/ui/public/wasm/
 # 鸿蒙宿主工程：签名与本地 SDK 相关文件不入库
 apps/ohos/build-profile.json5
 apps/ohos/**/oh_modules/
+# 壳工程 assets 下的脚手架遗留 tauri.conf.json 快照（已取消跟踪，没有任何代码读它）
+apps/ohos/assets/tauri.conf.json
 
 # 内置媒体库由 scripts/sync-media-library.mts 生成
 apps/ui/public/library/

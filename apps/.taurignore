@@ -1,4 +1,4 @@
-# Tauri CLI 在 dev 时只监听 Rust 这一侧（apps/src、capabilities、icons 与根目录配置）。
+# Tauri CLI 在 dev 时只监听 Rust 这一侧（apps/src 含构建脚本、能力与图标，以及根目录配置）。
 # 前端与鸿蒙工程各有自己的工具链负责热更新和构建，排除出去，避免保存 .vue 就重启原生窗口。
 # 注意：不要整目录忽略 ui/，CLI 靠 ui/package.json 识别前端目录。
 ui/src/

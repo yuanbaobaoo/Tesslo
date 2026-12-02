@@ -798,35 +798,52 @@ cargo 固定版本，两者分工清晰。
 
 ## 10. 决策记录：apps/ 目录——Tauri 应用与宿主工程（2026-12-02）
 
-`apps/` 是 Tauri 应用根：`Cargo.toml` / `Cargo.lock` / `build.rs` /
-`tauri.conf.json` 都在这一层，Rust 壳源码落在 Cargo 默认的 `apps/src/`
-（`lib.rs` / `main.rs` / `projects.rs`）。
+`apps/` 是 Tauri 应用根：`Cargo.toml` / `Cargo.lock` / `tauri.conf.json` /
+`tauri.dev.conf.json` 都在这一层，Rust 壳源码落在 Cargo 默认的 `apps/src/`
+（`lib.rs` / `main.rs` / `projects.rs`）。应用身份分两份：正式身份只在
+`apps/tauri.conf.json`（`identifier` 为 `io.github.yuanbaobaoo.tesslo`、
+`productName` 为 `Tesslo`）；dev 身份是它的配置变体
+`apps/tauri.dev.conf.json`（`identifier` 为 `io.github.yuanbaobaoo.tesslo.dev`、
+`productName` 为 `Tesslo-dev`），构建 dev 包时经 Tauri 官方的 `TAURI_CONFIG`
+环境变量合并进 Rust 侧编译期配置。
 
 ```text
 apps/                      Tauri 应用根
-├─ src/                    Rust 壳（lib.rs / main.rs / projects.rs），Cargo 默认源码路径
-├─ capabilities/  icons/   Tauri 能力声明与图标
-├─ gen/schemas/            tauri-build 生成的 capability schema（仓库里唯一的 gen/）
-├─ .taurignore             Tauri CLI dev 监听的排除规则
+├─ src/                    Rust 壳（lib.rs / main.rs / projects.rs），Cargo 默认源码路径；
+│                          构建脚本 build.rs、能力声明 capabilities/、图标 icons/ 一并收在这里
 ├─ ui/                     Vue 3 前端（自带 package.json / tsconfig / vite 配置；npm 包名 @tesslo/ui）
-└─ ohos/                   鸿蒙宿主工程（ArkTS + hvigor）
+├─ ohos/                   鸿蒙壳工程（ArkTS + hvigor，入库并手工维护）
+├─ gen/                    tauri-build 生成物目录：只有随编译重建的 schemas/，不入库
+├─ .taurignore             Tauri CLI dev 监听的排除规则
+└─ target/                 cargo 构建缓存（含 ohrs 中间产物 ohrs-dist/，不入库）
 ```
 
-三条理由：
+五条理由：
 
-1. **`apps/ohos` 是手工维护的宿主工程，不是生成物。** 它由 Tauri-OHOS
-   工具一次性脚手架生成后入库，之后手工维护：BLE 桥
-   `entry/src/main/ets/ble/BleTcpBridge.ets`（676 行手写 ArkTS，监听
-   20113）、`EntryAbility.ets`（启动该桥）、`module.json5`（蓝牙权限）
-   都是手写内容。`pnpm build:ohos`（`scripts/build-ohos.mts`）只用
-   `ohrs build` 把 Rust 壳编成 `.so` 拷进
-   `apps/ohos/entry/libs/arm64-v8a/`，再在 `apps/ohos` 里跑
-   `hvigorw assembleHap`，不会生成或更新这个工程；签名材料
-   `apps/ohos/build-profile.json5` 是本机文件，不入库。把它当作普通源码
-   目录与 `ui/` 并列，才符合它的真实身份。
-2. **`Cargo.toml` 放在 `apps/` 根，使 Rust 源码落在 Cargo 默认的
-   `src/`**，无需任何 path 覆盖。
-3. **前端与鸿蒙工程作为 `apps/` 的两个子目录并列**：Tauri CLI 在
+1. **构建脚本、能力声明与图标收进 `src/`**：让 `apps/` 根只保留清单与
+   Tauri 配置。构建脚本用 Cargo 的 `[package] build = "src/build.rs"`
+   指定；能力文件位置由 `tauri_build::Attributes::capabilities_path_pattern`
+   指定（`src/capabilities/**/*`）；图标由 `bundle.icon` 指向 `src/icons`。
+   Rust 源码本身落在 Cargo 默认的 `src/`，无需任何 path 覆盖。
+2. **`gen/` 整体不入库**：里面只有 tauri-build 随编译重建的 capability
+   schema（`gen/schemas/`），没有任何手写或部署产物依赖它。
+3. **鸿蒙构建走壳工程方案，不经过 Tauri CLI**：`scripts/ohos-*.ts`
+   （check / setup / build / sign / run / release）是工具链薄封装，构建链
+   为 `pnpm build:ui` → `ohrs build --arch arm64`（ohos-rs 标准工具，
+   Rust 壳编成 `.so` 拷进 `apps/ohos/entry/libs/arm64-v8a/`）→ `ohpm
+   install` → `hvigorw assembleHap -p product=<p>`。签名与包名差异由
+   `apps/ohos` 的 build-profile product 声明完成（该工程由 Tauri-OHOS
+   工具一次性脚手架生成后入库，BLE 桥 `BleTcpBridge.ets`、
+   `EntryAbility.ets`、`module.json5` 等都是手写内容；本机签名材料
+   `build-profile.json5` 不入库）。Rust 侧 Tauri 配置是编译期
+   `generate_context!()` 内嵌的，dev 身份用 `TAURI_CONFIG` 合并
+   `apps/tauri.dev.conf.json`。`.toolchain/` 是 CLT 自愈安装的约定落点
+   （env 脚本管理），整体不入库。
+4. **npm 侧 Tauri 依赖与 Rust 侧同小版本**：Rust 侧 fork 的 `tauri` 是
+   2.12.3，npm 侧用 `~` 锁 `@tauri-apps/api ~2.12.5`、
+   `@tauri-apps/cli ~2.12.6`；桌面构建用 npm 的官方
+   `@tauri-apps/cli`（`tauri build` 有跨包版本硬校验）。
+5. **前端与鸿蒙工程作为 `apps/` 的两个子目录并列**：Tauri CLI 在
    `tauri dev` 时默认递归监听 Tauri 目录（`apps/`）下的所有子目录，任何
    文件变化都会重启原生窗口；`apps/.taurignore` 把 `ui/src/`、
    `ui/public/`、`ui/dist/`、`ohos/`、`dist/` 排除出监听，只留 Rust

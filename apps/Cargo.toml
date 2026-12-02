@@ -3,6 +3,8 @@ name = "tesslo-desktop"
 version = "0.1.0"
 edition = "2021"
 description = "Tesslo 桌面与鸿蒙壳（Tauri 2）"
+# 构建脚本跟随 Rust 源码放进 src/，让 apps/ 根只保留清单与 Tauri 配置。
+build = "src/build.rs"
 
 [lib]
 name = "tesslo_desktop_lib"
