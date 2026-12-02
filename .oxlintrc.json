@@ -22,8 +22,10 @@
         "**/oh_modules/**",
         "**/target/**",
         ".pnpm-store/**",
-        // Tauri-OHOS 生成工程，不是手写代码。
-        "apps/desktop/gen/**",
+        // tauri-build 生成的 schema。
+        "apps/gen/**",
+        // 鸿蒙宿主工程，由 hvigor 工具链自己管理。
+        "apps/ohos/**",
         // 审核过的 HTML 原型，不参与产品构建。
         "docs/prototypes/**"
     ]

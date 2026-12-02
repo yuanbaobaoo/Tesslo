@@ -11,12 +11,12 @@
 pnpm build:ohos
 ```
 
-产物：`apps/desktop/gen/ohos/entry/build/default/outputs/default/entry-default-signed.hap`。
+产物：`apps/ohos/entry/build/default/outputs/default/entry-default-signed.hap`。
 
 ## 安装与启动
 
 ```sh
-hdc -t <serial> install -r apps/desktop/gen/ohos/entry/build/default/outputs/default/entry-default-signed.hap
+hdc -t <serial> install -r apps/ohos/entry/build/default/outputs/default/entry-default-signed.hap
 hdc -t <serial> shell aa force-stop com.tesslo.desktop
 hdc -t <serial> shell aa start -b com.tesslo.desktop -a EntryAbility
 ```
@@ -76,7 +76,7 @@ node tests/cdp-arkweb.mjs http://127.0.0.1:9222 '<js 表达式>'
 
 ## 外设（Scratch Link）
 
-Link 协议由 Rust `src/host::link` 在宿主进程内提供，鸿蒙侧经 ArkTS BLE 桥
+Link 协议由 Rust `core/src/host::link` 在宿主进程内提供，鸿蒙侧经 ArkTS BLE 桥
 （20113）访问系统蓝牙。模拟器没有蓝牙硬件，只能用内置模拟外设；真机需外设
 正在广播且未被其它主机连接。
 

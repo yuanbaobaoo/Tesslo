@@ -1,13 +1,13 @@
-// 构建 apps/desktop 的鸿蒙 HAP（Tauri-OHOS 壳）。
+// 构建 apps/ 这个 Tauri 应用的鸿蒙 HAP（Tauri-OHOS 壳）。
 //
 // 走的链路：
-//   1. `ohrs build --arch arm64`：用鸿蒙 NDK 把 Rust 壳编成 `.so`；
-//   2. 把 `.so` 放进 `gen/ohos/entry/libs/arm64-v8a/`；
-//   3. `hvigorw assembleHap`：ArkTS 壳工程打包并签名。
+//   1. `ohrs build --arch arm64`：只负责用鸿蒙 NDK 把 Rust 壳编成 `.so`；
+//   2. 把 `.so` 拷进 `apps/ohos/entry/libs/arm64-v8a/`；
+//   3. `hvigorw assembleHap`：鸿蒙宿主工程打包并签名。
 //
 // 为什么不直接 `cargo tauri ohos build`：上游 CLI 在 macOS 上把 ohpm /
 // hvigorw 的路径硬编码到 DevEco Studio，本机用的是 command-line-tools；
-// 这里只借用它的 `gen/ohos` 工程，构建命令自己发。
+// 构建命令自己发。
 import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,10 +15,10 @@ import {fileURLToPath} from 'node:url';
 
 // 仓库根（本脚本在 scripts/ 下）
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-// 壳工程根
-const appRoot = path.join(repoRoot, 'apps/desktop');
-// 鸿蒙工程（Tauri OHOS 生成物）
-const ohosRoot = path.join(appRoot, 'gen/ohos');
+// Tauri 应用根（Cargo.toml 所在）
+const appRoot = path.join(repoRoot, 'apps');
+// 鸿蒙宿主工程（入库并手工维护，日常构建不重新生成）
+const ohosRoot = path.join(repoRoot, 'apps/ohos');
 
 /**
  * 定位鸿蒙 NDK 根（`<sdk>/default/openharmony`）。
@@ -93,6 +93,6 @@ if (candidates.length === 0) {
 }
 for (const hap of candidates) {
     console.log(
-        `[desktop:ohos] ${path.relative(repoRoot, hap)} (${Math.round(fs.statSync(hap).size / 1024 / 1024)} MB)`
+        `[ohos] ${path.relative(repoRoot, hap)} (${Math.round(fs.statSync(hap).size / 1024 / 1024)} MB)`
     );
 }

@@ -4,7 +4,7 @@ import {invoke} from '@tauri-apps/api/core';
 
 import {platformError} from './errors.ts';
 
-// 宿主握手结果（与 apps/desktop 的 `host_info` 命令同形）
+// 宿主握手结果（与 Tauri 壳 apps/src 的 `host_info` 命令同形）
 export interface HostInfo {
     readonly name: string;
     readonly version: string;

@@ -1,0 +1,4 @@
+# pnpm 工作区成员。Rust crate 自带 Cargo.toml（core/ 与 apps/ 各是一个独立工作区），不在此列。
+# 必须显式声明：没有这个文件时，根目录的 pnpm install 不会安装 apps/ 下的依赖。
+packages:
+    - apps/ui

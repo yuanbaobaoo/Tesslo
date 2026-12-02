@@ -21,14 +21,14 @@
         "sync:media-library": "node scripts/sync-media-library.mts",
         "build:wasm": "cargo build --manifest-path core/Cargo.toml -p tesslo-core --release --target wasm32-unknown-unknown",
         "build:ui": "node scripts/sync-core-wasm.mts && node scripts/sync-media-library.mts && pnpm --filter @tesslo/ui build",
-        "build:desktop": "cd apps/desktop && tauri build",
-        "dev:desktop": "cd apps/desktop && tauri dev",
-        "build:ohos": "node scripts/build-desktop-ohos.mts",
+        "build:desktop": "cd apps && tauri build",
+        "dev:desktop": "cd apps && tauri dev",
+        "build:ohos": "node scripts/build-ohos.mts",
         "signing:keygen": "node scripts/release-keygen.ts",
         "signing:encrypt": "node scripts/signing-encrypt.ts",
         "dev:ui": "pnpm --filter @tesslo/ui dev",
         "preview:ui": "pnpm --filter @tesslo/ui preview",
-        "check:desktop": "cargo check --manifest-path apps/desktop/Cargo.toml"
+        "check:desktop": "cargo check --manifest-path apps/Cargo.toml"
     },
     "dependencies": {},
     "devDependencies": {

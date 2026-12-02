@@ -14,7 +14,7 @@ use tesslo_core::host::{ProjectBundle, ProjectMeta, ProjectSnapshot, ProjectStor
 
 /// 解析库根：优先 Tauri 的应用数据目录，鸿蒙上依次尝试沙箱固定路径。
 ///
-/// Tauri-OHOS 的路径解析依赖插件桥初始化；当前 `gen/ohos` 的
+/// Tauri-OHOS 的路径解析依赖插件桥初始化；当前 `apps/ohos` 的
 /// `RustAbility` 还没接这一步，`app_data_dir()` 会返回 unknown path。
 /// 这里按 OHOS 沙箱约定回退，并只认第一个能真正创建目录的候选。
 ///

@@ -1,15 +1,10 @@
 # 依赖与构建产物
 node_modules/
-packages/*/node_modules/
 target/
+# 源码目录 core/src/engine/model/target/（Rust 模块 model::target）与构建目录同名，必须显式放行。
+!core/src/engine/model/target/
 dist/
-packages/*/dist/
 build/
-packages/*/build/
-packages/*/playground/
-packages/*/locales/
-packages/*/types/
-packages/*/dist.js
 *.log
 .DS_Store
 
@@ -37,9 +32,9 @@ static/fetched/
 # wasm 核心由 scripts/sync-core-wasm.mts 生成
 apps/ui/public/wasm/
 
-# Tauri-OHOS 生成工程：签名与本地 SDK 相关文件不入库
-apps/desktop/gen/ohos/build-profile.json5
-apps/desktop/gen/ohos/**/oh_modules/
+# 鸿蒙宿主工程：签名与本地 SDK 相关文件不入库
+apps/ohos/build-profile.json5
+apps/ohos/**/oh_modules/
 
 # 内置媒体库由 scripts/sync-media-library.mts 生成
 apps/ui/public/library/

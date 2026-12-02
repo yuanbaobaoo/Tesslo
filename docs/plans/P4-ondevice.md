@@ -39,7 +39,7 @@
   extensions/` 里加新实现（引擎目录只出不进，D7）。注册所需的嵌入面
   通路开工时补，做法同 E6 / E7（登记 `engine-rewrite.md`）。
 - 产品层不直连回环服务：编码规范 §10.2 与 eslint 规则禁止产品包出现
-  `127.0.0.1` / 端口字面量，回环访问只走 `platform-adapter`；而
+  `127.0.0.1` / 端口字面量，回环访问只走 `apps/ui/src/platform`；而
   boundaries 现规则只允许 `extensions → engine`。传感器 / AI 数据流
   怎么经 adapter 到达扩展（改 allow 规则，还是由 `app` 接线）开工时定。
 - HarmonyOS 专有能力只在宿主层：三原生壳共用同一份 web dist

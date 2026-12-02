@@ -4,8 +4,8 @@
 # 宿主能力（项目库 / 素材寻址 / Link）依赖 std 文件与网络，wasm32 编译不了，
 # 因此用 target 门控：wasm 构建只看到引擎部分。
 #
-# Tauri 应用在 apps/desktop，自带 Cargo.toml（crates.io 补丁与鸿蒙交叉编译
-# 需要独立配置），通过 path 依赖使用本 crate。
+# Tauri 应用在 apps/（Cargo.toml 位于 apps 根），自带独立 Cargo 工作区
+# （crates.io 补丁与鸿蒙交叉编译需要独立配置），通过 path 依赖使用本 crate。
 [package]
 name = "tesslo-core"
 version = "0.1.0"

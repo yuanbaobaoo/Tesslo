@@ -1,6 +1,7 @@
 # 仓库结构：包边界与产物边界
 
-> 状态：**P0a–P4 已完成（2026-12-01）**；工具链维持 **pnpm 12 + Node ≥24**
+> 状态：**P0a–P4 已完成（2026-12-01）**；**apps/ 目录布局已收敛
+> （2026-12-02，见文末决策记录）**；工具链维持 **pnpm 12 + Node ≥24**
 > （Bun 评估后未采用，见 7.6）；P5（Oxc 增量）未开工。
 > 第 3 节「现状」记录的是收敛**前**的目录；文中指向旧包的链接已随目录删除改为
 > 纯文字。描述已删除子系统的文档移入 `docs/archive/`。
@@ -367,7 +368,7 @@ tick、积木布局），自己算的声音就爆音"。
           `lint:code`（`oxlint .`）+ `lint:boundaries`（边界脚本）
     - [x] 写 [.oxlintrc.json](../../.oxlintrc.json)：`correctness` 类规则按
           error 处理，只保留 `no-unused-vars` 一条显式规则，并排除生成物与原型
-    - [x] 新增 [scripts/check-boundaries.mts](../../scripts/check-boundaries.mts)
+    - [x] 新增 `scripts/check-boundaries.mts`
           替代 `eslint-plugin-boundaries`，同时承担"`@tauri-apps/api` 只许
           `platform-adapter` 使用"的检查
     - [x] 删除 `eslint.config.mjs`
@@ -404,7 +405,7 @@ tick、积木布局），自己算的声音就爆音"。
       `crate-type = ["cdylib", "rlib"]`
 - [x] `core` 的 `[[bin]]` → `engine/src/bin/`
 - [x] `project` + `assets` + `link-engine` → `host`
-- [x] 更新 `packages/Cargo.toml` 的 `members` 与 [apps/desktop/Cargo.toml](../../apps/desktop/Cargo.toml)
+- [x] 更新 `packages/Cargo.toml` 的 `members` 与 [apps/Cargo.toml](../../apps/Cargo.toml)
       的 path 依赖
 - [x] 保持模块名与旧 crate 名 1:1（便于对照 P3-engine 的重写清单）
 
@@ -495,7 +496,7 @@ Cargo 工作区 B     apps/desktop/    自带 [workspace]，apps/desktop/Cargo.l
 | `packages/*` 的 Rust crate | 彼此                                         | `path`                      |
 
 `apps/desktop` 单独成 Cargo 工作区是**刻意的**：它要 pin Tauri 的社区 fork
-（tauri / wry / tao 三个 git rev，见 [apps/desktop/Cargo.toml](../../apps/desktop/Cargo.toml)
+（tauri / wry / tao 三个 git rev，见 [apps/Cargo.toml](../../apps/Cargo.toml)
 的 `[patch.crates-io]`）。若并进 `packages/` 的工作区，这套 patch 会传染给
 所有 Rust crate。代价是两份 `Cargo.lock`，可接受。
 
@@ -792,3 +793,46 @@ cargo 固定版本，两者分工清晰。
 6. **Bun 是否做一次隔离 spike**：在独立目录验证 `pnpm install`（含 isolated
    linker）、`pnpm --workspace` 是否可替换 7 处 `pnpm --filter`。不改仓库，
    只出结论。
+
+---
+
+## 10. 决策记录：apps/ 目录——Tauri 应用与宿主工程（2026-12-02）
+
+`apps/` 是 Tauri 应用根：`Cargo.toml` / `Cargo.lock` / `build.rs` /
+`tauri.conf.json` 都在这一层，Rust 壳源码落在 Cargo 默认的 `apps/src/`
+（`lib.rs` / `main.rs` / `projects.rs`）。
+
+```text
+apps/                      Tauri 应用根
+├─ src/                    Rust 壳（lib.rs / main.rs / projects.rs），Cargo 默认源码路径
+├─ capabilities/  icons/   Tauri 能力声明与图标
+├─ gen/schemas/            tauri-build 生成的 capability schema（仓库里唯一的 gen/）
+├─ .taurignore             Tauri CLI dev 监听的排除规则
+├─ ui/                     Vue 3 前端（自带 package.json / tsconfig / vite 配置；npm 包名 @tesslo/ui）
+└─ ohos/                   鸿蒙宿主工程（ArkTS + hvigor）
+```
+
+三条理由：
+
+1. **`apps/ohos` 是手工维护的宿主工程，不是生成物。** 它由 Tauri-OHOS
+   工具一次性脚手架生成后入库，之后手工维护：BLE 桥
+   `entry/src/main/ets/ble/BleTcpBridge.ets`（676 行手写 ArkTS，监听
+   20113）、`EntryAbility.ets`（启动该桥）、`module.json5`（蓝牙权限）
+   都是手写内容。`pnpm build:ohos`（`scripts/build-ohos.mts`）只用
+   `ohrs build` 把 Rust 壳编成 `.so` 拷进
+   `apps/ohos/entry/libs/arm64-v8a/`，再在 `apps/ohos` 里跑
+   `hvigorw assembleHap`，不会生成或更新这个工程；签名材料
+   `apps/ohos/build-profile.json5` 是本机文件，不入库。把它当作普通源码
+   目录与 `ui/` 并列，才符合它的真实身份。
+2. **`Cargo.toml` 放在 `apps/` 根，使 Rust 源码落在 Cargo 默认的
+   `src/`**，无需任何 path 覆盖。
+3. **前端与鸿蒙工程作为 `apps/` 的两个子目录并列**：Tauri CLI 在
+   `tauri dev` 时默认递归监听 Tauri 目录（`apps/`）下的所有子目录，任何
+   文件变化都会重启原生窗口；`apps/.taurignore` 把 `ui/src/`、
+   `ui/public/`、`ui/dist/`、`ohos/`、`dist/` 排除出监听，只留 Rust
+   一侧。不能整目录忽略 `ui/`，因为 CLI 靠找到 `ui/package.json` 来
+   识别前端目录。
+
+配套约束：根目录必须有 `pnpm-workspace.yaml` 并声明 `apps/ui`——没有它
+时，根目录的 `pnpm install` 不会安装 `apps/` 下的依赖（pnpm 12.25.1
+实测复现）。

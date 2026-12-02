@@ -6,8 +6,8 @@
 
 **Tesslo**（/ˈtes.loʊ/）是一个非官方的、与 Scratch 兼容的积木式编程编辑器。
 前端是一份 Vue 3 + TypeScript 应用，壳统一用 Tauri：桌面三系统直接打包，
-鸿蒙经 Tauri-OHOS 生成 ArkTS 工程后出 HAP。运行作品的是自研 Rust 引擎，
-scratch-vm 不再是运行时依赖。工具链入口是 **pnpm + Node**。
+鸿蒙经 Tauri-OHOS 壳与手工维护的 ArkTS 宿主工程出 HAP。运行作品的是自研
+Rust 引擎，scratch-vm 不再是运行时依赖。工具链入口是 **pnpm + Node**。
 
 名称一句话由来：Tesslo 的词干取自拉丁语 _tessera_（镶嵌工艺中的方形小拼块），
 取“小拼块拼合成完整作品”之意；词尾 _-lo_ 为品牌构词后缀，不承载独立语义。
@@ -22,8 +22,8 @@ scratch-vm 不再是运行时依赖。工具链入口是 **pnpm + Node**。
   使用；壳只提供窗口、文件、蓝牙与生命周期能力。
 - **离线素材库**：角色 / 背景 / 造型 / 声音全部随包提供，选择器支持搜索，
   无外网依赖。
-- **外设**：Rust `link-engine` 收敛 Scratch Link 协议，鸿蒙侧经 ArkTS 蓝牙桥
-  连接 micro:bit、LEGO WeDo 2.0 等设备。
+- **外设**：Rust `core/src/host/link` 收敛 Scratch Link 协议，鸿蒙侧经 ArkTS
+  蓝牙桥连接 micro:bit、LEGO WeDo 2.0 等设备。
 
 ## 环境要求
 
@@ -45,6 +45,9 @@ scratch-vm 不再是运行时依赖。工具链入口是 **pnpm + Node**。
 
 ```text
 package.json          仓库级脚本与工具链（lint / 测试 / 构建编排）
+pnpm-workspace.yaml   pnpm 工作区声明（成员只有 apps/ui）
+pnpm-lock.yaml        依赖锁
+tsconfig.node.json    scripts/ 的类型检查配置
 core/                 唯一 Rust 库 crate
 ├─ Cargo.toml
 └─ src/
@@ -54,22 +57,28 @@ core/                 唯一 Rust 库 crate
    ├─ abi/            wasm ABI：project/ control/ tick/ render/ blocks/ audio/
    │                  sound/ svg/ paint/ color/ encode
    └─ bin/            原生 CLI（trace / bench）
-pnpm-workspace.yaml   工作区声明（apps/ 下的应用各自独立）
-tsconfig.node.json    scripts/ 的类型检查配置
-apps/
-├─ ui/                独立的 Vue 项目（自带 package.json / tsconfig / vite 配置）
+apps/                 Tauri 应用根：Cargo.toml / Cargo.lock / build.rs /
+│                     tauri.conf.json 在这一层（Rust 源码在默认的 src/）
+├─ src/               Rust 壳（lib.rs / main.rs / projects.rs）
+├─ capabilities/  icons/   Tauri 能力声明与图标
+├─ gen/schemas/       tauri-build 生成的 capability schema
+├─ .taurignore        tauri dev 的监听排除规则（把 ui/ 与 ohos/ 等排除出去）
+├─ ui/                Vue 3 前端（自带 package.json / tsconfig / vite 配置，
+│                     npm 包名 @tesslo/ui）
 │  └─ src/
 │     ├─ editor/      编辑器
 │     ├─ stage/       舞台与播放
 │     ├─ engine/      引擎胶水：wasm 会话、帧解码、.sb3/.tess 编解码
 │     └─ platform/    宿主桥（唯一允许 import Tauri 的目录）
-└─ desktop/           Tauri 2 应用（自带 Cargo.toml：crates.io 补丁必需）
+└─ ohos/              鸿蒙宿主工程（ArkTS + hvigor；BLE 桥等手写内容在此）
 resources/  scripts/  tests/  docs/
 ```
 
 不提交的生成物：`apps/ui/public/wasm/`（由 `pnpm build:wasm` 生成）、
-`apps/ui/public/library/`（由 `pnpm sync:media-library` 生成）、`.toolchain/`、
-`apps/desktop/gen/ohos/build-profile.json5` 等。
+`apps/ui/public/library/`（由 `pnpm sync:media-library` 生成）、`apps/dist/`
+（`ohrs` 编出的 `.so`）、`apps/ohos/entry/libs/`（构建脚本拷入的 `.so`）、
+`apps/ohos/entry/build/`（HAP 产物）、`.toolchain/`、`apps/ohos/build-profile.json5`
+（本机签名材料）等。
 
 ## 常用命令
 
@@ -81,7 +90,7 @@ pnpm test           # 类型检查 + TS 测试 + cargo fmt/clippy/test + wasm �
 pnpm build:ui       # 核心 wasm + 素材库 → 构建 Vue
 pnpm build:wasm     # 只重建核心 wasm（改 Rust 后）
 pnpm check:core     # cargo fmt --check / clippy -D warnings / test
-pnpm build:ohos     # 生成并编译鸿蒙工程，产出 HAP
+pnpm build:ohos     # ohrs 编译 Rust 动态库，鸿蒙宿主工程 hvigor 出 HAP（是否签名取决于本机 build-profile.json5）
 ```
 
 完整命令、HAP 产物路径与安装步骤见 [构建与打包](docs/build.md)。

@@ -17,7 +17,8 @@
   12 角色/8 背景/8 造型；添加角色/背景/造型并写回项目。
 - **渲染**：Canvas2D 后端；WebGL 后端（桌面可用，纹理/变换/亮度/画笔
   纹理/气泡叠层）；WebGL 不可用自动回退并在工具栏显示后端。
-- **宿主**：Tauri + 鸿蒙模拟器跑通；`apps/desktop`（无 `src-tauri`）；
+- **宿主**：Tauri + 鸿蒙模拟器跑通；`apps/`（Tauri 应用根，Rust 壳在
+  `apps/src`，鸿蒙宿主工程 `apps/ohos`）；
   HAP 构建脚本、签名、安装流程固化。
 
 ## 模拟器验证（截至 2026-12-01）
@@ -29,8 +30,8 @@
     ```bash
     export OHOS_NDK_HOME=<sdk>/default/openharmony
     pnpm build:ui
-    node scripts/build-desktop-ohos.mts
-    hdc -t 127.0.0.1:5555 install -r apps/desktop/gen/ohos/entry/build/default/outputs/default/entry-default-signed.hap
+    pnpm build:ohos
+    hdc -t 127.0.0.1:5555 install -r apps/ohos/entry/build/default/outputs/default/entry-default-signed.hap
     hdc -t 127.0.0.1:5555 shell aa force-stop com.tesslo.desktop
     hdc -t 127.0.0.1:5555 shell aa start -b com.tesslo.desktop -a EntryAbility
     ```

@@ -11,15 +11,15 @@ Tesslo v1.0 完成了"Scratch 在 HarmonyOS 上的完整移植"。下一阶段�
 
 ## 1. 现状锚点
 
-| 事实                                                                                                       | 位置                                        | 对迭代的影响                                               |
-| ---------------------------------------------------------------------------------------------------------- | ------------------------------------------- | ---------------------------------------------------------- |
-| 运行引擎是自研 Rust：模型 / 调度 / 原语 / 编译 / 渲染 / 积木 / 画板 / 音频都在一个 crate 里，产出单一 wasm | `src/`                                      | 新积木只需在核心注册 opcode + 在方言表登记，不再改引擎内部 |
-| 前端是 Vue 3 + TS，壳统一 Tauri；鸿蒙经 Tauri-OHOS 生成 ArkTS 工程                                         | `apps/ui`、`apps/desktop`                   | 面板级改动只动一处；鸿蒙差异集中在 `gen/ohos`              |
-| 宿主能力（项目库 / 素材寻址 / Link 协议）在 Rust，经 Tauri command 暴露；BLE 走 ArkTS 桥 20113             | `src/host`、`apps/desktop/src`              | 新增宿主能力 = 加 command + 在 `platform-adapter` 开类型   |
-| 素材 1328 个文件离线，内容寻址，构建时同步进 UI                                                            | `resources/media`、`resources/library-meta` | 素材本土化 = 元数据中文化 + 增量主题包                     |
-| 清单只有 3 个（根 package.json、根 Cargo.toml、Tauri 应用的 Cargo.toml），门禁是 oxfmt + oxlint            | `package.json`、`Cargo.toml`                | 新增代码放 `apps/ui/src` 对应目录或 `core/`，不需要新清单  |
-| 工具链入口是 pnpm + Node：包管理走 pnpm，脚本与测试直接用 Node 执行 `.ts`                                  | `package.json`、`pnpm-lock.yaml`            | 脚本改动用 `pnpm <script>` / `node --test`                 |
-| 测试：cargo 141 个、wasm 与金标准 50 个、单元与契约测试若干                                                | `tests/`                                    | 行为改动先跑 `pnpm test`；金标准是语义回归基线             |
+| 事实                                                                                                                                                   | 位置                                                                         | 对迭代的影响                                                 |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| 运行引擎是自研 Rust：模型 / 调度 / 原语 / 编译 / 渲染 / 积木 / 画板 / 音频都在一个 crate 里，产出单一 wasm                                             | `core/src/`                                                                  | 新积木只需在核心注册 opcode + 在方言表登记，不再改引擎内部   |
+| 前端是 Vue 3 + TS，壳统一 Tauri；鸿蒙走 Tauri-OHOS 壳与手工维护的 ArkTS 宿主工程                                                                       | `apps/ui`、`apps/`                                                           | 面板级改动只动一处；鸿蒙差异集中在 `apps/ohos`               |
+| 宿主能力（项目库 / 素材寻址 / Link 协议）在 Rust，经 Tauri command 暴露；BLE 走 ArkTS 桥 20113                                                         | `core/src/host`、`apps/src`                                                  | 新增宿主能力 = 加 command + 在 `apps/ui/src/platform` 开类型 |
+| 素材 1328 个文件离线，内容寻址，构建时同步进 UI                                                                                                        | `resources/media`、`resources/library-meta`                                  | 素材本土化 = 元数据中文化 + 增量主题包                       |
+| 清单是 4 个（根 package.json、apps/ui/package.json、core/Cargo.toml、apps/Cargo.toml），另有 pnpm-workspace.yaml 声明工作区成员，门禁是 oxfmt + oxlint | `package.json`、`apps/ui/package.json`、`core/Cargo.toml`、`apps/Cargo.toml` | 新增代码放 `apps/ui/src` 对应目录或 `core/`，不需要新清单    |
+| 工具链入口是 pnpm + Node：包管理走 pnpm，脚本与测试直接用 Node 执行 `.ts`                                                                              | `package.json`、`pnpm-lock.yaml`                                             | 脚本改动用 `pnpm <script>` / `node --test`                   |
+| 测试：cargo 141 个、wasm 与金标准 50 个、单元与契约测试若干                                                                                            | `tests/`                                                                     | 行为改动先跑 `pnpm test`；金标准是语义回归基线               |
 
 ## 2. 迭代总览
 
@@ -67,7 +67,7 @@ P2 触屏 / P3 Git 项目支持 + 一体两面 / P5 素材：相互独立，可�
 2. **兼容引擎绞杀者管理**：内嵌 Scratch 系代码是 .sb3 兼容引擎
    （`vendor/scratch/`），非上游——无同步管道，上游仅作
    规格参考（跟踪其安全公告）；模块改动/重写在
-   `docs/engine-rewrite.md` 登记，重写由兼容回归体系兜底。详见
+   `docs/archive/engine-rewrite.md` 登记，重写由兼容回归体系兜底。详见
    [IDE 架构](archive/ide-architecture.md)。
 3. **第三方协议**：新增第三方代码入库前过一遍协议（GPL 兼容性）。
 4. **权限最小化**：沿用蓝牙"用到才申请"模型；传感器优先免权限 API；

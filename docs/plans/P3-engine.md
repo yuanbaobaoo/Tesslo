@@ -3,10 +3,11 @@
 > 优先级 3 的引擎分册，与 [P3-features.md](P3-features.md) 并列。
 > · 方向已定（2026-11-30）：Rust 作后端，前端 **Vue 3 + TS**，壳统一
 > **Tauri**；页面内运行时用 wasm32，宿主能力由 Tauri 宿主内嵌的
-> Rust 核心提供。**不再保留 ArkTS 壳。**
-> · 目标布局：`apps/` 下只有 **`ui`** 与 **`desktop`** 两个目录；
-> `apps/host/ohos`（ArkTS 壳）**删除**。宿主能力（素材/项目/BLE/权限）
-> 迁到 Tauri 宿主与 Rust 侧。
+> Rust 核心提供。**不再保留 ArkTS 业务壳。**
+> · 当前布局：`apps/` 是 Tauri 应用根（Rust 壳在 `apps/src`，Cargo.toml /
+> tauri.conf.json 在这一层），前端在 `apps/ui`，鸿蒙宿主工程在 `apps/ohos`
+> （ArkTS + hvigor，手工维护）；旧 ArkTS 业务壳 `apps/host` 已删除。宿主
+> 能力（素材/项目）在 Rust 壳，BLE 走 `apps/ohos` 的 ArkTS 桥。
 > · 代码是方案验证实现（spike）：wasm 出口已落地；Tauri-OHOS 已在
 > 鸿蒙模拟器跑通（见"验证记录"）。
 > · 功能侧（Git、积木与代码）见 [P3-features.md](P3-features.md)。
@@ -102,18 +103,28 @@
 
 工作区：`/Users/Shared/codes/personal/tesslo`
 
-- `apps/ui`：Vue 3 + TS + Vite，编辑器/播放器/作品库。
-- `apps/desktop`：Tauri 2 壳；鸿蒙生成工程在
-  `apps/desktop/gen/ohos`；包名 `com.tesslo.desktop`，ability
-  `EntryAbility`。
-- `packages/core`：Rust 运行时（模型/调度/编译/原语）。
-- `packages/core-wasm`：wasm C ABI 出口。
-- `packages/runtime`：TS 侧 wasm 封装（`CoreSession`、帧解析）。
-- `packages/blocks`：Rust 积木布局，输出 wasm 显示列表。
-- `packages/formats`：`.sb3` / `.tess` 容器。
-- `packages/platform-adapter`：桌面 host（项目库、素材、文件对话框）。
-- `apps/host` 已删除（旧 ArkTS 壳）；`vendor/scratch` 已删除，只作为 git
-  历史参考（tag `pre-d5-host-delete`）。
+- `apps/`：Tauri 2 应用根，`Cargo.toml` / `tauri.conf.json` / `build.rs` 在
+  这一层；Rust 壳在 `apps/src`（`lib.rs` / `main.rs` / `projects.rs`，
+  Cargo 默认源码路径）。包名 `com.tesslo.desktop`，ability `EntryAbility`。
+- `apps/ui`：Vue 3 + TS + Vite，编辑器/播放器/作品库（npm 包名
+  `@tesslo/ui`）。
+- `apps/ohos`：鸿蒙宿主工程（ArkTS + hvigor）。由 Tauri-OHOS 工具一次性
+  脚手架生成后入库，之后**手工维护**——不是生成物：BLE 桥
+  `entry/src/main/ets/ble/BleTcpBridge.ets`（手写，监听 20113）、
+  `EntryAbility.ets`（启动该桥）、`module.json5`（蓝牙权限）都是手写内容；
+  `build-profile.json5` 是本机签名材料，不入库。`pnpm build:ohos` 不会
+  生成或更新这个工程。
+- `core/`：唯一 Rust 库 crate——运行时（模型/调度/编译/原语，
+  `core/src/engine/`）、wasm C ABI 出口（`core/src/abi/`）、积木布局
+  （`core/src/engine/blocks/`）、宿主能力（项目库/素材/Link，
+  `core/src/host/`）。
+- TS 侧引擎胶水与 `.sb3`/`.tess` 编解码在 `apps/ui/src/engine/`；宿主桥
+  （唯一允许 import Tauri 的目录）在 `apps/ui/src/platform/`。
+- `apps/.taurignore`：把 `ui/` 的前端目录与 `ohos/` 等排除出 `tauri dev`
+  的监听，避免保存前端文件就重启原生窗口（不能整目录忽略 `ui/`，CLI 靠
+  `ui/package.json` 识别前端目录）。
+- `apps/host` 已删除（旧 ArkTS 业务壳）；`vendor/scratch` 已删除，只作为
+  git 历史参考（tag `pre-d5-host-delete`）。
 - 本阶段 UI 主要文件：
     - `apps/ui/src/editor/EditorView.vue`（主编辑器，体量很大）
     - `apps/ui/src/editor/BlockCanvas.vue`
@@ -241,10 +252,10 @@
     ```bash
     export OHOS_NDK_HOME=/Users/Shared/local/ohos/command-line-tools_26.0.0_Release/sdk/default/openharmony
     pnpm build:ui
-    node scripts/build-desktop-ohos.mts
+    pnpm build:ohos
     ```
     产物：
-    `apps/desktop/gen/ohos/entry/build/default/outputs/default/entry-default-signed.hap`
+    `apps/ohos/entry/build/default/outputs/default/entry-default-signed.hap`
     （约 48 MB）。
 - 安装/启动：
     ```bash

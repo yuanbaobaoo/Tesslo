@@ -63,7 +63,7 @@ AGC 直接下载的 `.cer` 若只含一张证书，`certpath` 直接填它；若
 
 ## 两套签名配置：dev（调试）与 release（上架）
 
-`apps/desktop/gen/ohos/build-profile.json5`（本机文件，不入 git）里并存两组在用的 signingConfig：
+`apps/ohos/build-profile.json5`（本机文件，不入 git）里并存两组在用的 signingConfig：
 
 |        | `dev`                                                                 | `release`                           |
 | ------ | --------------------------------------------------------------------- | ----------------------------------- |
@@ -122,14 +122,14 @@ buildMode 上——`buildModeSet` 只管编译行为（混淆、调试信息）�
 ### 日常构建
 
 当前只有一个构建脚本：`pnpm build:ohos`，它用本机
-`apps/desktop/gen/ohos/build-profile.json5` 的 product 配置出签名 HAP。
+`apps/ohos/build-profile.json5` 的 product 配置出签名 HAP。
 换材料、换密码直接编辑该文件。
 
 ### 命令矩阵
 
-| 命令              | 产物与用途                                                                                  |
-| ----------------- | ------------------------------------------------------------------------------------------- |
-| `pnpm build:ohos` | `apps/desktop/gen/ohos/.../entry-default-signed.hap`；签名由本机 `build-profile.json5` 决定 |
+| 命令              | 产物与用途                                                                                                      |
+| ----------------- | --------------------------------------------------------------------------------------------------------------- |
+| `pnpm build:ohos` | `apps/ohos/entry/build/default/outputs/default/entry-default-signed.hap`；签名由本机 `build-profile.json5` 决定 |
 
 上架用的 `.app` 打包尚未接到脚本：需要时按 hvigor 的 `assembleApp` 与 release
 product 手工执行（**未验证**，当前仓库没有对应脚本）。
@@ -140,13 +140,13 @@ HAP 后连同 `pack.info` 打包成 `.app`。所以 release HAP 就在 `.app` �
 ## 构建内部步骤（`pnpm build:ohos`）
 
 ```text
-scripts/build-desktop-ohos.mts
+scripts/build-ohos.mts
 ├─ ohrs build --arch arm64：用 OHOS NDK 把 Rust 壳编成 .so
-├─ 复制 .so 到 apps/desktop/gen/ohos/entry/libs/arm64-v8a/
-├─ hvigorw assembleHap：ArkTS 壳工程打包并签名
+├─ 复制 .so 到 apps/ohos/entry/libs/arm64-v8a/
+├─ hvigorw assembleHap：ArkTS 宿主工程打包并签名
 │    （签名随 build-profile.json5 的 product 声明；hvigor 内部调 hap-sign-tool：
 │      p12 私钥签名 + 证书 + Profile 嵌入；密码/路径/材料配对错误会在此阶段暴露）
-└─ 产物 entry/build/default/outputs/default/entry-default-signed.hap
+└─ 产物 apps/ohos/entry/build/default/outputs/default/entry-default-signed.hap
 ```
 
 不直接 `cargo tauri ohos build`：上游 CLI 在 macOS 上把 ohpm / hvigorw 的路径硬编码
@@ -182,7 +182,7 @@ scripts/build-desktop-ohos.mts
 上架前想验证"商店将收到的确切内容"，从 `.app` 解出 HAP 安装（即包内 release HAP）：
 
 ```sh
-cd apps/desktop/gen/ohos/entry/build/default/outputs/default
+cd apps/ohos/entry/build/default/outputs/default
 unzip -o entry-default-*-signed.app -d app-extract
 hdc install app-extract/entry-default-*-signed.hap
 ```
