@@ -23,7 +23,7 @@ const wasmPath: string = join(
 if (!existsSync(wasmPath)) {
     throw new Error(
         `缺少 wasm 产物：${wasmPath}\n` +
-            '请先执行 `pnpm build:wasm`（需要 rustup target wasm32-unknown-unknown）。'
+            '请先执行 `pnpm build:ui`（需要 rustup target wasm32-unknown-unknown）。'
     );
 }
 

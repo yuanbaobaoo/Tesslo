@@ -1,6 +1,6 @@
 // 构建 wasm 核心并复制到 `apps/ui/public/wasm`，供 Vite 静态提供。
 //
-// wasm 是二进制生成物，不入库；`bun run build:ui` 会先跑本脚本，保证页面
+// wasm 是二进制生成物，不入库；`pnpm build:ui` 会先跑本脚本，保证页面
 // 与核心同源、版本一致。原生端（Tauri command）直接链接 core，不用这份。
 import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';

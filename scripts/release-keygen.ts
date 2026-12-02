@@ -1,4 +1,4 @@
-// 生成交付用的密钥库与 CSR：bun run signing:keygen [--force]
+// 生成交付用的密钥库与 CSR：pnpm ohos:sign:keygen [--force]
 // 交互式询问：证书名称（文件名、密钥别名与证书 CN——CN 只是本地自签证书的
 // 占位主题，AGC 签发时会按账号重新生成，与应用包名无关）、密码（不回显，输两遍）。
 // 产物默认写到当前目录 .certs/ 下：<名称>.p12（0600）与 <名称>.csr。
@@ -198,17 +198,17 @@ try {
     }
     fs.chmodSync(p12, 0o600);
     if (!fs.existsSync(csr)) throw new Error('CSR 未生成');
-    console.log(`[signing:keygen] 密钥库：${p12}（0600）`);
-    console.log(`[signing:keygen] CSR：${csr}`);
+    console.log(`[ohos:sign:keygen] 密钥库：${p12}（0600）`);
+    console.log(`[ohos:sign:keygen] CSR：${csr}`);
     // hvigor 只认 DevEco 密文格式的密码（明文报 00303116），顺手给出，免得再跑一次加密工具
     let encrypted: string | null = null;
     try {
         encrypted = encryptPassword(password);
     } catch (error) {
-        console.log(`[signing:keygen] 无法生成密码密文（${errorMessage(error)}）`);
+        console.log(`[ohos:sign:keygen] 无法生成密码密文（${errorMessage(error)}）`);
     }
     if (encrypted) {
-        console.log('[signing:keygen] keyPassword/storePassword 密文（两处填同一串）：');
+        console.log('[ohos:sign:keygen] keyPassword/storePassword 密文（两处填同一串）：');
         console.log(encrypted);
     }
     console.log(`
@@ -218,8 +218,8 @@ try {
   3. 把材料路径、keyAlias（即 ${certName}）与密码手工填进 build-profile.json5
      的 release signingConfig（字段说明见 docs/release-signing.md；
      certpath 必须是单证书文件，证书链需自行拆出叶子证书）
-  4. bun run build:desktop:ohos`);
+  4. pnpm ohos:release`);
 } catch (error) {
-    console.error(`[signing:keygen] ${errorMessage(error)}`);
+    console.error(`[ohos:sign:keygen] ${errorMessage(error)}`);
     process.exit(1);
 }

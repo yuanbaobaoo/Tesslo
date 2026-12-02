@@ -5,17 +5,18 @@
 ```text
 apps/                Tauri 应用根（Cargo.toml / Cargo.lock / tauri.conf.json /
                      tauri.dev.conf.json 在这一层；后者是 dev 身份配置变体，
-                     构建时经 TAURI_CONFIG 合并）
+                     构建时经 TAURI_CONFIG 合并）。apps/ 也是独立 Cargo 工作区，
+                     经 [patch.crates-io] 锁定 Tauri 社区 fork，不能与 core/ 合并
 apps/src             Rust 壳（lib.rs / main.rs / projects.rs），以及 build.rs、
                      capabilities/、icons/——构建脚本由 Cargo 的
                      [package] build = "src/build.rs" 指定，能力文件与图标位置
                      分别由 capabilities_path_pattern 与 bundle.icon 指向 src/ 下
 apps/ui              Vue 3 + TS 编辑器（Vite，npm 包名 @tesslo/ui）
-apps/ohos            鸿蒙壳工程（ArkTS + hvigor；一次性脚手架生成后入库，
-                     之后手工维护，BLE 桥等手写内容在此）
+apps/ohos            鸿蒙壳工程（ArkTS + hvigor；入库并手工维护，BLE 桥等
+                     手写内容在此）
 apps/gen/schemas     tauri-build 生成的 capability schema（gen/ 整体不入库）
-core/Cargo.toml      Rust 引擎工作区根（core/src/ 引擎与 wasm ABI，
-                     core/src/host/ 宿主能力：项目库 / 素材 / Link）
+core/Cargo.toml      Rust 引擎 crate 清单（tesslo-core；core/src/ 引擎与
+                     wasm ABI，core/src/host/ 宿主能力：项目库 / 素材 / Link）
 apps/ui/src/engine   TS 引擎胶水（含 .sb3/.tess 编解码）
 apps/ui/src/platform TS 宿主桥
 resources/media      离线素材源（57 MB，内容寻址）
@@ -23,13 +24,13 @@ resources/media      离线素材源（57 MB，内容寻址）
 
 ## 依赖
 
-| 工具                                     | 用途                                                                                     |
-| ---------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Node ≥ 24 + pnpm 12                      | UI 构建、脚本与测试                                                                      |
-| Rust stable + `wasm32-unknown-unknown`   | 核心 wasm                                                                                |
-| HarmonyOS Command Line Tools（API 26）   | OHOS NDK、hvigor、ohpm、hdc                                                              |
-| `ohrs`（ohos-rs 的鸿蒙原生模块构建工具） | 鸿蒙构建引擎的 Rust 侧：用鸿蒙 NDK 把 Rust 壳编译成 `.so` 动态库（`cargo install ohrs`） |
-| JDK 21                                   | hvigor 打包                                                                              |
+| 工具                                      | 用途                                                                                                   |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Node ≥ 24 + pnpm 12                       | UI 构建、脚本与测试                                                                                    |
+| Rust 1.99.0（`rust-toolchain.toml` 固定） | 核心 wasm、鸿蒙 `.so` 与 Tauri 宿主（targets：`wasm32-unknown-unknown`、`aarch64-unknown-linux-ohos`） |
+| HarmonyOS Command Line Tools（API 26）    | OHOS NDK、hvigor、ohpm、hdc                                                                            |
+| `ohrs`（ohos-rs 的鸿蒙原生模块构建工具）  | 鸿蒙构建引擎的 Rust 侧：用鸿蒙 NDK 把 Rust 壳编译成 `.so` 动态库（`cargo install ohrs`）               |
+| JDK                                       | hvigor 打包（本机 OpenJDK 25 实测可完成构建；其它版本未验证）                                          |
 
 工具链路径约定（`scripts/ohos-common.ts` 负责拼装，不做机器路径猜测）：
 `DEVECO_CLI_CLT_PATH` 指向 CLT 根（真实环境变量 > `.env`），`OHOS_NDK_HOME` 即
@@ -37,42 +38,69 @@ resources/media      离线素材源（57 MB，内容寻址）
 `<CLT>/bin`，`hvigorw`/`ohpm` 按 CLT bin 的绝对路径调用。签名材料在
 `apps/ohos` 的 `build-profile.json5`（不入库，按本机配置）。
 
-## 常用命令
+依赖安装只装依赖，不检查鸿蒙工具链，也不下载任何工具链：需要时跑
+`pnpm ohos:check`（只读体检），缺什么由使用者自行安装。
+
+## pnpm 脚本（根目录共 17 条）
+
+| 脚本                | 用途                                                                                                                        |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `lint`              | `oxfmt --check && oxlint .`：格式检查 + lint                                                                                |
+| `format`            | `oxfmt` 写入格式化                                                                                                          |
+| `typecheck`         | `tsc -p tsconfig.node.json` + `vue-tsc --noEmit`                                                                            |
+| `test`              | `typecheck` → `test:unit` → `test:core` → `check:apps` → `test:runtime`                                                     |
+| `test:unit`         | Node 内置测试跑单元与契约测试（69 个）                                                                                      |
+| `test:core`         | `core/`：`cargo fmt --check`、`clippy --all-targets -D warnings`、`cargo test`（141 个）                                    |
+| `check:apps`        | `apps/`：`cargo fmt --check`、`clippy --all-targets -D warnings`                                                            |
+| `test:runtime`      | 构建 `tesslo-trace` 与 wasm，跑 50 个（金标准 29 + wasm 通路 21）                                                           |
+| `build:ui`          | 同步 wasm 与素材库到 `apps/ui/public/`，再 Vite 构建                                                                        |
+| `dev:ui`            | Vite 开发服务器 `http://localhost:5173`，在桌面浏览器里调前端                                                               |
+| `ohos:check`        | 只读体检：工具链、ohrs、设备、product 与签名、dev profile 有效期与设备授权                                                  |
+| `ohos:build`        | `--app.product <名称>`（默认 default）、`--release`、`--debug`、`--skip-ui`、`--skip-rust`；只构建不签名，出 HAP（CI 用它） |
+| `ohos:sign`         | `--app.product <名称>`（默认 dev）、`--resign`；只管签名不构建，非 dev product 只校验签名配置                               |
+| `ohos:sign:keygen`  | 生成上架密钥库与 CSR                                                                                                        |
+| `ohos:sign:encrypt` | 把 p12 密码加密成 hvigor 认的 DevEco 密文格式                                                                               |
+| `ohos:run`          | `--device <serial>`、`--skip-build`、`--resign`、`--follow`；dev 身份装机、启动、截图与 hilog 留档                          |
+| `ohos:release`      | `--app.product <名称>`（默认 release）、`--skip-rust`、`--skip-ui`；签名 HAP 加上架 `.app`                                  |
+
+`apps/ui/package.json` 另有 `dev`、`build`（`vue-tsc --noEmit && vite build`）、
+`typecheck` 三条，经 `pnpm --filter @tesslo/ui <script>` 调用。
+
+## 鸿蒙常用命令
 
 ```sh
-pnpm install      # 依赖（postinstall 自动体检工具链）
-pnpm build:ui     # 同步核心 wasm + 素材库，构建 Vue
-pnpm build:wasm   # 只重建核心 wasm（改 Rust 后）
-pnpm test         # TS 测试 + cargo fmt/clippy/test + wasm 测试
-
 pnpm ohos:check   # 工具链/ohrs/签名/设备只读体检
-pnpm ohos:setup   # CLT 自愈 + ohrs 存在性检查
-pnpm ohos:build [--product default|dev|release] [--debug] [--skip-rust] [--skip-ui]
-pnpm ohos:sign    [--product dev|release] [--resign]   # 只管签名，不构建
+pnpm ohos:build   [--app.product <名称>] [--release] [--debug] [--skip-rust] [--skip-ui]   # 只构建不签名；CI 用它
+pnpm ohos:sign    [--app.product <名称>] [--resign]   # 只管签名，不构建（默认 dev）
 pnpm ohos:run     [--device <serial>] [--skip-build] [--resign] [--follow]
-pnpm ohos:release [--skip-rust]                         # release HAP + 上架 .app
+pnpm ohos:release [--app.product <名称>] [--skip-rust] [--skip-ui]   # 签名 HAP + 上架 .app（default 被拒绝）
 ```
+
+调用关系：`ohos:run` 与 `ohos:release` 都经由 `ohos:sign` 和 `ohos:build`；
+`ohos:build` 自身不碰签名（CI 直接调它）。证书组通过 hvigor 的 product 绑定
+（签名组声明在 product 上），选择证书的参数就是 product 名；新增一组证书 =
+在 `build-profile.json5` 加一个 signingConfig 和一个引用它的 product。
 
 `pnpm ohos:build` 是壳工程方案的薄封装（不经过 Tauri CLI）：`pnpm build:ui` →
 `ohrs build --arch arm64 [--release] --dist target/ohrs-dist --
 --features custom-protocol`（cwd `apps/`；Rust 壳编成 `.so`，只把 `.so` 拷进
-`apps/ohos/entry/libs/arm64-v8a/`，中间产物在 `apps/target/ohrs-dist/`）
-→ `ohpm install` → `hvigorw assembleHap -p product=<p> -p buildMode=<...>`
-（三个 product 都走这一步；release product 用 release，其余用 debug）。
+`apps/ohos/entry/libs/arm64-v8a/`，中间产物在 `apps/target/ohrs-dist/`；
+`--debug` 只影响 Rust profile）→ `ohpm install` → `hvigorw assembleHap
+-p product=<p> -p buildMode=<...>`（buildMode 由 `--release` 决定，默认 debug）。
 签名与包名差异全靠 hvigor 多 product 完成；dev 身份的 Rust 侧配置
 （identifier/窗口标题）由 `TAURI_CONFIG` 合并 `apps/tauri.dev.conf.json`
-（tauri-build / tauri-codegen 的官方配置合并机制，编译期生效）。
+（Tauri 官方的配置合并机制，tauri-build 在编译期读取）。
 **不会**生成或更新 `apps/ohos` 工程本身（该工程手工维护）。
 
 产物（HAP 在 `apps/ohos/entry/build/<product>/outputs/<target>/`；dev product
-对应 target `dev`，文件名 `entry-dev-signed.hap`；default/release 对应
-target `default`）：default 为 `entry-default-unsigned.hap`；dev/release 只认
-`*-signed.hap`；上架 `.app` 是 zip 文件
-`apps/ohos/build/outputs/release/ohos-release-signed.app`。
+对应 target `dev`，文件名 `entry-dev-signed.hap`；其余 product 对应
+target `default`）：build-profile 里挂了签名组的 product 只认 `*-signed.hap`，
+没挂签名组的（如 `default`，文件名 `entry-default-unsigned.hap`）如实列出全部
+产物；上架 `.app` 在 `apps/ohos/build/outputs/<product>/` 下找 `*-signed.app`
+（zip 文件）。
 
-构建顺序：`pnpm ohos:build` 第一步就是 `pnpm build:ui`（可 `--skip-ui` 复用）；
-`pnpm build:desktop` 仍需先手动 `pnpm build:ui`（Rust 壳在编译期内嵌
-`apps/ui/dist`，见 `apps/Cargo.toml` 的 `custom-protocol` feature 注释）。
+构建顺序：`pnpm ohos:build` 第一步就是 `pnpm build:ui`（可 `--skip-ui` 复用）。
+桌面开发/打包没有仓库级脚本入口，手工命令见下方「说明」。
 
 ## 安装到设备
 
@@ -107,20 +135,38 @@ hdc -t 127.0.0.1:5555 shell "uitest uiInput click <x> <y>"
 `apps/ui/public/library`，元数据来自 `resources/library-meta`。构建与运行
 不访问素材 CDN。
 
+## CI
+
+`.github/workflows/test.yml` 是 PR 门禁：`pnpm lint` + `pnpm test`（工作流
+真实运行未验证）。发布规则见
+[.agent/release-rule.md](../.agent/release-rule.md)：push tag `v*` 触发 CI 用
+`pnpm ohos:build` 构建未签名 HAP 并发成该 tag 的 Release；工作流文件当前不在
+本分支，待按规则重建（未验证）。本机签名构建 `pnpm ohos:release` 与 CI 发版
+是两条独立链路。
+
 ## 说明
 
-- 桌面三平台使用 Tauri 常规构建：`pnpm dev:desktop` / `pnpm build:desktop`
-  （即 `cd apps && tauri dev | build`），编译检查用
-  `pnpm check:desktop`（`cargo check --manifest-path apps/Cargo.toml`）。
+- 桌面三平台使用 Tauri 常规构建，均为手工命令（`cd apps && pnpm exec
+  tauri dev | build`）：
+    - 开发：先 `node scripts/sync-core-wasm.mts && node
+      scripts/sync-media-library.mts`（页面依赖 `apps/ui/public` 下的 wasm 与
+      素材），再 `cd apps && pnpm exec tauri dev`；
+    - 打包：先 `pnpm build:ui`（tauri 的 `beforeBuildCommand` 只构建 UI 包，
+      不同步 wasm 与素材），再 `cd apps && pnpm exec tauri build`（Rust 壳在
+      编译期内嵌 `apps/ui/dist`，见 `apps/Cargo.toml` 的 `custom-protocol`
+      feature 注释）；
+    - 编译检查用 `pnpm check:apps`（`cd apps && cargo fmt --check && cargo
+      clippy --all-targets -- -D warnings`）。
 - `tauri dev` 的监听范围：CLI 只把 Rust 一侧（`apps/src`，含 build.rs、
   capabilities/、icons/，以及根目录配置）纳入监听；`apps/.taurignore` 把
   `ui/src/`、`ui/public/`、`ui/dist/`、`ohos/`、`dist/` 排除在外，改动这些
   目录下的文件不会重启窗口。已实测：应用运行中改动 `apps/ui/src/main.ts`、
   `apps/ohos/oh-package.json5` 均无重建；改动 `apps/src/icons/32x32.png`
   触发 "Rebuilding application"。
-- Tauri 三端版本必须同 major/minor（`tauri build` 有硬校验）：Rust 侧 fork 的
-  `tauri` 是 2.12.3，npm 侧锁 `@tauri-apps/api ~2.12.5`、`@tauri-apps/cli
-  ~2.12.6`（`~` 锁死小版本，避免安装时漂到 2.13）。桌面构建用 npm 的官方
-  `@tauri-apps/cli`，版本校验已实测通过（`cd apps && pnpm exec tauri build
-  --no-bundle` 完整成功）；桌面安装包打包未验证。
+- Tauri 三端版本必须同 major/minor（`tauri build` 有硬校验）：Rust 侧社区
+  fork（`Darkatse/tauri`）的 `tauri` 是 2.12.3，npm 侧锁 `@tauri-apps/api
+  ~2.12.5`、`@tauri-apps/cli ~2.12.6`（`~` 锁死小版本，避免安装时漂到
+  2.13）。桌面构建用 npm 的官方 `@tauri-apps/cli`，版本校验已实测通过
+  （`cd apps && pnpm exec tauri build --no-bundle` 完整成功）；桌面安装包
+  打包未验证。
 - 真机调试统一走 `pnpm ohos:run`（dev product，独立包名）。

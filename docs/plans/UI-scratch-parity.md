@@ -1,14 +1,17 @@
 # Scratch 3 界面复刻清单
 
-> 原则：交互与页面结构**照 Scratch 3（scratch-gui）复刻**；品牌、配色变量、
-> 引擎与渲染自研。参考实现取自 git 历史 `vendor/scratch/scratch-gui`
+> 原则：交互与页面结构**照 Scratch 3 官方前端复刻**；品牌、配色变量、
+> 引擎与渲染自研。参考实现取自官方前端源码的 git 历史
 > （tag `pre-d5-host-delete`）的 `gui.css`、`stage.css`、`stage-header.css`、
 > `sprite-selector.css`、`sprite-info.css`、`units.css`、`colors.css`。
 > 视觉基线是已审核的高保真原型 `docs/prototypes/scratch3/`
 > （`source.html` / `screens/`）：实际页面以它为准，不另起一套。
 > 官方图标/素材一律从 tag 取，不手画。
+>
+> 带日期的过程记录（本轮修复的真机问题等）在
+> [../archive/ui-parity-log-2026-12.md](../archive/ui-parity-log-2026-12.md)。
 
-## 布局基线（对齐 scratch-gui 与原型）
+## 布局基线（对齐 Scratch 3 官方前端与原型）
 
 | 区域       | Scratch 3 / 原型                                                                                 | Tesslo 现状                                                                                                                                                                                                                   |
 | ---------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -140,12 +143,13 @@
   右 `0:00 / 0:00`；蓝色 RMS 柱状波形 + 橙色播放头；底部 `▶ 音量 ———`。
 - **编辑模型**：声音解码为 f32 交错采样（`.wav` 走 Rust 解码，`.mp3` 等走
   WebAudio `decodeAudioData`），选区/剪贴板/撤销栈在 TS，DSP 在 Rust：
-  `audio-engine` 新增 `encode_wav`（16-bit PCM 单/双声道）与
+  `core/src/engine/audio` 新增 `encode_wav`（16-bit PCM 单/双声道）与
   `reverse / fade_in / fade_out / louder / softer / faster / slower / robot`
   八个效果（按官方 `audio-effects.js` 与 `effects/{volume,fade,robot}-effect.js`
   移植，faster/slower 用官方 `2^(4/12)` 速率与线性插值重采样，机器人是
-  50 Hz 环形调制器 + 高通 + 压缩器节点图的采样域移植），经 `audio-wasm`
-  新 ABI `tesslo_sound_effect / tesslo_sound_encode_wav` 暴露。编辑后重编码
+  50 Hz 环形调制器 + 高通 + 压缩器节点图的采样域移植），经
+  `apps/ui/src/editor/sound/audio-wasm.ts` 的 ABI
+  `tesslo_sound_effect / tesslo_sound_encode_wav` 暴露。编辑后重编码
   为 WAV，按内容 MD5 生成新 `md5ext` 写盘（官方 `encodeAndAddSoundToVM`
   语义），更新条目 `md5ext / rate / sampleCount`（名称不变）后走现有自动保存。
 - **波形交互**：点击设播放头、拖拽选区高亮、`播放` 从播放头/选区起点播且
@@ -181,32 +185,8 @@
 
 ## 本轮修复的真机问题（2026-12-01）
 
-- **询问并等待提交**（真机复验：问题 → 注入“小明” → 气泡显示“小明”）：
-    - 空回答 `tesslo_alloc(0)` 返回空指针被当作失败 → 空串也唤醒线程
-      （`packages/runtime/src/wasm/session.ts`）。
-    - `looks_sayforsecs` / `looks_thinkforsecs` 官方输入名是 `TEXT`，引擎只读
-      `MESSAGE` 导致气泡显示 0 → 编译器优先 `TEXT`、回退 `MESSAGE`。
-    - 编辑器气泡覆盖画布缺定位规则被裁掉 → `.scratch-stage .stage-panel__overlay`。
-- **兼容性**：编辑器产出侧（调色板 / `packages/blocks` 布局 / 槽位标签）改为官方
-  `TEXT`，导出 `.sb3` 在官方 Scratch 里“说 … 秒”不再丢文本；布局与编译器对旧
-  工程的 `MESSAGE` 回退。
-- **菜单项点不到**：全局 `pointerdown` 先把 `v-if` 弹层卸载 → 菜单内部按下不关，
-  菜单项各自显式关闭；顺带修好“再点触发按钮无法关闭”。
-- **真机事实**：渲染后端为 **webgl**（模拟器只能 canvas2d）；文本注入
-  `uitest uiInput inputText <x> <y> <text>` + `keyEvent 2054`（Enter）；Esc 用
-  `keyEvent 2070`。
-- **“重复执行”形状**：`control_forever` 改为 `Shape::COpen`，不再产出全宽底栏和
-  尾部连接点（Scratch 里 forever 没有 `nextStatement`）；显示列表新增元素种类
-  `c-open-foot`（ABI kind 5，已重建 wasm）。此前所有 C 形块都带底栏，右侧那段
-  “重复执行”的底栏伸到块右边，看起来像 C 形画错。
-- **新建作品模板**：示例 `project.json` 两段脚本改为并排（`hat` 0,0；`hatSound`
-  300,0，对齐原型）。此前第二段在 y=200 紧贴第一段，第一段加一块积木就压进
-  “重复执行”的嘴里。只影响新建作品与全新播种，设备上已有的作品坐标不变。
-
-![浏览器：重复执行无底栏，两段脚本并排](assets/ui-scratch-forever-2026-12-01.png)
-![真机：同上](assets/ui-scratch-forever-device-2026-12-01.jpg)
-
-![真机：询问回答后气泡](assets/ui-scratch-ask-answer-device-2026-12-01.jpg)
+> 已归档：见
+> [../archive/ui-parity-log-2026-12.md](../archive/ui-parity-log-2026-12.md)。
 
 ## 验证
 

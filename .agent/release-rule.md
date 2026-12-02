@@ -4,11 +4,13 @@
 > 按 Tesslo 的仓库结构、CI 和 HarmonyOS-only 产物改写。
 >
 > 原则：**发版是 CI 的事，本地只负责门禁 + commit + tag**；发布产物只从 CI 出。
+> 本机签名构建 `pnpm ohos:release --app.product <名称>`（出上架签名 HAP 与 `.app`）
+> 与 CI 发版是两条独立链路：CI 发的是未签名 HAP。
 >
-> **事实标注（2026-12-02）**：本文描述的 CI 流程文件
-> `.github/workflows/ohos-hap.yml` 在当前分支 `feat/p3-scratch-ui` 不存在
-> （`git ls-files .github` 只有 `test.yml`）；下文涉及 CI 的行为与产物
-> 均为**未验证**，仓库结构与版本源一节按当前分支核实。
+> **事实标注（2026-12-02）**：本文描述的工作流文件
+> `.github/workflows/ohos-hap.yml` 当前不在本分支 `feat/p3-scratch-ui`
+> （提交 b07b1b6 迁移 Tauri 时删除；master 上的版本仍是旧技术栈），
+> 需按本规则重建——未验证；下文涉及 CI 的行为与产物均为**未验证**。
 
 ## 触发机制（唯一通道）
 
@@ -20,6 +22,19 @@
 
 CI 侧使用 `permissions: contents: write` + `softprops/action-gh-release`，
 发布不需要本地凭证参与。
+
+## CI 构建入口
+
+CI 只调用 `pnpm ohos:build` 构建（`default` product 不挂签名，**不调用 `ohos:sign`**），
+产物为未签名 HAP
+`apps/ohos/entry/build/default/outputs/default/entry-default-unsigned.hap`。
+
+runner 需要：
+
+- Node ≥ 24 + pnpm 12
+- Rust 1.99.0（`rust-toolchain.toml` 锁定）+ `cargo install ohrs`
+- HarmonyOS Command Line Tools（linux-x64，路径经 `DEVECO_CLI_CLT_PATH` 注入）
+- JDK
 
 ## Tag 命名规则
 

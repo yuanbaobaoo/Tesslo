@@ -1,4 +1,4 @@
-# PR 门禁：lint（oxlint + 包边界）+ 全部测试。
+# PR 门禁：格式检查 + oxlint + 全部测试。
 # push master 不触发 CI：门禁在本地（pnpm test / pnpm lint，见 .agent/release-rule.md）。
 
 name: Test
@@ -14,9 +14,8 @@ jobs:
         steps:
             - uses: actions/checkout@v4
 
+            # 版本取根 package.json 的 packageManager 字段
             - uses: pnpm/action-setup@v4
-              with:
-                  version: 11.21.0
 
             - uses: actions/setup-node@v4
               with:
@@ -26,7 +25,7 @@ jobs:
             - name: Install dependencies
               run: pnpm install --frozen-lockfile
 
-            - name: Lint (oxlint + 包边界)
+            - name: Lint (格式检查 + oxlint)
               run: pnpm lint
 
             - name: Typecheck and test

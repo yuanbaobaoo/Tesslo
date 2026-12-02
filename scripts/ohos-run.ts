@@ -10,7 +10,6 @@ import {
     abilityName,
     capture,
     devBundleName,
-    ensureDevSigning,
     errorMessage,
     listDevices,
     listHaps,
@@ -97,7 +96,9 @@ function resolveDevices(hdc: string, filter: string | null): string[] {
 function requireDevHap(): string {
     const signed = listHaps('dev').filter(hap => hap.endsWith('-signed.hap'));
     if (signed.length === 0) {
-        throw new Error('dev product 没有签名 HAP；先运行 pnpm ohos:build --product dev --debug');
+        throw new Error(
+            'dev product 没有签名 HAP；先运行 pnpm ohos:build --app.product dev --debug'
+        );
     }
     // 多个时取修改时间最新的
     return signed.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
@@ -164,9 +165,13 @@ try {
     const devices = resolveDevices(toolchain.hdc, args.device);
 
     if (!args.skipBuild) {
-        // 先签名后构建：dev product 挂了签名组，材料缺失时 hvigor 会直接失败
-        ensureDevSigning({toolchain, resign: args.resign});
-        run('pnpm', ['ohos:build', '--product', 'dev', '--debug'], {
+        // 先签名后构建：dev 调试签名由 ohos:sign 保证（缺失/失效时 devecocli 生成），
+        // 再经 ohos:build 出 dev 包；dev product 挂了签名组，材料缺失时 hvigor 会直接失败
+        run('pnpm', ['ohos:sign', '--app.product', 'dev', ...(args.resign ? ['--resign'] : [])], {
+            cwd: repoRoot,
+            stdio: 'inherit'
+        });
+        run('pnpm', ['ohos:build', '--app.product', 'dev', '--debug'], {
             cwd: repoRoot,
             stdio: 'inherit'
         });

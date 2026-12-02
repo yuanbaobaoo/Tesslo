@@ -1,7 +1,7 @@
 # Scratch 3 UI 高保真原型（单文件 HTML）
 
-**评审用原型**，不是实际产品代码：不接引擎、不接 Tauri。目的先把 Scratch 3
-的页面结构、布局、素材与交互定下来，再改 `apps/ui`。
+**评审用原型**，不是实际产品代码：不接引擎、不接 Tauri，用于对照 Scratch 3
+的页面结构、布局、素材与交互。
 
 ## 打开
 
@@ -22,7 +22,7 @@ python3 -m http.server 8123
 
 | 类型 | 来源 |
 | --- | --- |
-| 小猫、狗、球、苹果、蝴蝶、恐龙、幽灵、机器人、Abby、鸭子、企鹅、独角兽等 | `scratch-gui` 官方素材库（本仓库 `apps/ui/public/library`） |
+| 小猫、狗、球、苹果、蝴蝶、恐龙、幽灵、机器人、Abby、鸭子、企鹅、独角兽等 | `scratch-gui` 官方素材库（本仓库 `resources/media`，构建时同步到 `apps/ui/public/library`） |
 | 背景 Arctic / Blue Sky / Basketball / Beach Malibu / Bedroom 等 | 同上 |
 | 绿旗、停止、全屏、加速、代码/造型/声音 tab 图标 | `scratch-gui` 官方 SVG（从 git 历史恢复） |
 | 积木凹凸/帽子/C 形轮廓 | 按 Scratch 的 4px 圆角、20px 凹槽、4px 下凸用 CSS 绘制 |
@@ -49,7 +49,7 @@ python3 -m http.server 8123
 ## 开发方式
 
 - `source.html`：可编辑源文件（引用 `assets/`）
-- `styles.css`、`app.js`：源样式/交互
+- `styles.css`、`app.js`、`shapes.js`：源样式/交互
 - `build_standalone.py`：把三者与 `assets/` 打包成自包含 `index.html`
 
 ```sh

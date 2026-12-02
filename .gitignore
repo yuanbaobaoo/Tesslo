@@ -24,8 +24,6 @@ signing.*.local.json
 .hvigor
 .openidea
 .env
-.env.toolchain
-.toolchain/
 /.pnpm-store/
 
 # 素材服务镜像：由宿主回环服务按需填充

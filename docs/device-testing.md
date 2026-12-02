@@ -4,7 +4,8 @@
 
 - HarmonyOS 7 设备（真机优先；模拟器只能验界面，见文末限制）。
 - 开启开发者模式与 USB 调试，`hdc list targets` 能看到序列号。
-- HarmonyOS Command Line Tools（API 26）、JDK 21、Rust 工具链就绪。
+- HarmonyOS Command Line Tools（API 26）、JDK（本机 OpenJDK 25 实测可用，
+  其它版本未验证）、Rust 工具链就绪。
 - 构建并装机推荐直接用（签名检查、构建、安装、启动、截图与 hilog 留档一条命令）：
 
 ```sh

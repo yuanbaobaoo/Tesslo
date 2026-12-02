@@ -1,4 +1,4 @@
-// 鸿蒙链路脚本（ohos:check / setup / build / sign / run / release）的公共层。
+// 鸿蒙链路脚本（ohos:check / build / sign / run / release）的公共层。
 //
 // 构建引擎是壳工程方案：ohrs 把 Rust 壳交叉编译成 .so，hvigor 壳工程按 product
 // 打包签名，不经过 Tauri CLI。本文件只做路径约定、环境拼装与薄封装；ohrs /
@@ -67,7 +67,7 @@ export interface OhosToolchain {
 }
 
 /**
- * 解析鸿蒙命令行工具链。CLT 根取自 DEVECO_CLI_CLT_PATH（真实环境变量 > .env）， 不做机器路径猜测；路径无效直接报错，由 pnpm ohos:setup 负责 自愈。
+ * 解析鸿蒙命令行工具链。CLT 根取自 DEVECO_CLI_CLT_PATH（真实环境变量 > .env）， 不做机器路径猜测；路径无效直接报错——工具链由使用者自行安装。
  *
  * @returns 工具链路径与拼好的子进程环境
  */
@@ -75,7 +75,8 @@ export function resolveOhosToolchain(): OhosToolchain {
     const cltRoot = process.env.DEVECO_CLI_CLT_PATH;
     if (!cltRoot || !fs.existsSync(path.join(cltRoot, 'bin/hvigorw'))) {
         throw new Error(
-            `DEVECO_CLI_CLT_PATH 未配置或无效（需存在 bin/hvigorw）：${cltRoot ?? '未设置'}；可运行 pnpm ohos:setup`
+            `DEVECO_CLI_CLT_PATH 未配置或无效（需存在 bin/hvigorw）：${cltRoot ?? '未设置'}；` +
+                '请自行安装 HarmonyOS Command Line Tools 并声明该变量（见 docs/build.md）'
         );
     }
     const ndkHome = path.join(cltRoot, 'sdk/default/openharmony');
@@ -515,35 +516,45 @@ export function ensureDevSigning(opts: DevSigningOptions): void {
     }
 }
 
-// release 签名校验结果：problems 非空表示配置不齐，material 记录解析出的材料路径
-interface ReleaseSigningCheck {
+// product 签名校验结果：problems 非空表示配置不齐，material 记录解析出的材料路径
+interface ProductSigningCheck {
     problems: string[];
     material: {certpath?: string; storeFile?: string; profile?: string};
 }
 
 /**
- * 只读校验 release 上架签名配置：release product 挂 release 签名组、材料三件齐全。 绝不生成任何材料；缺什么由调用方打印并指向
- * docs/release-signing.md。
+ * 只读校验任意 product 的签名配置：product 存在、挂了签名组、对应签名组存在、 material 三件（certpath / storeFile /
+ * profile）文件存在。签名组绑定在 product 上 （新增一组证书 = build-profile.json5 加一个 signingConfig 和一个引用它的 product）。
+ * 绝不生成任何材料；缺什么由调用方打印并指向 docs/release-signing.md。
  *
+ * @param product - Hvigor product 名（build-profile.json5 products 里声明）
  * @returns 问题清单与材料路径
  */
-export function checkReleaseSigning(): ReleaseSigningCheck {
+export function checkProductSigning(product: string): ProductSigningCheck {
     const profile = readBuildProfile(BUILD_PROFILE_PATH);
-    const product = profile.app.products?.find(item => item.name === 'release');
-    const config = profile.app.signingConfigs?.find(item => item.name === 'release');
-    const material = config?.material ?? {};
+    const products = profile.app.products ?? [];
+    const target = products.find(item => item.name === product);
     const problems: string[] = [];
-    if (!product) problems.push('products 里没有 release product');
-    else if (product.signingConfig !== 'release') {
-        problems.push("release product 未挂 signingConfig: 'release'");
+    if (!target) {
+        problems.push(
+            `products 里没有 ${product} product（现有：${products.map(item => item.name).join('、') || '无'}）`
+        );
+        return {problems, material: {}};
     }
-    if (!config) problems.push('signingConfigs 里没有 release 签名组');
-    else {
-        for (const key of ['certpath', 'storeFile', 'profile'] as const) {
-            const file = material[key];
-            if (!file) problems.push(`release 签名组缺少 material.${key}`);
-            else if (!fs.existsSync(file)) problems.push(`material.${key} 文件不存在：${file}`);
-        }
+    if (!target.signingConfig) {
+        problems.push(`${product} product 未挂签名组（signingConfig 缺失）`);
+        return {problems, material: {}};
+    }
+    const config = profile.app.signingConfigs?.find(item => item.name === target.signingConfig);
+    if (!config) {
+        problems.push(`signingConfigs 里没有签名组 ${target.signingConfig}`);
+        return {problems, material: {}};
+    }
+    const material = config.material ?? {};
+    for (const key of ['certpath', 'storeFile', 'profile'] as const) {
+        const file = material[key];
+        if (!file) problems.push(`签名组 ${target.signingConfig} 缺少 material.${key}`);
+        else if (!fs.existsSync(file)) problems.push(`material.${key} 文件不存在：${file}`);
     }
     return {problems, material};
 }

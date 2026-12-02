@@ -24,8 +24,8 @@ HarmonyOS 不允许安装未签名应用，商店（AGC）也只接受**发布�
 | ------------ | ------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | 密钥对       | ——                  | EC P-256 公私钥对，发布者身份的根本                        | 私钥绝不离开密钥库                                                                                                     |
 | 密钥库       | `storeFile`（.p12） | PKCS#12 容器，装着私钥（可装多把）                         | **最高机密**，泄露=别人能冒充你签名                                                                                    |
-| 密钥库密码   | `storePassword`     | 打开 p12 文件的密码                                        | 必须填 **DevEco 密文格式**（`pnpm signing:encrypt` 生成，明文不可用）；keyPassword 与其相同                            |
-| 密钥别名     | `keyAlias`          | 指明用库里哪把私钥                                         | 即 `signing:keygen` 的证书名称；也可用 `keytool -list` 查询                                                            |
+| 密钥库密码   | `storePassword`     | 打开 p12 文件的密码                                        | 必须填 **DevEco 密文格式**（`pnpm ohos:sign:encrypt` 生成，明文不可用）；keyPassword 与其相同                          |
+| 密钥别名     | `keyAlias`          | 指明用库里哪把私钥                                         | 即 `pnpm ohos:sign:keygen` 的证书名称；也可用 `keytool -list` 查询                                                     |
 | 证书签名请求 | `.csr`              | 申请证书时上传给 AGC 的中间产物                            | 公开信息；**构建不用它**，只是申请流程的"门票"                                                                         |
 | 发布证书     | `certpath`（.cer）  | 与私钥配对的公钥证书，华为 CBG 签发                        | 公开材料；内容是三级链：Huawei CBG Root CA G2 → Developer Relations CA G2 → 你的证书                                   |
 | 发布 Profile | `profile`（.p7b）   | 华为签名的授权文件，声明"某证书可发布某 bundleName 的应用" | 内容含 developer-id、bundle-name、app-identifier、内嵌发布证书、APL；**签名时嵌入包内**，有效期受华为控制（证书 3 年） |
@@ -70,21 +70,24 @@ AGC 直接下载的 `.cer` 若只含一张证书，`certpath` 直接填它；若
 | 用途   | 真机开发调试（dev 身份，与正式版共存）                                | 商店上架                            |
 | 包名   | `io.github.yuanbaobaoo.tesslo.dev`                                    | `io.github.yuanbaobaoo.tesslo`      |
 | 材料   | DevEco / devecocli 生成的调试证书与 Profile（华为账号登录，绑定设备） | AGC 申请的发布三件套（`.env` 提供） |
-| 谁在用 | `pnpm ohos:build --product dev`（`ohos:run` 自动走此链路）            | `pnpm ohos:release`                 |
+| 谁在用 | `pnpm ohos:build --app.product dev`（`ohos:run` 自动走此链路）        | `pnpm ohos:release`                 |
 | 产出   | debug 模式 signed HAP                                                 | release 模式 signed App             |
 
 hvigor 的签名选择挂在 **product**（`products[].signingConfig` 引用名字）而不是
 buildMode 上——`buildModeSet` 只管编译行为（混淆、调试信息），签名是另一条正交的
-轴；且签名配置没有对应的命令行参数，只能随 product 声明。因此按 product 分开：
-`dev`（调试签名，dev 构建链路使用）与 `release`（上架签名，`pnpm ohos:release`
-自动以 `-p product=release` 选择）；`default` product 只出未签名包，不挂任何
-签名组。构建全程不改写 build-profile.json5；模板
-`apps/ohos/build-profile.template.json5`（入库）声明三个 product，本机的
+轴；且签名组没有"切换签名"的命令行参数，只能随 product 声明，所以选择证书的
+参数就是 product 名（新增一组证书 = 在 `build-profile.json5` 加一个
+signingConfig 和一个引用它的 product）。因此按 product 分开：
+`dev`（调试签名，dev 构建链路使用）与 `release`（上架签名，
+`pnpm ohos:release --app.product <名称>` 以 `-p product=<名称>` 选择，默认
+release）；`default` product 只出未签名包，不挂任何签名组。构建全程不改写
+build-profile.json5；
+模板 `apps/ohos/build-profile.template.json5`（入库）声明三个 product，本机的
 `apps/ohos/build-profile.json5`（不入 git）按模板配置。
 
 调试签名只给 dev 身份用，是因为自动签名每次生成都会删除并重建账号共用的
 `auto_debug` 调试证书，两个包名各用一套自动签名材料会互相顶掉。dev 签名的生成
-条件与重签方式：`pnpm ohos:sign --product dev`（缺失/失效或 `--resign` 时调
+条件与重签方式：`pnpm ohos:sign --app.product dev`（缺失/失效或 `--resign` 时调
 `devecocli signature generate --product dev`；devecocli 只读 app.json5 的
 原始包名，期间临时换名并还原），见[构建与打包](build.md)的「常用命令」一节。
 
@@ -93,7 +96,7 @@ buildMode 上——`buildModeSet` 只管编译行为（混淆、调试信息）�
 ### 首次从零开始
 
 ```text
-① pnpm signing:keygen 生成本地材料
+① pnpm ohos:sign:keygen 生成本地材料
      交互式输入：证书名称（文件名、密钥别名与证书 CN——CN 只是本地自签证书
      的占位主题，AGC 签发时会按账号重新生成，与应用包名无关）、密码
      （不回显，输两遍）
@@ -112,28 +115,30 @@ buildMode 上——`buildModeSet` 只管编译行为（混淆、调试信息）�
      signingConfigs 加 release 条目：certpath / storeFile / profile 填三个材料
      路径（certpath 必须是单证书文件，证书链需自行拆出叶子，见下节）；keyAlias
      即第①步的证书名称；keyPassword / storePassword 填密码密文（hvigor 只认
-     DevEco 密文格式，`pnpm signing:encrypt` 生成——第①步 keygen 也会直接
+     DevEco 密文格式，`pnpm ohos:sign:encrypt` 生成——第①步 keygen 也会直接
      输出——两处同一串）；给 release product 加 signingConfig: 'release' 一行
      换材料、换密码：直接编辑这个文件
 
-④ 打包上架产物：`pnpm ohos:release`（release 签名 HAP + assembleApp 的 .app）
+④ 打包上架产物：`pnpm ohos:release`（默认 release product；签名 HAP +
+   assembleApp 的 .app）
 
 ⑤ AGC 网站 → 我的项目 → 版本管理 → 上传软件包（.app）
 ```
 
 ### 日常构建
 
-`pnpm ohos:build --product <default|dev|release>`：ohrs 编译后按 product 用
-hvigor 打包（三个 product 都走 `hvigorw assembleHap -p product=<p>`），签名由
-本机 `apps/ohos/build-profile.json5` 的 product 配置决定。
-换材料、换密码直接编辑该文件；`pnpm ohos:sign --product release` 只校验配置。
+`pnpm ohos:build --app.product <名称> [--release]`：ohrs 编译后按 product 用 hvigor
+打包（`hvigorw assembleHap -p product=<p> -p buildMode=<...>`，buildMode 由
+`--release` 决定，默认 debug），签名由本机 `apps/ohos/build-profile.json5` 的
+product 配置决定——脚本本身不调用签名逻辑。换材料、换密码直接编辑该文件；
+`pnpm ohos:sign --app.product <名称>`（dev 以外的 product）只校验配置。
 
 ### 命令矩阵
 
-| 命令                                                      | 产物与用途                                                                                                    |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `pnpm ohos:build --product dev`（或 `--product release`） | `apps/ohos/entry/build/<product>/outputs/<target>/*-signed.hap`；签名随本机 `build-profile.json5` 的 product  |
-| `pnpm ohos:release`                                       | 签名 HAP + `apps/ohos/build/outputs/release/ohos-release-signed.app`（hvigor `assembleApp`，product=release） |
+| 命令                                                            | 产物与用途                                                                                                                            |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm ohos:build --app.product dev`（或任意挂签名组的 product） | `apps/ohos/entry/build/<product>/outputs/<target>/*-signed.hap`；签名随本机 `build-profile.json5` 的 product                          |
+| `pnpm ohos:release [--app.product <名称>]`                      | 签名 HAP + `apps/ohos/build/outputs/<product>/` 下的 `*-signed.app`（hvigor `assembleApp`；release 默认为 `ohos-release-signed.app`） |
 
 `.app` 不是"另一种应用"，而是上架容器：assembleApp 以 release 配置**从头构建**签名
 HAP 后连同 `pack.info` 打包成 `.app`。所以 release HAP 就在 `.app` 里，不单独产出。
@@ -152,8 +157,8 @@ HAP 后连同 `pack.info` 打包成 `.app`。所以 release HAP 就在 `.app` �
      p12 私钥签名 + 证书 + Profile 嵌入；密码/路径/材料配对错误会在此阶段暴露
 ```
 
-上架 `.app` 由 `pnpm ohos:release` 在签名 HAP 之后执行
-`hvigorw assembleApp --mode project -p product=release -p buildMode=release`。
+上架 `.app` 由 `pnpm ohos:release --app.product <名称>` 在签名 HAP 之后执行
+`hvigorw assembleApp --mode project -p product=<名称> -p buildMode=release`。
 
 ## 安全模型：密码与私钥放在哪
 
@@ -169,16 +174,16 @@ HAP 后连同 `pack.info` 打包成 `.app`。所以 release HAP 就在 `.app` �
 
 ## 常见问题排查
 
-| 现象                                       | 原因                                             | 处理                                                                                                 |
-| ------------------------------------------ | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| `product 'release' 未在 … products 里声明` | 缺上架 product 声明                              | 按本文档端到端流程第③步：products 加条目 + applyToProducts 加名字                                    |
-| hvigor 报 00303116（password length < 32） | 密码字段填了明文                                 | build-profile 只认 DevEco 密文格式；`pnpm signing:encrypt` 生成后替换 keyPassword/storePassword 两处 |
-| hvigor 签名阶段报密码/密钥库错误           | build-profile.json5 里的密码与 p12 不符          | 核对 release 配置里两处密码字段                                                                      |
-| hvigor 报证书与密钥不匹配                  | p12 与 certpath 不是一对，或 certpath 用了证书链 | 确认三件套同属一次申请；certpath 用单证书（叶子）文件                                                |
-| 签名/上传时报 Profile 与应用不匹配         | 拿错了 Profile（别的应用/调试型）                | 去 AGC 重新申请本应用的**发布** Profile 并更新 profile 路径                                          |
-| 上传 AGC 被拒：证书/Profile 类型不对       | 用调试材料签了包                                 | 确认走的是 `pnpm ohos:release`（release 签名链路），HAP 调试包不能上传                               |
-| 证书/Profile 过期                          | 发布证书 3 年，Profile 有独立有效期              | AGC 重新申请（证书未换则密钥库不动），并更新 certpath/profile 路径                                   |
-| 想换 p12 密码                              | ——                                               | 重新 keygen（`--force`）+ 重申证书/Profile，或直接改 build-profile.json5 里两处密码字段              |
+| 现象                                       | 原因                                             | 处理                                                                                                   |
+| ------------------------------------------ | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| `product 'release' 未在 … products 里声明` | 缺上架 product 声明                              | 按本文档端到端流程第③步：products 加条目 + applyToProducts 加名字                                      |
+| hvigor 报 00303116（password length < 32） | 密码字段填了明文                                 | build-profile 只认 DevEco 密文格式；`pnpm ohos:sign:encrypt` 生成后替换 keyPassword/storePassword 两处 |
+| hvigor 签名阶段报密码/密钥库错误           | build-profile.json5 里的密码与 p12 不符          | 核对 release 配置里两处密码字段                                                                        |
+| hvigor 报证书与密钥不匹配                  | p12 与 certpath 不是一对，或 certpath 用了证书链 | 确认三件套同属一次申请；certpath 用单证书（叶子）文件                                                  |
+| 签名/上传时报 Profile 与应用不匹配         | 拿错了 Profile（别的应用/调试型）                | 去 AGC 重新申请本应用的**发布** Profile 并更新 profile 路径                                            |
+| 上传 AGC 被拒：证书/Profile 类型不对       | 用调试材料签了包                                 | 确认走的是 `pnpm ohos:release`（release 签名链路），HAP 调试包不能上传                                 |
+| 证书/Profile 过期                          | 发布证书 3 年，Profile 有独立有效期              | AGC 重新申请（证书未换则密钥库不动），并更新 certpath/profile 路径                                     |
+| 想换 p12 密码                              | ——                                               | 重新 keygen（`--force`）+ 重申证书/Profile，或直接改 build-profile.json5 里两处密码字段                |
 
 ## 真机验证上架包
 

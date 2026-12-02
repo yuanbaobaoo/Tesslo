@@ -11,15 +11,15 @@ Tesslo v1.0 完成了"Scratch 在 HarmonyOS 上的完整移植"。下一阶段�
 
 ## 1. 现状锚点
 
-| 事实                                                                                                                                                   | 位置                                                                         | 对迭代的影响                                                 |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| 运行引擎是自研 Rust：模型 / 调度 / 原语 / 编译 / 渲染 / 积木 / 画板 / 音频都在一个 crate 里，产出单一 wasm                                             | `core/src/`                                                                  | 新积木只需在核心注册 opcode + 在方言表登记，不再改引擎内部   |
-| 前端是 Vue 3 + TS，壳统一 Tauri；鸿蒙走 Tauri-OHOS 壳与手工维护的 ArkTS 宿主工程                                                                       | `apps/ui`、`apps/`                                                           | 面板级改动只动一处；鸿蒙差异集中在 `apps/ohos`               |
-| 宿主能力（项目库 / 素材寻址 / Link 协议）在 Rust，经 Tauri command 暴露；BLE 走 ArkTS 桥 20113                                                         | `core/src/host`、`apps/src`                                                  | 新增宿主能力 = 加 command + 在 `apps/ui/src/platform` 开类型 |
-| 素材 1328 个文件离线，内容寻址，构建时同步进 UI                                                                                                        | `resources/media`、`resources/library-meta`                                  | 素材本土化 = 元数据中文化 + 增量主题包                       |
-| 清单是 4 个（根 package.json、apps/ui/package.json、core/Cargo.toml、apps/Cargo.toml），另有 pnpm-workspace.yaml 声明工作区成员，门禁是 oxfmt + oxlint | `package.json`、`apps/ui/package.json`、`core/Cargo.toml`、`apps/Cargo.toml` | 新增代码放 `apps/ui/src` 对应目录或 `core/`，不需要新清单    |
-| 工具链入口是 pnpm + Node：包管理走 pnpm，脚本与测试直接用 Node 执行 `.ts`                                                                              | `package.json`、`pnpm-lock.yaml`                                             | 脚本改动用 `pnpm <script>` / `node --test`                   |
-| 测试：cargo 141 个、wasm 与金标准 50 个、单元与契约测试若干                                                                                            | `tests/`                                                                     | 行为改动先跑 `pnpm test`；金标准是语义回归基线               |
+| 事实                                                                                                                                                                                    | 位置                                                                         | 对迭代的影响                                                                      |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| 运行引擎是自研 Rust：模型 / 调度 / 原语 / 编译器 / 渲染 / 积木 / 画板 / 音频都在 `core/src/engine`，产出单一 wasm，构建时同步进 `apps/ui/public/wasm/`                                  | `core/src/`                                                                  | 新积木只需在核心注册 opcode + 在方言表登记，不再改引擎内部                        |
+| 前端是 Vue 3 + TS（npm 包 `@tesslo/ui`）；桌面壳是 Tauri（Rust 壳 `tesslo-desktop`）；鸿蒙是 Tauri-OHOS 壳 + 手工维护的 hvigor 壳工程                                                   | `apps/ui`、`apps/src`、`apps/ohos`                                           | 面板级改动只动一处；鸿蒙差异集中在 `apps/ohos`                                    |
+| 宿主能力（项目库 / 快照 / 素材寻址 / Link 协议）在 Rust `core/src/host`，经 Tauri command 暴露；BLE 走 ArkTS 桥回环 20113                                                               | `core/src/host`、`apps/src`、`apps/ohos/entry/src/main/ets/ble`              | 新增宿主能力 = `apps/src` 加 Tauri command + 在 `apps/ui/src/platform` 开前端出口 |
+| 素材 1328 个文件离线入库（文件名即 md5.ext），四份清单在 `resources/library-meta`，构建时同步进 UI                                                                                      | `resources/media`、`resources/library-meta`                                  | 素材本土化 = 元数据中文化 + 增量主题包                                            |
+| 清单是 4 个（根 package.json、apps/ui/package.json、core/Cargo.toml、apps/Cargo.toml）；Rust 是两个独立 Cargo 工作区（apps/ 用 [patch.crates-io] 锁 Tauri fork）；门禁是 oxfmt + oxlint | `package.json`、`apps/ui/package.json`、`core/Cargo.toml`、`apps/Cargo.toml` | 新增代码放 `apps/ui/src` 对应目录或 `core/`，不需要新清单                         |
+| 工具链入口是 pnpm + Node：包管理走 pnpm，脚本与测试直接用 Node 执行 `.ts`；鸿蒙交叉编译走 ohrs，构建编排脚本在 `scripts/`                                                               | `package.json`、`scripts/`                                                   | 脚本改动用 `pnpm <script>` / `node --test`                                        |
+| 测试：cargo 141 个、运行时 50 个（金标准 29 用例 + wasm 通路 21）、单元与契约 69 个；语料库 25 个                                                                                       | `tests/`                                                                     | 行为改动先跑 `pnpm test`；金标准是语义回归基线                                    |
 
 ## 2. 迭代总览
 
@@ -27,7 +27,7 @@ Tesslo v1.0 完成了"Scratch 在 HarmonyOS 上的完整移植"。下一阶段�
 
 | 编号 | 方案                                                                                            | 一句话定位                                                                                           | 规模 | 前置             |
 | ---- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ---- | ---------------- |
-| P1   | [作品管理](plans/P1-works.md)                                                                   | 作品库 + 快照版本 + 一键导出单文件 HTML（已交付，2026-11-24）                                        | L    | 无               |
+| P1   | [作品管理（已归档）](archive/p1-works.md)                                                       | 作品库 + 快照版本 + 一键导出单文件 HTML（已交付，2026-11-24）                                        | L    | 无               |
 | P2   | [触屏交互](plans/P2-touch.md)                                                                   | 单指完成全部核心编辑操作                                                                             | S–M  | 无               |
 | P3   | [Git 项目支持 + 积木与 TS 一体两面](plans/P3-features.md) · [Rust 引擎架构](plans/P3-engine.md) | 兼容用户自己的 Git（识别 Git 项目，不内置 Git）；积木与 TS 代码一体两面；Rust 自研运行引擎（双出口） | XL   | 无               |
 | P4   | [端侧能力](plans/P4-ondevice.md)                                                                | 传感器积木 + 语音/视觉端侧化，离线可用                                                               | L    | 无               |
@@ -49,11 +49,11 @@ P2 触屏 / P3 Git 项目支持 + 一体两面 / P5 素材：相互独立，可�
 - **P3** 独立，排 P2 后，不拆分。内部顺序是两个技术验证 spike 并行
   先行 → Git 项目的识别与兼容 → 调用用户环境里的 Git（Git 管理工具）
   → 一体两面。Git 部分与一体两面互不依赖，人手多时可以并行。
-  "一体两面"替换的是引擎的执行路径，即架构文档 §13.1 的 T2，以行为
-  金测为前置条件。
+  "一体两面"替换的是引擎的执行路径（方案见
+  [P3-engine.md](plans/P3-engine.md)），以行为金测为前置条件。
 - **P2 与 P3 共用的两件事**：界面组件继续放 `apps/ui/src/editor`
-  与 `apps/ui/src/stage`；引擎嵌入面的扩充都要登记到
-  [archive/engine-rewrite.md](archive/engine-rewrite.md)。
+  与 `apps/ui/src/stage`；涉及引擎嵌入面（wasm ABI、帧协议）的扩充
+  以 [P3-engine.md](plans/P3-engine.md) 的架构为准。
 - **P5 编号靠后但可全程并行**：纯内容型工作（词条、索引、素材包），
   不占开发主线，碎片时间推进即可。
 - **P6 最后做**：依赖 P1 与 P4 两层地基，且需常态化双真机测试；
@@ -62,19 +62,16 @@ P2 触屏 / P3 Git 项目支持 + 一体两面 / P5 素材：相互独立，可�
 ## 4. 横切原则
 
 1. **模块化边界**：Tesslo 扩展积木走引擎 extension API（出于自有
-   模块化考虑，非迁就上游）；宿主新能力一律回环服务模式
-   （`Ports.ets` 统一登记），ArkWeb 与 ArkTS 之间不引入第二套桥机制。
-2. **兼容引擎绞杀者管理**：内嵌 Scratch 系代码是 .sb3 兼容引擎
-   （`vendor/scratch/`），非上游——无同步管道，上游仅作
-   规格参考（跟踪其安全公告）；模块改动/重写在
-   `docs/archive/engine-rewrite.md` 登记，重写由兼容回归体系兜底。详见
-   [IDE 架构](archive/ide-architecture.md)。
-3. **第三方协议**：新增第三方代码入库前过一遍协议（GPL 兼容性）。
-4. **权限最小化**：沿用蓝牙"用到才申请"模型；传感器优先免权限 API；
+   模块化考虑，非迁就上游）；宿主新能力一律在 `apps/src` 加
+   Tauri command，并在 `apps/ui/src/platform` 开前端出口
+   （前端唯一 import `@tauri-apps/api` 的位置），鸿蒙专属桥只在
+   `apps/ohos`。
+2. **第三方协议**：新增第三方代码入库前过一遍协议（GPL 兼容性）。
+3. **权限最小化**：沿用蓝牙"用到才申请"模型；传感器优先免权限 API；
    AI 类能力申请时机与扩展加载绑定，拒绝常驻采集。
-5. **性能预算**：新增常驻服务内存 < 10MB；传感器事件流 ≤ 20Hz；
+4. **性能预算**：新增常驻服务内存 < 10MB；传感器事件流 ≤ 20Hz；
    端侧推理不阻塞 VM 主循环（异步回灌）。
-6. **文档即决策记录**：本路线图随迭代滚动修订，方向级变更在文末
+5. **文档即决策记录**：本路线图随迭代滚动修订，方向级变更在文末
    变更记录登记原因。
 
 ## 变更记录
@@ -91,3 +88,5 @@ P2 触屏 / P3 Git 项目支持 + 一体两面 / P5 素材：相互独立，可�
 | 2026-11-18 | v1.7 | 目录归位：apps/tesslo 整体迁至 apps/host/ohos（git mv 保历史），三壳对称布局定形                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | 2026-11-24 | v1.8 | P1 交付后重锚定。现状锚点表按代码重核：改正三行（扩展库入口只启用了 music、保存已由 TessloStorage 接管、端口表补 20117），移除"上游进入维护期"一行（理由已被架构 v4 的"无同步管道"取代），播放模式一行更新为 P1 新增的 `./player` 出口，新增产品层包注册点 / 回归体系覆盖范围两行。P2 / P3 重写现状锚点与技术设计（P2：原方案把引擎写成 Blockly fork，实际长按与捏合已内置、阈值写死在引擎、撤销 / 重做无可见入口；P3：逐块高亮信号不存在，需在 VM 新增）；P4–P6 补 P1 后生效的架构约束；各方案状态见 [plans/README.md](plans/README.md)。同时修正文档头部一直停在 v1.4 的问题                                                                        |
 | 2026-11-25 | v1.9 | P3 并入对 Git 的支持，并从"积木-代码双视图"改为"积木与 TS 一体两面"，规模 M–L → XL。Git 部分（维护者当日纠正后的口径）：不强制每个作品都是 Git 仓库，也不内置 Git；目录含 `.git` 的作品识别为 Git 项目，激活管理工具，历史交给用户自己的 Git，Tesslo 不再往里写快照；没有 Git 的作品沿用 P1 快照。"执行 Git"是调用用户环境里的 Git，不内置；通路有 `zcode-ohos` 的真机实证，Tesslo 自己的原生实现与权限签名待验证。一体两面：代码可直接修改并运行，执行的是编译出的代码（即架构文档 §13.1 的 T2）；输出语言定为 TypeScript；允许积木表达不了的自由代码（代码积木）；以行为金测为前置条件。P3 不拆分，待定项按建议定案。现状锚点表增"现有版本控制"一行 |
+| 2026-12-02 | v2.0 | apps/ 收敛为 Tauri 应用与鸿蒙壳工程：Rust 壳迁入 `apps/src`（tesslo-desktop），前端在 `apps/ui`，鸿蒙 hvigor 壳工程在 `apps/ohos`；恢复应用身份（`io.github.yuanbaobaoo.tesslo`，dev 包 `.dev` 后缀）；鸿蒙构建改以 ohrs 交叉编译 Rust 壳 + hvigor 壳工程出 HAP（不再经 Tauri CLI）；Tauri npm 侧（cli / api）对齐 2.12.x 与 Rust 侧同 minor。现状锚点表按重排后的仓库重写；横切原则删除已失效的兼容引擎绞杀者条目，宿主新能力出口改为 Tauri command + `apps/ui/src/platform`                                                                                                                                                                         |
+| 2026-12-02 | v2.1 | 鸿蒙链路脚本按调用模型收敛：`ohos:build` 只构建不签名（`--release` 决定 hvigor buildMode，CI 直接调它）；`ohos:run` 与 `ohos:release` 都经由 `ohos:sign` 和 `ohos:build`；证书组以 `--app.product <名称>` 选择（签名组绑定在 hvigor product 上）；去掉 `ohos:setup`，仓库不替使用者下载工具链，`env.ts` 只做体检，根脚本收敛为 17 条；发布规则见 `.agent/release-rule.md`（tag 触发 CI 出未签名 HAP，工作流文件待按规则重建，未验证）                                                                                                                                                                                                                 |

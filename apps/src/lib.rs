@@ -142,9 +142,9 @@ fn link_connect(
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
-            app.manage(LinkState(Mutex::new(tesslo_core::host::link::Session::new(
-                DesktopBle::platform(),
-            ))));
+            app.manage(LinkState(Mutex::new(
+                tesslo_core::host::link::Session::new(DesktopBle::platform()),
+            )));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

@@ -1,10 +1,10 @@
 // 把 p12 密码加密成 build-profile.json5 要求的格式：进明文，出密文。
-//   bun run signing:encrypt <明文>
-//   echo <明文> | bun run signing:encrypt
+//   pnpm ohos:sign:encrypt <明文>
+//   echo <明文> | pnpm ohos:sign:encrypt
 // 背景：hvigor 对 signingConfigs 的 keyPassword/storePassword 只认 DevEco 本机
 // 加密格式（AES-128-GCM 密文的 hex，头 4 字节 = 明文长度 + 16），明文一律报
 // 00303116。加密密钥不是用户选择的，由 ~/.ohos/config/material/{fd,ac,ce} 派生
-// （devecocli/DevEco 生成调试签名时创建；缺失先跑一次 bun run build:desktop:ohos），
+// （devecocli 生成 dev 调试签名时创建；缺失先跑一次 pnpm ohos:sign），
 // 因此通用加密工具无法替代。输出的同一串密文填到 keyPassword 与 storePassword 两处。
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -42,9 +42,7 @@ function gcmDecrypt(key: Buffer, blob: Buffer): Buffer {
 export function deriveWorkKey(): Buffer {
     const root = path.join(os.homedir(), '.ohos/config', 'material');
     if (!fs.existsSync(root)) {
-        throw new Error(
-            `签名材料目录不存在：${root}（先跑一次 bun run build:desktop:ohos 让 devecocli 创建）`
-        );
+        throw new Error(`签名材料目录不存在：${root}（先跑一次 pnpm ohos:sign 让 devecocli 创建）`);
     }
     // 读目录里第一个业务文件（过滤 .DS_Store 等 OS 噪声文件）
     const readBytes = (dir: string): Buffer => {
@@ -111,13 +109,13 @@ if (invokedDirectly) {
             console.log(encryptPassword(plaintext));
         } else {
             console.error(
-                '用法：bun run signing:encrypt <明文>（或 echo <明文> | bun run signing:encrypt）'
+                '用法：pnpm ohos:sign:encrypt <明文>（或 echo <明文> | pnpm ohos:sign:encrypt）'
             );
             process.exit(1);
         }
     } catch (error) {
         console.error(
-            `[signing:encrypt] ${error instanceof Error ? error.message : String(error)}`
+            `[ohos:sign:encrypt] ${error instanceof Error ? error.message : String(error)}`
         );
         process.exit(1);
     }
