@@ -1,9 +1,26 @@
 {
-    "extends": "../../tsconfig.base.json",
+    // 编辑器前端自己的类型检查配置：strict 全开，覆盖 src 与 vite 配置。
     "compilerOptions": {
+        "target": "ES2022",
+        "lib": ["ES2022", "DOM", "DOM.Iterable"],
+        "module": "ESNext",
+        "moduleResolution": "bundler",
         "jsx": "preserve",
-        "types": ["vite/client"],
-        "allowImportingTsExtensions": true
+        "strict": true,
+        "noUncheckedIndexedAccess": true,
+        "noImplicitOverride": true,
+        "noFallthroughCasesInSwitch": true,
+        "forceConsistentCasingInFileNames": true,
+        "esModuleInterop": true,
+        "isolatedModules": true,
+        "verbatimModuleSyntax": true,
+        "skipLibCheck": true,
+        "noEmit": true,
+        "allowImportingTsExtensions": true,
+        "types": ["vite/client", "node"],
+        "paths": {
+            "@/*": ["./src/*"]
+        }
     },
     "include": ["src/**/*.ts", "src/**/*.vue", "vite.config.ts"]
 }

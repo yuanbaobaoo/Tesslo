@@ -15,7 +15,7 @@ scratch-vm 不再是运行时依赖。工具链入口是 **pnpm + Node**。
 ## 特性
 
 - **自研运行引擎（Rust）**：项目模型、调度、原语、编译执行体与帧协议全部在
-  `packages/engine`，以 wasm32 跑在 WebView 内，另有原生 CLI 供差分与基准。
+  `core/`，编译成 `tesslo_core.wasm` 跑在 WebView 内，另有原生 CLI 供差分与基准。
 - **兼容官方文件**：`.sb3` / `project.json` 双向、素材按 `md5.ext` 内容寻址、
   官方 opcode 语义与扩展 ABI；Tesslo 私有积木在官方 Scratch 里表现为灰块。
 - **一份前端，多壳承载**：`apps/ui` 同时供 Tauri 桌面、鸿蒙 HAP 与浏览器调试
@@ -44,22 +44,27 @@ scratch-vm 不再是运行时依赖。工具链入口是 **pnpm + Node**。
 ## 仓库结构
 
 ```text
+package.json          仓库级脚本与工具链（lint / 测试 / 构建编排）
+core/                 唯一 Rust 库 crate
+├─ Cargo.toml
+└─ src/
+   ├─ engine/         引擎语义：model/ scheduler/ primitives/ value/ compiler/
+   │                  audio/ blocks/ frame/ paint/ render/ svg
+   ├─ host/           宿主能力：store/ assets/ link（仅原生编译）
+   ├─ abi/            wasm ABI：project/ control/ tick/ render/ blocks/ audio/
+   │                  sound/ svg/ paint/ color/ encode
+   └─ bin/            原生 CLI（trace / bench）
+pnpm-workspace.yaml   工作区声明（apps/ 下的应用各自独立）
+tsconfig.node.json    scripts/ 的类型检查配置
 apps/
-├─ ui/                 Vue 3 + TS 编辑器 / 播放器 / 作品库（Vite）
-└─ desktop/            Tauri 2 宿主（Rust，独立 Cargo 工作区）
-   └─ gen/ohos/        Tauri-OHOS 生成的 ArkTS 工程（生成物，不手改）
-packages/
-├─ engine/             Rust 引擎：模型 / 调度 / 原语 / 编译 / 渲染 / 积木 /
-│                      画板 / SVG / 音频 + wasm ABI（唯一 wasm 产物）
-├─ host/               Rust 宿主能力：项目库 / 素材寻址 / Link 协议
-├─ runtime/            TS 引擎胶水：wasm 会话与帧解码 + .sb3/.tess 编解码
-└─ platform-adapter/   TS 宿主桥（唯一允许 import Tauri 的包）
-resources/
-├─ media/              离线素材源（内容寻址，构建时同步进 UI）
-└─ library-meta/       素材清单
-scripts/               构建与工具链脚本
-tests/                 跨包测试、语料与金标准快照
-docs/                  架构、构建、验证与迭代方案
+├─ ui/                独立的 Vue 项目（自带 package.json / tsconfig / vite 配置）
+│  └─ src/
+│     ├─ editor/      编辑器
+│     ├─ stage/       舞台与播放
+│     ├─ engine/      引擎胶水：wasm 会话、帧解码、.sb3/.tess 编解码
+│     └─ platform/    宿主桥（唯一允许 import Tauri 的目录）
+└─ desktop/           Tauri 2 应用（自带 Cargo.toml：crates.io 补丁必需）
+resources/  scripts/  tests/  docs/
 ```
 
 不提交的生成物：`apps/ui/public/wasm/`（由 `pnpm build:wasm` 生成）、
@@ -70,7 +75,7 @@ docs/                  架构、构建、验证与迭代方案
 
 ```sh
 pnpm install        # 依赖 + 缺失工具链探测
-pnpm lint           # oxfmt --check + oxlint + 包边界检查
+pnpm lint           # oxfmt --check + oxlint
 pnpm format         # 写入格式化（oxfmt）
 pnpm test           # 类型检查 + TS 测试 + cargo fmt/clippy/test + wasm 测试
 pnpm build:ui       # 核心 wasm + 素材库 → 构建 Vue

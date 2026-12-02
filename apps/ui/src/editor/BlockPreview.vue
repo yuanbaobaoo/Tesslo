@@ -2,7 +2,7 @@
 // 积木预览：把 Rust 布局结果画成不可交互的 SVG，用于调色板。
 import {computed} from 'vue';
 
-import type {BlockElement} from '@tesslo/runtime';
+import type {BlockElement} from '@/engine';
 
 import {blockPath, type BlockShape} from './block-shape';
 

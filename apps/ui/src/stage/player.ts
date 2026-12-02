@@ -3,7 +3,7 @@
 // 一拍一次 `tick(now)`；核心内部按自己的步长累积，宿主只需给单调时钟。
 // 运行状态通过回调交给 Vue 组件，播放器本身不依赖任何 UI 框架。
 
-import {CoreSession, type BlockElement, type Frame} from '@tesslo/runtime';
+import {CoreSession, type BlockElement, type Frame} from '@/engine';
 
 import {AudioPlayer} from './audio.ts';
 import type {AssetCache} from './assets.ts';
@@ -258,7 +258,7 @@ export class Player {
             }
             moduleBytes = bytes.buffer;
         } else {
-            const source = await fetch(new URL('wasm/tesslo_engine.wasm', document.baseURI));
+            const source = await fetch(new URL('wasm/tesslo_core.wasm', document.baseURI));
             if (!source.ok) {
                 throw new Error(`读取 wasm 失败：${source.status}`);
             }

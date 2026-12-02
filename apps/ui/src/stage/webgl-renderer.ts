@@ -2,7 +2,7 @@
 //
 // 画笔层仍是 2D 离屏画布，每帧上传为纹理插在舞台与角色之间；气泡画在
 // 上层 2D 覆盖画布。SVG/PNG 造型在首次使用时上传纹理。
-import type {Frame, RenderOp} from '@tesslo/runtime';
+import type {Frame, RenderOp} from '@/engine';
 
 import type {ProjectSkins, Skin} from './project-skins.ts';
 import {STAGE_HEIGHT, STAGE_WIDTH, traceRoundedRect} from './canvas-renderer.ts';

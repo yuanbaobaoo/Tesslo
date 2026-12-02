@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {onMounted, ref, shallowRef} from 'vue';
 
-import {buildSb3} from '@tesslo/runtime';
+import {buildSb3} from '@/engine';
 import {
     desktopProjects,
     hostInfo,
@@ -11,10 +11,10 @@ import {
     type HostInfo,
     type LinkDevice,
     type DesktopProjectSummary
-} from '@tesslo/platform-adapter';
+} from '@/platform';
 
 import EditorView from './editor/EditorView.vue';
-import {fingerprintProject, readTess, sb3ToTess} from '@tesslo/runtime';
+import {fingerprintProject, readTess, sb3ToTess} from '@/engine';
 
 import LibraryView from './library/LibraryView.vue';
 import ProjectPage from './library/ProjectPage.vue';
@@ -481,7 +481,7 @@ const exportHtml = async (): Promise<void> => {
             css += await (await fetch(link.href)).text();
         }
         const wasm = await (
-            await fetch(new URL('wasm/tesslo_engine.wasm', document.baseURI))
+            await fetch(new URL('wasm/tesslo_core.wasm', document.baseURI))
         ).arrayBuffer();
         const assets: Record<string, string> = {};
         for (const [name, bytes] of project.assets.entries()) {

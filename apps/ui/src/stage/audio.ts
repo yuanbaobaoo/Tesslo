@@ -4,7 +4,7 @@
 // `md5ext` 从作品素材根加载并缓存；同一个声音重复播放不重复解码。
 // 音频上下文必须在用户手势里创建/恢复（浏览器与 ArkWeb 的自动播放策略）。
 
-import type {SoundCommand} from '@tesslo/runtime';
+import type {SoundCommand} from '@/engine';
 
 import type {AssetCache} from './assets.ts';
 

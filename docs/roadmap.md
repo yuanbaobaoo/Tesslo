@@ -11,15 +11,15 @@ Tesslo v1.0 完成了"Scratch 在 HarmonyOS 上的完整移植"。下一阶段�
 
 ## 1. 现状锚点
 
-| 事实                                                                                                       | 位置                                                           | 对迭代的影响                                                                  |
-| ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| 运行引擎是自研 Rust：模型 / 调度 / 原语 / 编译 / 渲染 / 积木 / 画板 / 音频都在一个 crate 里，产出单一 wasm | `packages/engine`                                              | 新积木只需在核心注册 opcode + 在方言表登记，不再改引擎内部                    |
-| 前端是 Vue 3 + TS，壳统一 Tauri；鸿蒙经 Tauri-OHOS 生成 ArkTS 工程                                         | `apps/ui`、`apps/desktop`                                      | 面板级改动只动一处；鸿蒙差异集中在 `gen/ohos`                                 |
-| 宿主能力（项目库 / 素材寻址 / Link 协议）在 Rust，经 Tauri command 暴露；BLE 走 ArkTS 桥 20113             | `packages/host`、`apps/desktop/src`                            | 新增宿主能力 = 加 command + 在 `platform-adapter` 开类型                      |
-| 素材 1328 个文件离线，内容寻址，构建时同步进 UI                                                            | `resources/media`、`resources/library-meta`                    | 素材本土化 = 元数据中文化 + 增量主题包                                        |
-| 包边界只剩 4 个（engine / host / runtime / platform-adapter），门禁是 oxlint + 边界脚本                    | `packages/*`、`.oxlintrc.json`、`scripts/check-boundaries.mts` | 新建包要同时登记 `pnpm-workspace.yaml`、`tsconfig.packages.json`、`test:unit` |
-| 工具链入口是 pnpm + Node：包管理走 pnpm，脚本与测试直接用 Node 执行 `.ts`                                  | `package.json`、`pnpm-lock.yaml`                               | 脚本改动用 `pnpm <script>` / `node --test`                                    |
-| 测试：cargo 141 个、wasm 与金标准 50 个、产品 49 个、UI 20 个                                              | `packages/*/src`、`tests/`                                     | 行为改动先跑 `pnpm test`；金标准是语义回归基线                                |
+| 事实                                                                                                       | 位置                                        | 对迭代的影响                                               |
+| ---------------------------------------------------------------------------------------------------------- | ------------------------------------------- | ---------------------------------------------------------- |
+| 运行引擎是自研 Rust：模型 / 调度 / 原语 / 编译 / 渲染 / 积木 / 画板 / 音频都在一个 crate 里，产出单一 wasm | `src/`                                      | 新积木只需在核心注册 opcode + 在方言表登记，不再改引擎内部 |
+| 前端是 Vue 3 + TS，壳统一 Tauri；鸿蒙经 Tauri-OHOS 生成 ArkTS 工程                                         | `apps/ui`、`apps/desktop`                   | 面板级改动只动一处；鸿蒙差异集中在 `gen/ohos`              |
+| 宿主能力（项目库 / 素材寻址 / Link 协议）在 Rust，经 Tauri command 暴露；BLE 走 ArkTS 桥 20113             | `src/host`、`apps/desktop/src`              | 新增宿主能力 = 加 command + 在 `platform-adapter` 开类型   |
+| 素材 1328 个文件离线，内容寻址，构建时同步进 UI                                                            | `resources/media`、`resources/library-meta` | 素材本土化 = 元数据中文化 + 增量主题包                     |
+| 清单只有 3 个（根 package.json、根 Cargo.toml、Tauri 应用的 Cargo.toml），门禁是 oxfmt + oxlint            | `package.json`、`Cargo.toml`                | 新增代码放 `apps/ui/src` 对应目录或 `core/`，不需要新清单  |
+| 工具链入口是 pnpm + Node：包管理走 pnpm，脚本与测试直接用 Node 执行 `.ts`                                  | `package.json`、`pnpm-lock.yaml`            | 脚本改动用 `pnpm <script>` / `node --test`                 |
+| 测试：cargo 141 个、wasm 与金标准 50 个、单元与契约测试若干                                                | `tests/`                                    | 行为改动先跑 `pnpm test`；金标准是语义回归基线             |
 
 ## 2. 迭代总览
 
@@ -51,8 +51,9 @@ P2 触屏 / P3 Git 项目支持 + 一体两面 / P5 素材：相互独立，可�
   → 一体两面。Git 部分与一体两面互不依赖，人手多时可以并行。
   "一体两面"替换的是引擎的执行路径，即架构文档 §13.1 的 T2，以行为
   金测为前置条件。
-- **P2 与 P3 共用的两件事**：界面组件继续放 `packages/app/src/ui`
-  （已定）；引擎嵌入面的扩充都要登记到 `engine-rewrite.md`。
+- **P2 与 P3 共用的两件事**：界面组件继续放 `apps/ui/src/editor`
+  与 `apps/ui/src/stage`；引擎嵌入面的扩充都要登记到
+  [archive/engine-rewrite.md](archive/engine-rewrite.md)。
 - **P5 编号靠后但可全程并行**：纯内容型工作（词条、索引、素材包），
   不占开发主线，碎片时间推进即可。
 - **P6 最后做**：依赖 P1 与 P4 两层地基，且需常态化双真机测试；

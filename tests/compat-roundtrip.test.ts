@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {dirname, join} from 'node:path';
-import {readTess, sb3ToTess, writeTess} from '../packages/runtime/src/formats/index.ts';
+import {readTess, sb3ToTess, writeTess} from '../apps/ui/src/engine/formats/index.ts';
 
 // 语料目录（官方固定件 24 个；扩充见 tests/corpus/README.md）
 const corpusDir: string = join(dirname(fileURLToPath(import.meta.url)), 'corpus');

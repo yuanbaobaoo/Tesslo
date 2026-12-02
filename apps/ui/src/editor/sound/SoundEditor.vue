@@ -424,7 +424,7 @@ let wasmInstance: Promise<SoundWasm | null> | null = null;
  */
 const loadWasm = (): Promise<SoundWasm | null> => {
     if (wasmInstance === null) {
-        wasmInstance = SoundWasm.load(new URL('wasm/tesslo_engine.wasm', document.baseURI).href);
+        wasmInstance = SoundWasm.load(new URL('wasm/tesslo_core.wasm', document.baseURI).href);
     }
     return wasmInstance;
 };

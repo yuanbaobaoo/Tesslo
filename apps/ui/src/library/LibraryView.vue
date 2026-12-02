@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed, ref} from 'vue';
 
-import type {DesktopProjectSummary} from '@tesslo/platform-adapter';
+import type {DesktopProjectSummary} from '@/platform';
 
 import SiteNav from './SiteNav.vue';
 

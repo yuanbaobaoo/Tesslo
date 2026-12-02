@@ -4,7 +4,7 @@
 // 计算；这里只按序执行 drawImage。气泡与画笔仍是宿主侧资源（官方也由
 // GUI/画笔皮肤处理），不参与显示列表的几何决策。
 
-import type {Frame, RenderOp} from '@tesslo/runtime';
+import type {Frame, RenderOp} from '@/engine';
 
 import type {ProjectSkins, Skin} from './project-skins.ts';
 

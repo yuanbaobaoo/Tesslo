@@ -1,11 +1,7 @@
 <script setup lang="ts">
 import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue';
 
-import type {
-    DesktopProjectHost,
-    DesktopProjectMeta,
-    DesktopProjectSummary
-} from '@tesslo/platform-adapter';
+import type {DesktopProjectHost, DesktopProjectMeta, DesktopProjectSummary} from '@/platform';
 
 import {AssetCache} from '../stage/assets.ts';
 import {Player} from '../stage/player.ts';

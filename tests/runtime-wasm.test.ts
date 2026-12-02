@@ -7,23 +7,23 @@ import {existsSync, readFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
-import {CoreSession, FRAME_VERSION} from '../packages/runtime/src/index.ts';
+import {CoreSession, FRAME_VERSION} from '../apps/ui/src/engine/index.ts';
 import {SoundWasm} from '../apps/ui/src/editor/sound/audio-wasm.ts';
 
 const repoRoot: string = dirname(dirname(fileURLToPath(import.meta.url)));
 const wasmPath: string = join(
     repoRoot,
-    'packages',
+    'core',
     'target',
     'wasm32-unknown-unknown',
     'release',
-    'tesslo_engine.wasm'
+    'tesslo_core.wasm'
 );
 
 if (!existsSync(wasmPath)) {
     throw new Error(
         `缺少 wasm 产物：${wasmPath}\n` +
-            '请先执行 `pnpm build:core-wasm`（需要 rustup target wasm32-unknown-unknown）。'
+            '请先执行 `pnpm build:wasm`（需要 rustup target wasm32-unknown-unknown）。'
     );
 }
 

@@ -9,29 +9,35 @@
 ## 分层
 
 ```text
-apps/ui                      Vue 3 + TS 编辑器 / 播放器 / 作品库（Vite）
-apps/desktop                 Tauri 2 宿主（Rust，独立 Cargo 工作区）
-apps/desktop/gen/ohos        Tauri-OHOS 生成的 ArkTS 工程（生成物，不手改）
-packages/engine              Rust 引擎：模型 / 调度 / 原语 / 编译 / 渲染 /
-                             积木 / 画板 / SVG / 音频 + wasm ABI
-packages/host                Rust 宿主能力：项目库 / 素材寻址 / Link 协议
-packages/runtime             TS 引擎胶水：wasm 会话与帧解码 + .sb3/.tess 编解码
-packages/platform-adapter    TS 宿主桥（唯一允许 import Tauri 的包）
-resources/media              离线素材源（内容寻址，构建时同步进 UI）
-tests/gold                   行为金标准 fixtures
+package.json                 仓库级脚本与工具链
+core/                        唯一 Rust 库 crate
+core/src/engine/             引擎语义：model/ scheduler/ primitives/ value/
+                             compiler/ audio/ blocks/ frame/ paint/ render/ svg
+core/src/host/               宿主能力：store/ assets/ link（仅原生编译）
+core/src/abi/                wasm ABI：project/ control/ tick/ render/ blocks/
+                             audio/ sound/ svg/ paint/ color/ encode
+core/src/bin/                trace / bench 原生 CLI
+apps/ui                     独立 Vue 项目（package.json / tsconfig / vite 配置）
+apps/ui/src/engine          引擎胶水：wasm 会话、帧解码、.sb3/.tess 编解码
+apps/ui/src/platform        宿主桥（唯一允许 import Tauri 的目录）
+apps/desktop                Tauri 2 应用（自带 Cargo.toml）
+apps/desktop/gen/ohos       Tauri-OHOS 生成的 ArkTS 工程（生成物，不手改）
+resources/media             离线素材源（内容寻址，构建时同步进 UI）
+tests/                      跨模块测试与金标准 fixtures
 ```
 
-依赖方向只有一条：`apps/ui → runtime / platform-adapter`；`platform-adapter →
-@tauri-apps/api`；引擎与宿主之间没有依赖（引擎不做 IO）。未声明的跨包依赖由 pnpm
-的 `isolated` 链接器在编译期拦住，`scripts/check-boundaries.mts` 兜住
-"声明了但方向不对"的情况。
+依赖方向只有一条：`apps/ui 的 editor/stage → @/engine → 无`；`@/platform →
+@tauri-apps/api`（且 @/engine 不得反向依赖 @/platform）；`apps/desktop → src/host → src/` 之外没有反向边
+（引擎不做 IO）。未声明的跨包依赖由 pnpm
+的 `isolated` 链接器在编译期拦住；"只有平台层能碰 Tauri""引擎层不反向依赖平台层"
+这两条由 code review 守。
 
 ## 运行链路
 
 ```text
 Tauri OHOS 工程（ArkTS，生成）
   └─ WebView ── apps/ui（内嵌前端，custom-protocol）
-        ├─ CoreSession（wasm）── packages/engine（tesslo_engine.wasm）
+        ├─ CoreSession（wasm）── src/（tesslo_engine.wasm）
         ├─ Canvas2D / WebGL 渲染器（消费 Rust 显示列表）
         └─ WebAudio 播放（音频解码在 Rust，混音与输出交给浏览器）
   └─ Rust 宿主（apps/desktop）── 项目库 / 素材 / 导出等 Tauri commands
@@ -47,7 +53,7 @@ Tauri OHOS 工程（ArkTS，生成）
 | ----- | ------------ | ------------------------------------------- |
 | 20113 | ArkTS BLE 桥 | Rust `link-engine` 与系统蓝牙之间的命令通道 |
 
-只绑定回环地址。Scratch Link 的 WebSocket 服务由 Rust（`packages/host::link`）
+只绑定回环地址。Scratch Link 的 WebSocket 服务由 Rust（`src/host::link`）
 在宿主进程内提供，不再使用独立可执行文件。
 
 ## 启动顺序

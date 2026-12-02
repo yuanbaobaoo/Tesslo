@@ -82,10 +82,17 @@ execFileSync(
     {cwd: ohosRoot, env, stdio: 'inherit'}
 );
 
-const hap = path.join(ohosRoot, 'entry/build/default/outputs/default/entry-default-signed.hap');
-if (!fs.existsSync(hap)) {
-    throw new Error(`未找到签名 HAP：${hap}`);
+// 是否签名由本机 build-profile.json5 的 product 决定：配了 signingConfig 出
+// entry-default-signed.hap，没配出 entry-default-unsigned.hap。两种都接受。
+const outputDir = path.join(ohosRoot, 'entry/build/default/outputs/default');
+const candidates = ['entry-default-signed.hap', 'entry-default-unsigned.hap']
+    .map(name => path.join(outputDir, name))
+    .filter(file => fs.existsSync(file));
+if (candidates.length === 0) {
+    throw new Error(`未找到 HAP 产物：${outputDir}`);
 }
-console.log(
-    `[desktop:ohos] ${path.relative(repoRoot, hap)} (${Math.round(fs.statSync(hap).size / 1024 / 1024)} MB)`
-);
+for (const hap of candidates) {
+    console.log(
+        `[desktop:ohos] ${path.relative(repoRoot, hap)} (${Math.round(fs.statSync(hap).size / 1024 / 1024)} MB)`
+    );
+}

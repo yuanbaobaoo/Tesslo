@@ -4,7 +4,7 @@
 // 拖拽只改脚本顶层块的 `(x, y)`；吸附/插入到其它堆叠在后续迭代加。
 import {computed, ref} from 'vue';
 
-import type {BlockElement} from '@tesslo/runtime';
+import type {BlockElement} from '@/engine';
 
 import {blockPath, type BlockShape} from './block-shape';
 

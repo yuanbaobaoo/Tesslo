@@ -7,7 +7,7 @@ import {join} from 'node:path';
 
 import {REPO_ROOT, STEP_MS, TICKS} from './paths.ts';
 
-const traceBin = join(REPO_ROOT, 'packages', 'target', 'debug', 'tesslo-trace');
+const traceBin = join(REPO_ROOT, 'core', 'target', 'debug', 'tesslo-trace');
 
 // 自研侧逐拍轨迹（跑 trace bin）。
 export interface ScheduledClick {

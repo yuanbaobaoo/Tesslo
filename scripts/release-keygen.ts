@@ -11,8 +11,99 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
-import {bundleName, createPrompts, errorMessage, findKeytool} from './ohos-common.ts';
+import readline from 'node:readline';
+
 import {encryptPassword} from './signing-encrypt.ts';
+
+/**
+ * 应用的正式包名；发布 Profile 必须按它申请。
+ */
+const BUNDLE_NAME = 'com.tesslo.desktop';
+
+/**
+ * 取错误的可读文本（catch 到的是 unknown）。
+ *
+ * @param error - 捕获到的异常。
+ * @returns 单行说明。
+ */
+function errorMessage(error: unknown): string {
+    return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * 定位 JDK 的 keytool：先看 JAVA_HOME，再退回 PATH。
+ *
+ * @returns Keytool 可执行文件路径；找不到返回 null。
+ */
+function findKeytool(): string | null {
+    const exe = process.platform === 'win32' ? 'keytool.exe' : 'keytool';
+    const javaHome = process.env['JAVA_HOME'];
+    if (javaHome !== undefined && javaHome !== '') {
+        const candidate = path.join(javaHome, 'bin', exe);
+        if (fs.existsSync(candidate)) {
+            return candidate;
+        }
+    }
+    const onPath = process.env['PATH'] ?? '';
+    for (const dir of onPath.split(path.delimiter)) {
+        const candidate = path.join(dir, exe);
+        if (fs.existsSync(candidate)) {
+            return candidate;
+        }
+    }
+    return null;
+}
+
+/**
+ * 行式/密码式交互提示：密码不回显。
+ *
+ * @returns 提问接口；用完调用 close。
+ */
+function createPrompts(): {
+    line(prompt: string): Promise<string>;
+    password(prompt: string): Promise<string>;
+    close(): void;
+} {
+    // Node 的 readline 没有公开"改写输出"的接口；密码回显靠内部钩子屏蔽。
+    const rl = readline.createInterface({
+        input: process.stdin,
+        output: process.stdout
+    }) as readline.Interface & {
+        _writeToOutput: (text: string) => void;
+    };
+    const write = rl._writeToOutput.bind(rl);
+    const buffered: string[] = [];
+    const waiters: Array<(answer: string) => void> = [];
+    rl.on('line', answer => {
+        const waiter = waiters.shift();
+        if (waiter) waiter(answer);
+        else buffered.push(answer);
+    });
+    // EOF（Ctrl-D / 管道结束）：未完成的提问以空串收尾，由调用方校验报错
+    rl.on('close', () => {
+        while (waiters.length) waiters.shift()?.('');
+    });
+    const nextAnswer = (): Promise<string> => {
+        const next = buffered.shift();
+        if (next !== undefined) return Promise.resolve(next);
+        return new Promise(resolve => waiters.push(resolve));
+    };
+    return {
+        async line(prompt: string): Promise<string> {
+            process.stdout.write(prompt);
+            return (await nextAnswer()).trim();
+        },
+        async password(prompt: string): Promise<string> {
+            process.stdout.write(prompt);
+            rl._writeToOutput = () => {};
+            const answer = await nextAnswer();
+            rl._writeToOutput = write;
+            process.stdout.write('\n');
+            return answer;
+        },
+        close: () => rl.close()
+    };
+}
 
 const args = new Set(process.argv.slice(2));
 
@@ -123,7 +214,7 @@ try {
     console.log(`
 接下来（发布证书只能由 AGC 签发，devecocli 仅支持调试签名）：
   1. AGC「证书管理」上传 ${csr} 申请【发布证书】，下载 .cer
-  2. AGC「Profile 管理」申请【发布】Profile（选该证书 + ${bundleName}），下载 .p7b
+  2. AGC「Profile 管理」申请【发布】Profile（选该证书 + ${BUNDLE_NAME}），下载 .p7b
   3. 把材料路径、keyAlias（即 ${certName}）与密码手工填进 build-profile.json5
      的 release signingConfig（字段说明见 docs/release-signing.md；
      certpath 必须是单证书文件，证书链需自行拆出叶子证书）

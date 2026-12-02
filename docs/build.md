@@ -6,10 +6,11 @@
 apps/ui                 Vue 3 + TS 编辑器（Vite）
 apps/desktop            Tauri 2 宿主（Rust，独立 Cargo 工作区）
 apps/desktop/gen/ohos   Tauri OHOS 生成的 ArkTS 壳工程（生成物，不手改）
-packages/engine         Rust 引擎（含 wasm ABI）
-packages/host           Rust 宿主能力（项目库 / 素材 / Link）
-packages/runtime        TS 引擎胶水（含 .sb3/.tess 编解码）
-packages/platform-adapter  TS 宿主桥
+Cargo.toml              Rust 工作区根
+src/           Rust 引擎（含 wasm ABI）
+src/host             Rust 宿主能力（项目库 / 素材 / Link）
+apps/ui/src/engine      TS 引擎胶水（含 .sb3/.tess 编解码）
+apps/ui/src/platform    TS 宿主桥
 resources/media         离线素材源（57 MB，内容寻址）
 ```
 
@@ -17,7 +18,7 @@ resources/media         离线素材源（57 MB，内容寻址）
 
 | 工具                                   | 用途                              |
 | -------------------------------------- | --------------------------------- |
-| Node ≥ 22.18 + pnpm 11                 | UI 构建、脚本与测试               |
+| Node ≥ 24 + pnpm 12                    | UI 构建、脚本与测试               |
 | Rust stable + `wasm32-unknown-unknown` | 核心 wasm                         |
 | HarmonyOS Command Line Tools（API 26） | OHOS NDK、hvigor、hdc             |
 | `ohrs`（Tauri OHOS 工具）              | 编译 Rust 动态库并生成 `gen/ohos` |

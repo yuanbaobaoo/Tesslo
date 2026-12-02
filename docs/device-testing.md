@@ -76,7 +76,7 @@ node tests/cdp-arkweb.mjs http://127.0.0.1:9222 '<js 表达式>'
 
 ## 外设（Scratch Link）
 
-Link 协议由 Rust `packages/host::link` 在宿主进程内提供，鸿蒙侧经 ArkTS BLE 桥
+Link 协议由 Rust `src/host::link` 在宿主进程内提供，鸿蒙侧经 ArkTS BLE 桥
 （20113）访问系统蓝牙。模拟器没有蓝牙硬件，只能用内置模拟外设；真机需外设
 正在广播且未被其它主机连接。
 

@@ -1,4 +1,4 @@
-// 声音编辑 wasm 封装：效果与 WAV 编码走 Rust（`tesslo_engine.wasm`）。
+// 声音编辑 wasm 封装：效果与 WAV 编码走 Rust（`tesslo_core.wasm`）。
 //
 // 效果与重新编码都在核心 wasm 里，与运行时同一份产物；本模块只搬运指针与
 // 缓冲。播放本身交给宿主 Web Audio 节点，核心不参与混音。

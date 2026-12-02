@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue';
 
-import type {BlockElement} from '@tesslo/runtime';
+import type {BlockElement} from '@/engine';
 
 import {Player, type PlayerState} from '../stage/player.ts';
 import BlockCanvas from './BlockCanvas.vue';

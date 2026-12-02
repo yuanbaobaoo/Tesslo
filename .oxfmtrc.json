@@ -44,7 +44,7 @@
     "ignorePatterns": [
         // 规则库是标准的来源，由人维护，不接受代码格式化改写。
         ".agent/**",
-        "packages/target/**",
+        "target/**",
         "apps/desktop/target/**",
         "apps/desktop/gen/**",
         "**/node_modules/**",

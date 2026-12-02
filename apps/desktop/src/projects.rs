@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use serde_json::Value;
 use tauri::ipc::Response;
 use tauri::{AppHandle, Manager};
-use tesslo_host::{ProjectBundle, ProjectMeta, ProjectSnapshot, ProjectStore, ProjectSummary};
+use tesslo_core::host::{ProjectBundle, ProjectMeta, ProjectSnapshot, ProjectStore, ProjectSummary};
 
 /// 解析库根：优先 Tauri 的应用数据目录，鸿蒙上依次尝试沙箱固定路径。
 ///

@@ -1,0 +1,40 @@
+# 核心：引擎（含 wasm ABI）与宿主能力，仓库里唯一的 Rust 库 crate。
+# 产物是 tesslo_core.wasm，经 scripts/sync-core-wasm.mts 同步进 apps/ui。
+#
+# 宿主能力（项目库 / 素材寻址 / Link）依赖 std 文件与网络，wasm32 编译不了，
+# 因此用 target 门控：wasm 构建只看到引擎部分。
+#
+# Tauri 应用在 apps/desktop，自带 Cargo.toml（crates.io 补丁与鸿蒙交叉编译
+# 需要独立配置），通过 path 依赖使用本 crate。
+[package]
+name = "tesslo-core"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+description = "Tesslo 引擎：模型 / 调度 / 原语 / 编译 / 渲染 / 积木 / 画板 / SVG / 音频 + 宿主能力 + wasm ABI"
+
+[lib]
+name = "tesslo_core"
+path = "src/lib.rs"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+indexmap = { version = "2", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+thiserror = "2"
+# Scratch 造型是矢量图形，没有文本节点；关掉字体子系统，wasm 产物小约 800 KB。
+resvg = { version = "0.50", default-features = false, features = ["raster-images"] }
+
+# 宿主能力只在原生编译：这些依赖（网络 / IO）不适用于 wasm32。
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+md-5 = "0.10"
+tungstenite = "0.24"
+
+[[bin]]
+name = "tesslo-trace"
+path = "src/bin/trace.rs"
+
+[[bin]]
+name = "tesslo-bench"
+path = "src/bin/bench.rs"
