@@ -53,16 +53,24 @@
 // 系统对话框与目录入口（HOST-PICK 冒烟）：
 //   __TESSLO_MOCK__.setSaveFilePath(path)      // 指定保存框（save_file 命令）返回的目标路径
 //   __TESSLO_MOCK__.setSaveFileCancelled()     // 让下一次 save_file 返回 E_CANCELLED（用户取消）
+//   __TESSLO_MOCK__.setSaveFileUnsupported()   // 让下一次 save_file 返回 E_UNSUPPORTED（模拟鸿蒙壳，触发导出回退）
 //   __TESSLO_MOCK__.setSaveFileDelay(ms)       // 保存框人为延迟（观察「等待保存框」busy 文案）
 //   __TESSLO_MOCK__.setRegisterExisting(result)// 指定 project_register_existing 的返回或错误（一次有效错误用 {error}；null 恢复默认登记）
 //   __TESSLO_MOCK__.lastExternalUrl()          // 最近一次 open_external 打开的链接
+//   __TESSLO_MOCK__.setOpenExternalUnsupported()// 让下一次 open_external 返回 E_UNSUPPORTED（外链降级冒烟）
 //   __TESSLO_MOCK__.lastExport()               // 含 targetPath（系统保存框选定的落盘位置）
+// 宿主偏好（PREFS 冒烟）：
+//   __TESSLO_MOCK__.setPrefs(prefs | null)     // 预置宿主 prefs.json（null 清空）
+//   __TESSLO_MOCK__.prefs()                    // 当前宿主偏好映射（prefs_write 后的全量）
+//   __TESSLO_MOCK__.lastPrefsWrite()           // 最近一次 prefs_write 收到的全量映射
 
 /**
  * Mock 覆盖的宿主 command（与 apps/ui/src/platform/desktop.ts 的调用一一对应）。
  */
 export const MOCK_TAURI_HOST_COMMANDS = Object.freeze([
     'host_info',
+    'prefs_read',
+    'prefs_write',
     'storage_root',
     'project_list',
     'project_create',
@@ -186,11 +194,19 @@ function mockTauriHostBootstrap() {
         // 保存框（save_file）的返回值 / 取消 / 延迟钩子（HOST-PICK 冒烟）
         saveFilePath: null,
         saveFileCancelled: false,
+        // 设备不支持保存框钩子（模拟鸿蒙壳；一次有效）
+        saveFileUnsupported: false,
         saveFileDelayMs: 0,
         // project_register_existing 的强制结果（null = 默认登记为 external 新作品）
         registerExisting: null,
         // 最近一次 open_external 打开的链接（断言外链接管用）
-        lastExternalUrl: null
+        lastExternalUrl: null,
+        // 设备不支持系统打开器钩子（模拟鸿蒙壳；一次有效）
+        openExternalUnsupported: false,
+        // 宿主偏好（prefs.json 的内存替身；prefs_write 全量覆盖）
+        prefs: {},
+        // 最近一次 prefs_write 收到的全量映射（冒烟断言用）
+        lastPrefsWrite: null
     };
 
     /**
@@ -364,6 +380,15 @@ function mockTauriHostBootstrap() {
 
     const handlers = {
         host_info: () => ({name: 'Tesslo-dev-mock', version: '0.1.0', protocol: 3}),
+        // 宿主偏好：空映射按「没有偏好文件」返回 null（与真宿主同形）。
+        prefs_read: () => (Object.keys(store.prefs).length === 0 ? null : cloneJson(store.prefs)),
+        prefs_write: ({prefs}) => {
+            const next = prefs === null || typeof prefs !== 'object' ? {} : cloneJson(prefs);
+            store.prefs = next;
+            store.lastPrefsWrite = cloneJson(next);
+            store.calls.push({command: 'prefs_write', prefs: cloneJson(next)});
+            return null;
+        },
         storage_root: () => '/mock/storage',
         project_list: () => [...store.projects.values()].map(summaryOf),
         project_create: ({name, project, options}) => {
@@ -426,6 +451,10 @@ function mockTauriHostBootstrap() {
             if (store.saveFileDelayMs > 0) {
                 await new Promise(resolve => setTimeout(resolve, store.saveFileDelayMs));
             }
+            if (store.saveFileUnsupported) {
+                store.saveFileUnsupported = false;
+                throw new Error('[E_UNSUPPORTED] 当前平台不支持保存对话框');
+            }
             if (store.saveFileCancelled) {
                 store.saveFileCancelled = false;
                 throw new Error('[E_CANCELLED] save dialog cancelled');
@@ -435,6 +464,10 @@ function mockTauriHostBootstrap() {
         },
         // 外链接管：记录链接供冒烟断言（不真的打开）。
         open_external: ({url}) => {
+            if (store.openExternalUnsupported) {
+                store.openExternalUnsupported = false;
+                throw new Error('[E_UNSUPPORTED] 当前平台不支持系统外链');
+            }
             store.lastExternalUrl = String(url ?? '');
             store.calls.push({command: 'open_external', url: store.lastExternalUrl});
             return null;
@@ -939,9 +972,13 @@ function mockTauriHostBootstrap() {
             store.mergeAbortResult = null;
             store.saveFilePath = null;
             store.saveFileCancelled = false;
+            store.saveFileUnsupported = false;
             store.saveFileDelayMs = 0;
             store.registerExisting = null;
             store.lastExternalUrl = null;
+            store.openExternalUnsupported = false;
+            store.prefs = {};
+            store.lastPrefsWrite = null;
         },
         reset() {
             control.clear();
@@ -1000,6 +1037,12 @@ function mockTauriHostBootstrap() {
             store.saveFileCancelled = true;
         },
         /**
+         * 让下一次 save_file 返回 E_UNSUPPORTED（模拟鸿蒙壳；触发导出回退）。
+         */
+        setSaveFileUnsupported() {
+            store.saveFileUnsupported = true;
+        },
+        /**
          * 给保存框（save_file 命令）加人为延迟（毫秒；0 恢复即时返回）。
          *
          * @param {number} ms - 延迟毫秒数。
@@ -1022,6 +1065,32 @@ function mockTauriHostBootstrap() {
          * @returns {string | null} 链接；尚未打开过时为 null。
          */
         lastExternalUrl: () => store.lastExternalUrl,
+        /**
+         * 预置宿主偏好（模拟上次会话写入的 prefs.json）。
+         *
+         * @param {Record<string, string> | null} prefs - 偏好映射；null 清空。
+         */
+        setPrefs(prefs) {
+            store.prefs = prefs === null ? {} : cloneJson(prefs);
+        },
+        /**
+         * 当前宿主偏好映射（prefs_write 之后的全量）。
+         *
+         * @returns {Record<string, string>} 偏好映射。
+         */
+        prefs: () => cloneJson(store.prefs),
+        /**
+         * 最近一次 prefs_write 收到的全量映射。
+         *
+         * @returns {Record<string, string> | null} 映射；尚未写入时为 null。
+         */
+        lastPrefsWrite: () => cloneJson(store.lastPrefsWrite),
+        /**
+         * 让下一次 open_external 返回 E_UNSUPPORTED（模拟鸿蒙壳；外链降级冒烟）。
+         */
+        setOpenExternalUnsupported() {
+            store.openExternalUnsupported = true;
+        },
         /**
          * 让下一次指定阶段的分块导出命令失败（一次有效；一次只挂一个阶段）。
          *

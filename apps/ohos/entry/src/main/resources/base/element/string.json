@@ -19,6 +19,10 @@
     {
       "name": "access_bluetooth",
       "value": "连接蓝牙外设"
+    },
+    {
+      "name": "access_microphone",
+      "value": "录制声音"
     }
   ]
 }

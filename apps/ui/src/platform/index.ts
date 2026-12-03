@@ -8,6 +8,7 @@ export {
     exportBytes,
     exportBytesWithSaveDialog,
     openExternal,
+    openExternalWithFallback,
     EXPORT_CHUNK_BYTES,
     hostInfo,
     isTauriHost,
@@ -33,7 +34,21 @@ export {
     type DesktopProjectLocation,
     type DesktopProjectMeta,
     type DesktopProjectSummary,
+    type ExportDelivery,
     type HostInfo,
     type LinkDevice,
     type RegisterExistingResult
 } from './desktop.ts';
+export {
+    createPreferenceLayer,
+    getPreference,
+    hydratePreferences,
+    preferenceSnapshot,
+    removePreference,
+    setPreference,
+    type PreferenceHostBridge,
+    type PreferenceLayer,
+    type PreferenceLayerOptions,
+    type PreferenceMap,
+    type PreferenceStorage
+} from './prefs.ts';

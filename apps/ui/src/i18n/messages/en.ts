@@ -114,7 +114,15 @@ export const EN_MESSAGES = {
             githubLabel: 'GitHub: ',
             licenseLabel: 'License: ',
             host: 'Host: {name} · shell protocol {protocol}',
-            powered: 'Powered by Scratch. This app is not affiliated with the Scratch project.'
+            powered: 'Powered by Scratch. This app is not affiliated with the Scratch project.',
+            openFailedTitle: 'Can’t open the link',
+            openFailedText:
+                'This device can’t open the system browser directly. ' +
+                'Copy the link below and open it in a browser.',
+            openFailedUrlLabel: 'Link address',
+            copyLink: 'Copy link',
+            copyLinkDone: 'Copied',
+            copyLinkFailed: 'Copy failed — select the link text and copy it manually'
         },
         device: {
             title: 'Devices',
@@ -143,6 +151,8 @@ export const EN_MESSAGES = {
         saveDialogPrompt: 'Choose where to save the exported file',
         success: 'Exported “{name}.{extension}”',
         successPath: 'Exported “{name}” to {path}',
+        unsupportedFallback:
+            'This device can’t choose a save location; exported to the library export folder: {path}',
         format: {
             tess: {
                 label: 'Project file (.tess)',
@@ -210,6 +220,12 @@ export const EN_MESSAGES = {
         unsupported: {
             title: 'Not supported yet',
             text: 'This environment doesn’t support this operation.'
+        },
+        pickerUnsupported: {
+            title: 'Folder picking isn’t supported',
+            text:
+                'This device doesn’t support choosing a folder yet. ' +
+                'Use the default location, or update the host and try again.'
         },
         fallback: {
             title: 'Something went wrong',
@@ -403,6 +419,10 @@ export const EN_MESSAGES = {
             defaultMode: 'Default',
             highContrast: 'High Contrast',
             language: 'Language',
+            touchMode: 'Touch mode',
+            touchAuto: 'Auto (follow device)',
+            touchOn: 'On',
+            touchOff: 'Off',
             partialHint: 'Some panels are still in Chinese'
         },
         tabs: {

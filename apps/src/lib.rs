@@ -15,6 +15,7 @@ use tesslo_core::host::link::{BleAdapter, FakeAdapter, OhosBleAdapter, Periphera
 mod external;
 mod git;
 mod picker;
+mod prefs;
 mod projects;
 
 /// 壳与页面之间的协议版本；页面侧握手时校验。
@@ -152,6 +153,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             host_info,
+            prefs::prefs_read,
+            prefs::prefs_write,
             link_discover,
             link_connect,
             picker::pick_dir,

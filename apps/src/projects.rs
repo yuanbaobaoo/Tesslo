@@ -58,18 +58,18 @@ pub struct CreateCommandOptions {
     pub custom_dir: Option<String>,
 }
 
-/// 解析库根：优先 Tauri 的应用数据目录，鸿蒙上依次尝试沙箱固定路径。
+/// 解析应用数据目录：优先 Tauri 的应用数据目录，鸿蒙上依次尝试沙箱固定路径。
 ///
 /// Tauri-OHOS 的路径解析依赖插件桥初始化；当前 `apps/ohos` 的
 /// `RustAbility` 还没接这一步，`app_data_dir()` 会返回 unknown path。
 /// 这里按 OHOS 沙箱约定回退，并只认第一个能真正创建目录的候选。
 ///
 /// @param app - Tauri 应用句柄。
-/// @returns 可写的库根。
-fn project_root(app: &AppHandle) -> Result<PathBuf, String> {
+/// @returns 可写的应用数据目录。
+pub(crate) fn app_data_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let mut candidates: Vec<PathBuf> = Vec::new();
     if let Ok(dir) = app.path().app_data_dir() {
-        candidates.push(dir.join("projects"));
+        candidates.push(dir);
     }
     #[cfg(target_env = "ohos")]
     {
@@ -79,13 +79,13 @@ fn project_root(app: &AppHandle) -> Result<PathBuf, String> {
             "/data/storage/el2/base/files",
             "/data/storage/el1/base/files",
         ] {
-            candidates.push(PathBuf::from(base).join("projects"));
+            candidates.push(PathBuf::from(base));
         }
     }
     #[cfg(not(target_env = "ohos"))]
     {
         if let Ok(dir) = std::env::current_dir() {
-            candidates.push(dir.join(".tesslo/projects"));
+            candidates.push(dir.join(".tesslo"));
         }
     }
     let mut tried: Vec<String> = Vec::new();
@@ -96,9 +96,19 @@ fn project_root(app: &AppHandle) -> Result<PathBuf, String> {
         }
     }
     Err(format!(
-        "找不到可写的项目目录（已尝试：{}）",
+        "找不到可写的应用数据目录（已尝试：{}）",
         tried.join(", ")
     ))
+}
+
+/// 解析库根：应用数据目录下的 `projects/`。
+///
+/// @param app - Tauri 应用句柄。
+/// @returns 可写的库根。
+fn project_root(app: &AppHandle) -> Result<PathBuf, String> {
+    let root = app_data_dir(app)?.join("projects");
+    std::fs::create_dir_all(&root).map_err(|error| format!("创建项目目录失败：{error}"))?;
+    Ok(root)
 }
 
 /// 库根目录。

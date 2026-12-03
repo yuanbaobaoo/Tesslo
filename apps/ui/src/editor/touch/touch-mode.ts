@@ -1,14 +1,17 @@
 // 触屏模式运行时开关（N2-A §9.3）：所有触屏交互改动挂在本开关后，可整体摘除。
-// 解析顺序：`?touch=on|off`（URL）> localStorage['tesslo.touch']（on/off）>
-// 媒体查询 `(hover: none) and (pointer: coarse)`。
+// 解析顺序：`?touch=on|off`（URL）> 偏好层 `tesslo.touch`（宿主 prefs.json，
+// 浏览器回退 localStorage；on/off/auto）> 媒体查询
+// `(hover: none) and (pointer: coarse)`。
 // 开关关闭时一切与鼠标现状一致：所有触屏新样式挂 `.editor--touch` 根类，
 // 所有触屏逻辑先判断本开关。本模块不碰 Vue 组件之外的 DOM，纯函数可被 node:test 直接引用。
 
 import {computed, ref, type ComputedRef} from 'vue';
 
+import {getPreference, removePreference, setPreference} from '../../platform/prefs.ts';
+
 // URL 查询参数键（?touch=on|off）
 const TOUCH_QUERY_KEY = 'touch';
-// 本地存储键（与 tesslo.locale 同前缀约定）
+// 偏好键（与 tesslo.locale 同前缀约定；宿主 prefs.json 与 localStorage 共用）
 const TOUCH_STORAGE_KEY = 'tesslo.touch';
 // 触屏判定媒体查询：无悬停能力 + 粗指针（手指/触控笔）
 const TOUCH_MEDIA_QUERY = '(hover: none) and (pointer: coarse)';
@@ -79,17 +82,9 @@ function currentSearch(): string {
     return window.location?.search ?? '';
 }
 
-// 当前存储档；无 window 或存储不可用时为 null。
+// 当前存储档：读偏好层缓存（宿主 prefs.json / 浏览器 localStorage）；未设置为 null。
 function currentStored(): TouchModeSetting | null {
-    if (typeof window === 'undefined') {
-        return null;
-    }
-    try {
-        return parseTouchSetting(window.localStorage?.getItem(TOUCH_STORAGE_KEY) ?? null);
-    } catch {
-        // 隐私模式等存储不可用场景：视为未设置
-        return null;
-    }
+    return parseTouchSetting(getPreference(TOUCH_STORAGE_KEY));
 }
 
 // 当前媒体查询结果；无 window 或 matchMedia 缺失时为 null（不可判定）。
@@ -123,6 +118,11 @@ const mediaMatches = ref(currentMediaMatches() === true);
 let mediaListenerBound = false;
 
 /**
+ * 当前手动档位（响应式）：设置菜单的单选状态；auto 表示跟随媒体查询。
+ */
+const touchSetting = computed<TouchModeSetting>(() => manualSetting.value);
+
+/**
  * 最终开关（响应式）：手动档 on/off 直接生效；auto 跟随媒体查询。
  */
 const touchEnabled = computed(() => {
@@ -154,18 +154,27 @@ function onStorageChange(event: StorageEvent): void {
 
 /**
  * 同标签页开关变更通知（setTouchMode 派发）。
+ *
+ * 档位从事件 detail 取，**不回读偏好存储**：存储不可用（鸿蒙 ArkWeb 实测） 时回读得到空值，会把刚设置的「开 / 关」立即打回「自动」。
+ *
+ * @param event - SetTouchMode 派发的自定义事件。
  */
-function onLocalChange(): void {
-    manualSetting.value = currentStored() ?? TOUCH_AUTO;
+function onLocalChange(event: Event): void {
+    const detail = (event as CustomEvent<unknown>).detail;
+    const next = typeof detail === 'string' ? parseTouchSetting(detail) : null;
+    if (next !== null) {
+        manualSetting.value = next;
+    }
 }
 
 /**
- * 触屏开关的响应式入口（组件用）：返回开关与档位设置器。 首次调用时注册媒体查询/storage/本地变更监听（懒注册，避免 SSR/测试环境副作用）。
+ * 触屏开关的响应式入口（组件用）：返回开关、当前档位与档位设置器。 首次调用时注册媒体查询/storage/本地变更监听（懒注册，避免 SSR/测试环境副作用）。
  *
- * @returns TouchEnabled 开关与 setTouchMode 设置器。
+ * @returns TouchEnabled 开关、touchSetting 当前档位与 setTouchMode 设置器。
  */
 export function useTouchMode(): {
     touchEnabled: ComputedRef<boolean>;
+    touchSetting: ComputedRef<TouchModeSetting>;
     setTouchMode: (mode: TouchModeSetting) => void;
 } {
     if (!mediaListenerBound && typeof window !== 'undefined') {
@@ -176,27 +185,35 @@ export function useTouchMode(): {
         window.addEventListener?.('storage', onStorageChange);
         window.addEventListener?.(TOUCH_CHANGE_EVENT, onLocalChange);
     }
-    return {touchEnabled, setTouchMode};
+    return {touchEnabled, touchSetting, setTouchMode};
 }
 
 /**
- * 设置手动档位并持久化（auto 清除存储）；同/跨标签页经事件同步。
+ * 设置手动档位并持久化（auto 清除偏好）；同/跨标签页经事件同步。
  *
  * @param mode - 档位：auto 跟随媒体查询，on/off 强制开关。
  */
 export function setTouchMode(mode: TouchModeSetting): void {
     manualSetting.value = mode;
+    if (mode === TOUCH_AUTO) {
+        removePreference(TOUCH_STORAGE_KEY);
+    } else {
+        setPreference(TOUCH_STORAGE_KEY, mode);
+    }
     if (typeof window === 'undefined') {
         return;
     }
-    try {
-        if (mode === TOUCH_AUTO) {
-            window.localStorage?.removeItem(TOUCH_STORAGE_KEY);
-        } else {
-            window.localStorage?.setItem(TOUCH_STORAGE_KEY, mode);
-        }
-    } catch {
-        // 存储不可用时档位只保留在内存（本次会话仍生效）
+    window.dispatchEvent?.(new CustomEvent(TOUCH_CHANGE_EVENT, {detail: mode}));
+}
+
+/**
+ * 从偏好层重新同步手动档位（启动时偏好水合完成后调用）。
+ *
+ * URL 档是会话级覆盖，存在时保持不动；否则按偏好缓存恢复，未设置为 auto。
+ */
+export function syncTouchFromPreferences(): void {
+    if (readTouchQuery(currentSearch()) !== null) {
+        return;
     }
-    window.dispatchEvent?.(new CustomEvent(TOUCH_CHANGE_EVENT));
+    manualSetting.value = currentStored() ?? TOUCH_AUTO;
 }

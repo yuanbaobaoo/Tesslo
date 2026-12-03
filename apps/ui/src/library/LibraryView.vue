@@ -6,6 +6,7 @@ import {
     parsePlatformErrorCode,
     type DesktopGitInfo,
     type DesktopProjectSummary,
+    type ExportDelivery,
     type RegisterExistingResult
 } from '@/platform';
 import {useI18n} from '@/i18n';
@@ -21,8 +22,8 @@ import ProjectCard from './ProjectCard.vue';
 import ProjectNameDialog from './ProjectNameDialog.vue';
 import {presentDirError, presentError} from './error-text';
 import {
+    exportDeliveryMessage,
     exportExtension,
-    exportSavedMessage,
     type ExportBusyStage,
     type ExportFormatId
 } from './export-dialog-model';
@@ -51,9 +52,9 @@ const props = defineProps<{
     /**
      * 按格式导出作品（组装 + 落盘）；失败时 reject（E_CANCELLED 由本层静默）。
      *
-     * @returns 实际保存路径；浏览器锚点下载无路径时为 null。
+     * @returns 宿主导出结果；浏览器锚点下载无宿主路径时为 null。
      */
-    exportProject: (id: string, format: ExportFormatId) => Promise<string | null>;
+    exportProject: (id: string, format: ExportFormatId) => Promise<ExportDelivery | null>;
     /**
      * 当前导出阶段（事件驱动 busy 文案；null = 空闲）。
      */
@@ -283,8 +284,8 @@ async function handleExportConfirm(format: ExportFormatId): Promise<void> {
         return;
     }
     try {
-        const savedPath = await props.exportProject(target.id, format);
-        props.toast(exportSavedMessage(target.name, exportExtension(format), savedPath));
+        const delivery = await props.exportProject(target.id, format);
+        props.toast(exportDeliveryMessage(target.name, exportExtension(format), delivery));
     } catch (cause) {
         if (!isCancelledError(cause)) {
             const presented = presentError(cause);

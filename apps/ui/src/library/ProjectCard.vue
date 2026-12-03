@@ -186,8 +186,12 @@ onBeforeUnmount(() => {
             :aria-label="openAriaLabel"
             @click="handleOpen"
         >
-            <span class="project-card__cover">
-                <img v-if="props.item.thumbnail" :src="props.item.thumbnail" alt="" />
+            <span class="project-card__cover" :data-hint="openHintText">
+                <span
+                    v-if="props.item.thumbnail"
+                    class="project-card__thumb"
+                    :style="{backgroundImage: `url(${props.item.thumbnail})`}"
+                />
                 <span v-else class="project-card__fallback">{{ coverLetter }}</span>
                 <span v-if="props.item.favorite" class="project-card__badge">
                     <LibraryIcon name="star-filled" />
@@ -198,9 +202,6 @@ onBeforeUnmount(() => {
                     <span v-if="gitBranch !== ''" class="project-card__git-branch">
                         {{ gitBranch }}
                     </span>
-                </span>
-                <span class="project-card__hint" aria-hidden="true">
-                    {{ openHintText }}
                 </span>
             </span>
             <span class="project-card__info">

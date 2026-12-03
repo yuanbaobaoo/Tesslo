@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import {computed, nextTick, onBeforeUnmount, onMounted, ref} from 'vue';
 
-import {isCancelledError} from '@/platform';
 import {useI18n} from '@/i18n';
 
 import AlertDialog from '../components/AlertDialog.vue';
-import {presentError} from './error-text';
+import {presentError, presentPickerError} from './error-text';
 import {validateProjectName} from './project-name';
 
 /**
@@ -108,7 +107,7 @@ function handleClose(): void {
 }
 
 /**
- * 打开目录选择器并把选定目录填入表单；取消（E_CANCELLED）静默， 其它错误按文案表弹提示。
+ * 打开目录选择器并把选定目录填入表单；取消（E_CANCELLED）静默， 其它错误按文案表弹提示（E_UNSUPPORTED 走设备能力专用文案）。
  */
 async function handlePickDir(): Promise<void> {
     const picker = props.pickDir;
@@ -119,8 +118,8 @@ async function handlePickDir(): Promise<void> {
     try {
         pickedDir.value = await picker();
     } catch (cause) {
-        if (!isCancelledError(cause)) {
-            const presented = presentError(cause);
+        const presented = presentPickerError(cause);
+        if (presented.text.length > 0) {
             showAlert(presented.title, presented.text);
         }
     } finally {

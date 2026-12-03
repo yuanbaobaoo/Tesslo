@@ -6,6 +6,7 @@
 import {t, type MessageKey} from '../i18n/index.ts';
 
 import {sanitizeExportFileName} from '../engine/formats/file-name.ts';
+import type {ExportDelivery} from '../platform/desktop.ts';
 
 /**
  * 导出格式标识（与 master 装配层 exporter 的 ExportFormat 对齐）。
@@ -128,4 +129,29 @@ export function exportSavedMessage(
         return exportSuccessMessage(name, extension);
     }
     return t('export.successPath', {name: sanitizeExportFileName(name), path: savedPath});
+}
+
+/**
+ * 导出成功 Toast 文案（按交付结果分流）。
+ *
+ * 浏览器锚点下载（delivery 为 null）沿用不带路径的文案；宿主系统保存框成功 显示实际落盘路径；保存框不可用（E_UNSUPPORTED）回退到作品库导出目录时
+ * 说明回退原因并带上实际落盘路径。
+ *
+ * @param name - 作品名称（注册表名称，可能含非法字符）。
+ * @param extension - 扩展名（不带点，如 'tess'）。
+ * @param delivery - 宿主导出结果；null = 浏览器锚点下载。
+ * @returns Toast 文案（当前语言）。
+ */
+export function exportDeliveryMessage(
+    name: string,
+    extension: string,
+    delivery: ExportDelivery | null
+): string {
+    if (delivery === null) {
+        return exportSuccessMessage(name, extension);
+    }
+    if (delivery.fallback) {
+        return t('export.unsupportedFallback', {path: delivery.path});
+    }
+    return exportSavedMessage(name, extension, delivery.path);
 }

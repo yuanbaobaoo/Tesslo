@@ -2,7 +2,10 @@
 // A. mock 宿主（tests/support/mock-tauri-host.mjs）注入到 window 桩后验证
 //    4 个导出命令的语义、累计字节与失败钩子；
 // B. desktop.ts 的 exportBytes 便捷函数对着记录型假桥验证
-//    begin → 分块（≤ EXPORT_CHUNK_BYTES）→ commit / 失败 discard 的时序。
+//    begin → 分块（≤ EXPORT_CHUNK_BYTES）→ commit / 失败 discard 的时序；
+// C. exportBytesWithSaveDialog 的系统保存框分流（取消 / 设备不支持回退）
+//    与 openExternalWithFallback 的环境分流（宿主 E_UNSUPPORTED 直接兜底、
+//    纯浏览器模式 window.open 不校验返回值）。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
@@ -10,7 +13,8 @@ import vm from 'node:vm';
 import {
     EXPORT_CHUNK_BYTES,
     exportBytes,
-    exportBytesWithSaveDialog
+    exportBytesWithSaveDialog,
+    openExternalWithFallback
 } from '../apps/ui/src/platform/desktop.ts';
 import {MOCK_TAURI_HOST_COMMANDS, MOCK_TAURI_HOST_SOURCE} from './support/mock-tauri-host.mjs';
 
@@ -197,9 +201,13 @@ interface RecorderCall {
  * 装一个记录型假桥：begin 返回固定句柄、chunk 返回累计字节、commit 返回假路径。
  *
  * @param failOn - 该命令被调用时抛错（缺省不抛）。
+ * @param failMessage - 命中 failOn 时的错误文本（缺省 E_IO）。
  * @returns 调用记录数组（共享引用，实时可读）。
  */
-function installRecorderBridge(failOn?: string): RecorderCall[] {
+function installRecorderBridge(
+    failOn?: string,
+    failMessage = '[E_IO] recorder: forced failure'
+): RecorderCall[] {
     const calls: RecorderCall[] = [];
     let total = 0;
     setInternals({
@@ -208,7 +216,7 @@ function installRecorderBridge(failOn?: string): RecorderCall[] {
             const call: RecorderCall = {command, args: args ?? {}};
             calls.push(call);
             if (command === failOn) {
-                throw new Error('[E_IO] recorder: forced failure');
+                throw new Error(failMessage);
             }
             if (command === 'project_export_begin') {
                 total = 0;
@@ -334,13 +342,14 @@ function installSaveRecorderBridge(saveFile: () => Promise<string>): RecorderCal
 test('exportBytesWithSaveDialog：先弹保存框再 begin/chunk/commit(targetPath)', async () => {
     const calls = installSaveRecorderBridge(async () => '/Users/me/Desktop/选定.tess');
     const stages: string[] = [];
-    const path = await exportBytesWithSaveDialog(
+    const delivery = await exportBytesWithSaveDialog(
         '作品.tess',
         new Uint8Array([7, 8]),
         '选择位置',
         stage => stages.push(stage)
     );
-    assert.equal(path, '/Users/me/Desktop/选定.tess');
+    assert.equal(delivery.path, '/Users/me/Desktop/选定.tess');
+    assert.equal(delivery.fallback, false);
     // 时序：保存框 → begin → chunk → commit；commit 带保存框路径
     assert.deepEqual(
         calls.map(call => call.command),
@@ -364,4 +373,126 @@ test('exportBytesWithSaveDialog：保存框取消 → 直接中止，不开导�
         calls.map(call => call.command),
         ['save_file']
     );
+});
+
+test('exportBytesWithSaveDialog：保存框 E_UNSUPPORTED → 回退库导出目录（无 targetPath）', async () => {
+    const calls = installSaveRecorderBridge(
+        async () => await Promise.reject(new Error('[E_UNSUPPORTED] 当前平台不支持保存对话框'))
+    );
+    const stages: string[] = [];
+    const delivery = await exportBytesWithSaveDialog(
+        '作品.tess',
+        new Uint8Array([9, 9, 9]),
+        '选择位置',
+        stage => stages.push(stage)
+    );
+    // 回退链路与旧版一致：begin → chunk → commit(默认目录)，不带 targetPath
+    assert.equal(delivery.path, '/mock/exports/final.sb3');
+    assert.equal(delivery.fallback, true);
+    assert.deepEqual(
+        calls.map(call => call.command),
+        ['save_file', 'project_export_begin', 'project_export_chunk', 'project_export_commit']
+    );
+    assert.equal(calls[3].args.targetPath, null);
+    // busy 文案照常走「等待保存框 → 写盘」两段
+    assert.deepEqual(stages, ['pick-location', 'writing']);
+});
+
+/**
+ * 临时移除 Tauri 桥（模拟纯浏览器模式）。
+ *
+ * @returns 恢复函数。
+ */
+function withoutTauriHost(): () => void {
+    const original = globals.__TAURI_INTERNALS__;
+    setInternals(undefined);
+    return () => setInternals(original);
+}
+
+test('openExternalWithFallback：宿主 E_UNSUPPORTED → 直接兜底，不依赖 window.open', async () => {
+    const calls = installRecorderBridge('open_external', '[E_UNSUPPORTED] 当前平台不支持系统外链');
+    const opened: string[] = [];
+    const globalsForOpen = globalThis as unknown as {open?: unknown};
+    const originalOpen = globalsForOpen.open;
+    globalsForOpen.open = (url: string) => {
+        opened.push(url);
+        return {};
+    };
+    try {
+        assert.equal(await openExternalWithFallback('https://example.com/a'), false);
+        // 宿主模式不尝试新标签页：由调用方直接弹「复制链接」兜底
+        assert.deepEqual(opened, []);
+        assert.deepEqual(
+            calls.map(call => call.command),
+            ['open_external']
+        );
+    } finally {
+        if (originalOpen === undefined) {
+            delete globalsForOpen.open;
+        } else {
+            globalsForOpen.open = originalOpen;
+        }
+    }
+});
+
+test('openExternalWithFallback：宿主其它错误 → 仍降级新标签页（不校验返回值）', async () => {
+    installRecorderBridge('open_external', '[E_PICKER_FAILED] 打开器启动失败');
+    const opened: string[] = [];
+    const globalsForOpen = globalThis as unknown as {open?: unknown};
+    const originalOpen = globalsForOpen.open;
+    globalsForOpen.open = (url: string) => {
+        opened.push(url);
+        return null;
+    };
+    try {
+        assert.equal(await openExternalWithFallback('https://example.com/c'), true);
+        assert.deepEqual(opened, ['https://example.com/c']);
+    } finally {
+        if (originalOpen === undefined) {
+            delete globalsForOpen.open;
+        } else {
+            globalsForOpen.open = originalOpen;
+        }
+    }
+});
+
+test('openExternalWithFallback：纯浏览器模式 window.open 返回 null 视为成功', async () => {
+    const restoreHost = withoutTauriHost();
+    const opened: string[] = [];
+    const globalsForOpen = globalThis as unknown as {open?: unknown};
+    const originalOpen = globalsForOpen.open;
+    globalsForOpen.open = (url: string) => {
+        opened.push(url);
+        return null;
+    };
+    try {
+        assert.equal(await openExternalWithFallback('https://example.com/b'), true);
+        assert.deepEqual(opened, ['https://example.com/b']);
+    } finally {
+        if (originalOpen === undefined) {
+            delete globalsForOpen.open;
+        } else {
+            globalsForOpen.open = originalOpen;
+        }
+        restoreHost();
+    }
+});
+
+test('openExternalWithFallback：纯浏览器模式 window.open 抛错 → 返回 false', async () => {
+    const restoreHost = withoutTauriHost();
+    const globalsForOpen = globalThis as unknown as {open?: unknown};
+    const originalOpen = globalsForOpen.open;
+    globalsForOpen.open = () => {
+        throw new Error('popup blocked');
+    };
+    try {
+        assert.equal(await openExternalWithFallback('https://example.com/d'), false);
+    } finally {
+        if (originalOpen === undefined) {
+            delete globalsForOpen.open;
+        } else {
+            globalsForOpen.open = originalOpen;
+        }
+        restoreHost();
+    }
 });

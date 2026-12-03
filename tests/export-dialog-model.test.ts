@@ -71,6 +71,27 @@ test('Toast 文案：宿主保存框路径带入成功提示；锚点下载沿�
     assert.equal(model.exportSavedMessage('UITEST-01', 'tess', null), '已导出「UITEST-01」.tess');
 });
 
+test('Toast 文案：保存框不可用的回退说明带实际落盘路径', () => {
+    assert.equal(
+        model.exportDeliveryMessage('UITEST-01', 'tess', {
+            path: '/mock/library/exports/UITEST-01.tess',
+            fallback: true
+        }),
+        '当前设备不支持选择保存位置，已导出到作品库导出目录：/mock/library/exports/UITEST-01.tess'
+    );
+    assert.equal(
+        model.exportDeliveryMessage('UITEST-01', 'tess', {
+            path: '/Users/me/Desktop/UITEST-01.tess',
+            fallback: false
+        }),
+        '已导出「UITEST-01」到 /Users/me/Desktop/UITEST-01.tess'
+    );
+    assert.equal(
+        model.exportDeliveryMessage('UITEST-01', 'tess', null),
+        '已导出「UITEST-01」.tess'
+    );
+});
+
 test('Toast 文案：文件名经清洗（非法字符/结尾点/Windows 保留名/空名兜底）', () => {
     assert.equal(model.exportSuccessMessage('My/Project:*?', 'sb3'), '已导出「MyProject」.sb3');
     assert.equal(model.exportSuccessMessage('名字…', 'tess'), '已导出「名字…」.tess');

@@ -1,8 +1,8 @@
 // 界面文案本地化基座：响应式 locale（单一来源）+ 轻量 t() 查表与插值。
-// 不引入第三方 i18n 库；持久化与编辑器设置菜单共用 editor/preferences 的
-// loadLocale / saveLocale（存储键 tesslo.locale），保证两处读到同一偏好。
-// 命名空间与键位见 messages/zh-cn.ts（MessageKey 的来源）；编辑器侧接线由
-// L10N-EDITOR 任务调用本模块的 setLocale。
+// 不引入第三方 i18n 库；持久化经 platform/prefs 偏好层，与编辑器设置菜单
+// 共用 editor/preferences 的 loadLocale / saveLocale（存储键 tesslo.locale），
+// 保证两处读到同一偏好。命名空间与键位见 messages/zh-cn.ts（MessageKey 的
+// 来源）；编辑器侧接线由 L10N-EDITOR 任务调用本模块的 setLocale。
 
 import {computed, ref, type ComputedRef, type Ref} from 'vue';
 
@@ -34,7 +34,8 @@ const FLAT_TABLES: Record<Locale, FlatMessages> = {
     en: flattenMessages(EN_MESSAGES)
 };
 
-// 当前语言（响应式单一来源）；初值取已保存的偏好，非法值由 loadLocale 回退 zh-cn。
+// 当前语言（响应式单一来源）；初值取偏好缓存或浏览器存储，宿主偏好水合后
+// 由 initLocale 再对齐一次，非法值由 loadLocale 回退 zh-cn。
 const locale = ref<Locale>(loadLocale());
 
 /**
@@ -150,7 +151,7 @@ export function setLocale(next: Locale): void {
 }
 
 /**
- * 从偏好存储重新同步 locale（编辑器设置菜单只写存储不通知 i18n 的过渡兜底； EditorView 接线 setLocale 后仍保留，作为其它写入方的兜底）。
+ * 从偏好层重新同步 locale（编辑器设置菜单只经偏好层写入、不通知 i18n 的过渡 兜底；EditorView 接线 setLocale 后仍保留，作为其它写入方的兜底）。
  */
 export function syncLocaleFromStorage(): void {
     const stored = loadLocale();
@@ -161,10 +162,14 @@ export function syncLocaleFromStorage(): void {
 }
 
 /**
- * 启动时按已保存的语言初始化：把 ref 对齐偏好并把 lang 落到页面根节点。
+ * 启动时按偏好层里已保存的语言初始化：把 ref 对齐偏好并把 lang 落到页面根节点。
+ *
+ * 偏好水合（`hydratePreferences`）在 `main.ts` 里先于本函数执行；宿主模式下 localStorage 不可用时也能读到 prefs.json 里的语言。
  */
 export function initLocale(): void {
-    applyDocumentLang(locale.value);
+    const stored = loadLocale();
+    locale.value = stored;
+    applyDocumentLang(stored);
 }
 
 /**

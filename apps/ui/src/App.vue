@@ -24,6 +24,7 @@ import {
     type DesktopProjectHost,
     type DesktopProjectMeta,
     type DesktopProjectSummary,
+    type ExportDelivery,
     type HostInfo,
     type RegisterExistingResult
 } from '@/platform';
@@ -41,8 +42,8 @@ import {evaluateSaveGate, type ProjectLoadState, type SavePhase} from './editor/
 import LibraryView from './library/LibraryView.vue';
 import {presentError} from './library/error-text';
 import {
+    exportDeliveryMessage,
     exportExtension,
-    exportSavedMessage,
     type ExportBusyStage,
     type ExportFormatId
 } from './library/export-dialog-model';
@@ -910,18 +911,18 @@ function downloadBytes(fileName: string, bytes: Uint8Array, mimeType: string): v
 }
 
 /**
- * 交付导出物：宿主模式先弹系统保存框再分块落盘到选定位置，浏览器模式退回锚点下载。
+ * 交付导出物：宿主模式先弹系统保存框再分块落盘到选定位置（保存框不可用时 宿主侧回退到作品库导出目录），浏览器模式退回锚点下载。
  *
  * @param fileName - 已清洗的目标文件名（含扩展名）。
  * @param bytes - 文件字节。
  * @param mimeType - MIME 类型。
- * @returns 实际保存路径；浏览器锚点下载无路径时为 null。
+ * @returns 宿主导出结果；浏览器锚点下载无宿主路径时为 null。
  */
 async function deliverExport(
     fileName: string,
     bytes: Uint8Array,
     mimeType: string
-): Promise<string | null> {
+): Promise<ExportDelivery | null> {
     if (host !== null) {
         return await exportBytesWithSaveDialog(
             fileName,
@@ -982,12 +983,12 @@ async function runEditorExport(format: ExportFormatId): Promise<void> {
             thumbnail
         });
         const extension = exportExtension(format);
-        const savedPath = await deliverExport(
+        const delivery = await deliverExport(
             `${sanitizeExportFileName(project.name)}.${extension}`,
             bytes,
             'application/octet-stream'
         );
-        showToast(exportSavedMessage(project.name, extension, savedPath));
+        showToast(exportDeliveryMessage(project.name, extension, delivery));
     } catch (cause) {
         presentExportFailure(cause);
     } finally {
@@ -1018,9 +1019,12 @@ async function readProjectAssets(id: string): Promise<Map<string, Uint8Array>> {
  *
  * @param id - 项目 ID。
  * @param format - 选中的导出格式。
- * @returns 实际保存路径；浏览器锚点下载无路径时为 null。
+ * @returns 宿主导出结果；浏览器锚点下载无宿主路径时为 null。
  */
-async function exportProjectById(id: string, format: ExportFormatId): Promise<string | null> {
+async function exportProjectById(
+    id: string,
+    format: ExportFormatId
+): Promise<ExportDelivery | null> {
     if (host === null) {
         throw new Error(t('app.noHost'));
     }

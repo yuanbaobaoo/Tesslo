@@ -51,6 +51,7 @@ function installBrowserStubs(): Map<string, string> {
 // 先装 stub 再动态导入 i18n（locale ref 在模块加载时读一次偏好）。
 const storage = installBrowserStubs();
 const i18nModule = await import('../apps/ui/src/i18n/index.ts');
+const prefsModule = await import('../apps/ui/src/platform/prefs.ts');
 const friendlyTimeModule = await import('../apps/ui/src/library/friendly-time.ts');
 const projectNameModule = await import('../apps/ui/src/library/project-name.ts');
 const zhModule = await import('../apps/ui/src/i18n/messages/zh-cn.ts');
@@ -156,15 +157,24 @@ test('setLocale：写入 tesslo.locale 并同步 document lang', () => {
     );
 });
 
-test('syncLocaleFromStorage：存储直改（模拟编辑器设置菜单）后壳层跟随', () => {
+test('initLocale：按偏好层已保存语言重新对齐（宿主水合后）', () => {
+    prefsModule.setPreference('tesslo.locale', 'en');
+    i18nModule.initLocale();
+    assert.equal(i18nModule.t('library.title'), 'My Stuff');
+    prefsModule.setPreference('tesslo.locale', 'zh-cn');
+    i18nModule.initLocale();
+    assert.equal(i18nModule.t('library.title'), '我的作品');
+});
+
+test('syncLocaleFromStorage：偏好层直改（模拟编辑器设置菜单）后壳层跟随', () => {
     i18nModule.setLocale('zh-cn');
-    // 编辑器 saveLocale 只写存储不通知 i18n
-    storage.set('tesslo.locale', 'en');
+    // 其它写入方经偏好层改 locale，不通知 i18n
+    prefsModule.setPreference('tesslo.locale', 'en');
     assert.equal(i18nModule.t('library.title'), '我的作品');
     i18nModule.syncLocaleFromStorage();
     assert.equal(i18nModule.t('library.title'), 'My Stuff');
     i18nModule.syncLocaleFromStorage();
-    storage.set('tesslo.locale', 'zh-cn');
+    prefsModule.setPreference('tesslo.locale', 'zh-cn');
     i18nModule.syncLocaleFromStorage();
     assert.equal(i18nModule.t('library.title'), '我的作品');
 });

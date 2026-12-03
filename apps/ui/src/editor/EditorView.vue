@@ -80,7 +80,7 @@ import {
     type CleanupScript,
     type WorkspaceComment
 } from './workspace-model';
-import {useTouchMode} from './touch/touch-mode.ts';
+import {useTouchMode, type TouchModeSetting} from './touch/touch-mode.ts';
 import {isDoubleTap, classifyPaletteGesture, type TapPoint} from './touch/gestures.ts';
 import {MOUSE_THRESHOLDS, TOUCH_THRESHOLDS} from './touch/thresholds.ts';
 import TouchKeypad from './touch/TouchKeypad.vue';
@@ -219,7 +219,7 @@ const emit = defineEmits<{
 // 当前界面语言与翻译函数（i18n 是唯一来源，setLocale 同时写偏好存储）
 const {locale, t} = useI18n();
 // 触屏模式开关（?touch=on|off > localStorage > 媒体查询；关闭时一切与现状一致）
-const {touchEnabled} = useTouchMode();
+const {touchEnabled, touchSetting, setTouchMode} = useTouchMode();
 // 保存按钮文案：四态与父组件的 savePhase 一一对应
 const SAVE_BUTTON_KEYS: Readonly<Record<SavePhase, MessageKey>> = {
     idle: 'editor.nav.saveProject',
@@ -236,6 +236,12 @@ const COLOR_MODE_OPTIONS: ReadonlyArray<{value: ColorMode; labelKey: MessageKey}
 const LOCALE_OPTIONS: ReadonlyArray<{value: Locale; label: string}> = [
     {value: 'zh-cn', label: '简体中文'},
     {value: 'en', label: 'English'}
+];
+// 设置下拉的触屏模式选项（单选；auto 跟随媒体查询，on/off 强制开关并持久化）
+const TOUCH_MODE_OPTIONS: ReadonlyArray<{value: TouchModeSetting; labelKey: MessageKey}> = [
+    {value: 'auto', labelKey: 'editor.settings.touchAuto'},
+    {value: 'on', labelKey: 'editor.settings.touchOn'},
+    {value: 'off', labelKey: 'editor.settings.touchOff'}
 ];
 // 画板默认旋转中心（位图导出口径，画板像素单位；与官方 480×360 位图中心一致）
 const PAINT_ROTATION_CENTER_X = 240;
@@ -496,6 +502,16 @@ function selectColorMode(mode: ColorMode): void {
  */
 function selectLocale(next: Locale): void {
     setLocale(next);
+    openNavMenu.value = null;
+}
+
+/**
+ * 选择触屏模式档位：立即生效并持久化（auto 清除存储、on/off 写入）。
+ *
+ * @param mode - 目标档位。
+ */
+function selectTouchMode(mode: TouchModeSetting): void {
+    setTouchMode(mode);
     openNavMenu.value = null;
 }
 
@@ -8076,6 +8092,23 @@ const changeRotationStyle = (style: string): void => {
                                 {{ locale === option.value ? '✓' : '' }}
                             </span>
                             <span>{{ option.label }}</span>
+                        </button>
+                        <p class="editor-nav__group" role="presentation">
+                            {{ t('editor.settings.touchMode') }}
+                        </p>
+                        <button
+                            v-for="option in TOUCH_MODE_OPTIONS"
+                            :key="option.value"
+                            type="button"
+                            class="menu__item editor-nav__option"
+                            role="menuitemradio"
+                            :aria-checked="touchSetting === option.value"
+                            @click="selectTouchMode(option.value)"
+                        >
+                            <span class="editor-nav__check" aria-hidden="true">
+                                {{ touchSetting === option.value ? '✓' : '' }}
+                            </span>
+                            <span>{{ t(option.labelKey) }}</span>
                         </button>
                         <button
                             type="button"

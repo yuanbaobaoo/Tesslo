@@ -56,6 +56,11 @@
         "name": "ohos.permission.ACCESS_BLUETOOTH",
         "reason": "$string:access_bluetooth",
         "usedScene": { "abilities": ["EntryAbility"], "when": "inuse" }
+      },
+      {
+        "name": "ohos.permission.MICROPHONE",
+        "reason": "$string:access_microphone",
+        "usedScene": { "abilities": ["EntryAbility"], "when": "inuse" }
       }
     ]
   }

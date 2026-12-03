@@ -96,6 +96,7 @@ tests/                       跨模块测试与金标准 fixtures
 | 类别       | command                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 宿主信息   | `host_info`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| 偏好       | `prefs_read`、`prefs_write(prefs)`（宿主偏好持久化，见下「偏好持久化」）                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | 外设连接   | `link_discover`、`link_connect`                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | 系统对话框 | `pick_dir(prompt)`（原生目录选择器）、`save_file(defaultName, prompt)`（原生保存框，返回目标文件绝对路径）、`open_external(url)`（系统打开器打开 http/https 链接；见下「零依赖系统对话框」）                                                                                                                                                                                                                                                                                                 |
 | 项目库     | `storage_root`、`project_list`、`project_create`（可选 `options.customDir`）、`project_relink`、`project_register_existing`（「打开已有目录」登记）、`project_read`、`project_save`、`project_meta`、`project_rename`、`project_duplicate`、`project_delete`（可选 `deleteDir`）、`project_set_favorite`、`project_set_liked`、`project_record_view`、`project_git_info`（只读 Git 识别）、`project_file_stat`（磁盘指纹，外部改动检测）、`project_location`（作品文件夹路径，非仓库也可查） |
@@ -215,8 +216,18 @@ inflate。
   最多等 10 秒（超时按派发完成处理）。
 - UI 接线：`App.vue` 给 `LibraryView` 传 `pickDir`（`undefined` = 未实现、
   `null` = 不可用、函数 = 可用），「自定义目录」「重新关联」「打开文件夹」三条
-  流程共用；`AboutDialog` 链接先 `preventDefault` 再走 `openExternal`，浏览器
-  模式退回 `window.open(..., 'noopener,noreferrer')`。
+  流程共用；`AboutDialog` 链接先 `preventDefault` 再走
+  `openExternalWithFallback`。**能力降级**（不隐藏入口，宿主升级后自动恢复）：
+    - `pick_dir` / `save_file` / `open_external` 在鸿蒙目标上直接返回
+      `E_UNSUPPORTED`。目录选择场景（打开文件夹 / 重新关联 / 新建的自定义目录）
+      弹「暂不支持选择文件夹」并提示改用默认位置；导出按上节回退到库导出目录。
+    - 外链：宿主模式先走 `openExternal`；`E_UNSUPPORTED`（鸿蒙壳无系统
+      打开器）**直接**弹「无法打开链接」兜底框（展示 URL +「复制链接」，复用
+      `git/clipboard.ts`，失败提示手动选择文本），不依赖 WebView 的
+      `window.open` 返回值。宿主其它错误与纯浏览器模式都调
+      `window.open(url, '_blank', 'noopener,noreferrer')` 并按成功处理
+      （Chromium 带 noopener 时即使成功也返回 null），仅 `window.open` 抛
+      异常时才弹兜底框。
 - **未验证**：三个平台的真实对话框弹窗行为（自动化只验证参数构造/输出解析/
   取消识别；macOS 脚本仅用 `osacompile` 做语法编译，不实际运行）。真机验证：
   在 Tauri 壳里点「新建 → 自定义目录」「打开文件夹」「导出（选择位置）」，
@@ -448,8 +459,13 @@ Tesslo 到上级目录找仓库，不改变任何文件。
 
 错误以 `[稳定码] 中文文本` 传递（`E_INVALID` / `E_IO`），UI 用
 `parsePlatformErrorCode` 映射文案。桌面端导出前先弹系统保存框（`save_file`，
-默认名 `{清洗后的作品名}.{格式}`），取消 = 中止导出且不产生导出会话；成功
-Toast 显示实际保存位置。浏览器模式保持锚点下载不变（无保存框）。
+默认名 `{清洗后的作品名}.{格式}`），取消（`E_CANCELLED`）= 中止导出且不产生
+导出会话；成功 Toast 显示实际保存位置。**设备不提供系统保存框时**
+（鸿蒙壳返回 `E_UNSUPPORTED`）不回滚整个导出：`exportBytesWithSaveDialog`
+回退到 `exportBytes`（不传 `targetPath`，落 `<库根>/exports/`，同名自动加
+序号），返回 `{path, fallback: true}`，Toast 改为「当前设备不支持选择保存
+位置，已导出到作品库导出目录：{实际路径}」。浏览器模式保持锚点下载不变
+（无保存框）。其它错误维持 `presentError` 的错误弹层。
 **未验证**：Tauri 真机上的保存框行为与跨卷回退（自动化只覆盖纯函数与
 mock 宿主）。
 
@@ -458,6 +474,37 @@ sb3 的子集——`project.json` 只含目标角色一个 target（monitors 清
 extensions 收敛为该角色积木用到的非核心扩展、meta 保留），素材只带它
 costumes/sounds 实际引用的 md5ext；官方 Scratch 与本仓 `sb3ToTess` 读取路径
 都能按「单 target 工程」直接解包。
+
+### 偏好持久化（PREFS）
+
+鸿蒙 dev 包的 WebView 默认关闭 localStorage（`@ohos-rs/ability` 0.4.0-beta.0
+的 `domStorageAccess` 默认 false 且无字段可配），语言 / 颜色模式 / 触屏档位
+会随重启丢失。宿主侧在 `apps/src/prefs.rs` 提供两条命令：
+
+- `prefs_read()`：读 `<应用数据目录>/prefs.json`；文件不存在、读取失败或
+  内容不是「字符串值对象」时返回 `null` 并记录，不阻塞启动。
+- `prefs_write(prefs)`：全量覆盖写；只接受 JSON 对象且值都是字符串，序列化
+  后超过 64 KiB 返回 `[E_INVALID]`；同目录临时文件 + `rename` 原子落盘。
+
+应用数据目录复用 `projects.rs` 的解析：Tauri `app_data_dir` 优先，鸿蒙回退
+`/data/storage/el2/base/haps/entry/files` 等沙箱目录，桌面回退 `./.tesslo`。
+
+页面侧偏好层 `apps/ui/src/platform/prefs.ts`：
+
+- 内存缓存 `Map<string, string>`；`getPreference` 同步读缓存，缺失时回退
+  localStorage（保证水合前的首屏读取）；`setPreference` / `removePreference`
+  更新缓存、尽力写 localStorage，宿主模式下立即全量 `prefs_write`。
+- `hydratePreferences()` 在 `main.ts` 里于 `createApp().mount()` 之前执行：
+  宿主模式先读 `prefs_read`，再用 localStorage 里已有、宿主没有的键补齐并把
+  合并结果写回宿主（旧数据迁移）；浏览器模式只读 localStorage。水合失败在
+  内部降级为本地缓存，不阻塞启动。
+- 键清单：`tesslo.locale`（界面语言）、`tesslo.color-mode`
+  （`default` / `high-contrast`）、`tesslo.touch`（`on` / `off` / `auto`，
+  `auto` 等价于删除该键）。
+- 三个消费方（i18n、颜色模式、触屏档位）统一经偏好层读写，不再直接访问
+  localStorage；启动水合完成后颜色模式、语言与触屏档位再各对齐一次。
+- 降级：`prefs_read` 损坏 → 默认语言 / 主题 / 触屏自动；`prefs_write` 失败
+  只在控制台记录，当前会话的偏好仍保存在内存；浏览器模式行为与原先一致。
 
 ## 运行链路
 
@@ -581,12 +628,13 @@ costumes/sounds 实际引用的 md5ext；官方 Scratch 与本仓 `sb3ToTess` �
 
 - **纯逻辑**（`apps/ui/src/library/export-dialog-model.ts`）：三格式清单
   `EXPORT_FORMATS`（工程文件 .tess 默认 / 互通文件 .sb3 / 执行文件 .html，
-  各带说明与扩展名，文案为 i18n 键 `labelKey`/`descriptionKey`）、busy 两段
-  文案状态机（`nextBusyText`，`EXPORT_BUSY_SWITCH_MS = 1200` 切换
-  「正在准备导出…」→「请在弹出的保存窗口中选择位置…」）与成功 Toast 文案
-  `exportSuccessMessage`（「已导出「{名}」.{格式}」，文件名经
-  `sanitizeExportFileName` 清洗）；文案经 i18n 双语（键见
-  `i18n/messages/zh-cn.ts` 的 `export` 命名空间）。
+  各带说明与扩展名，文案为 i18n 键 `labelKey`/`descriptionKey`）、busy 文案
+  状态机（`busyTextForStage` 按导出阶段取「正在准备导出…」/「请在弹出的保存
+  窗口中选择位置…」）与成功 Toast 文案：`exportSuccessMessage`（「已导出
+  「{名}」.{格式}」）、`exportSavedMessage`（带保存框路径）、
+  `exportDeliveryMessage`（按交付结果分流，保存框不可用时说明回退到作品库
+  导出目录并带实际路径）；文件名经 `sanitizeExportFileName` 清洗；文案经
+  i18n 双语（键见 `i18n/messages/zh-cn.ts` 的 `export` 命名空间）。
 - **`ExportDialog.vue`**：点格式项 = 立即确认（无独立「导出」按钮，同
   master）；busy 期间格式项禁用、文案两段切换；遮罩/取消按钮 busy 中仍可
   关框，但 `cancel` 只表示关闭对话框，**不中断已开始的导出**（宿主 Promise
@@ -601,8 +649,9 @@ costumes/sounds 实际引用的 md5ext；官方 Scratch 与本仓 `sb3ToTess` �
   注入 `LibraryView`）。`confirm(format)` 后按格式组装字节（.tess 走
   `writeTess`、.sb3 走 `buildSb3`、.html 走「导出 HTML」一节的模板协议），
   文件名 `sanitizeExportFileName(作品名).扩展名`，宿主模式经
-  `exportBytes` 分块落盘、浏览器模式退回 `<a download>`；Promise 结算后
-  关闭对话框——resolve → `toastHost.show(exportSuccessMessage(name, ext))`；
+  `exportBytesWithSaveDialog` 分块落盘（设备不支持保存框时回退
+  `exportBytes`，见「导出落盘」）、浏览器模式退回 `<a download>`；Promise
+  结算后关闭对话框——resolve → `toastHost.show(exportDeliveryMessage(...))`；
   reject 且 `isCancelledError` → 静默；其它失败 → AlertDialog（错误码文案
   表 `presentError`）。编辑器入口在导出前先尝试保存（保存失败也继续导出）。
 
@@ -941,10 +990,14 @@ SVG 里画引线尾巴（master `dropAnchor`：积木右缘 → 注释顶中下�
 在触屏模式下）。
 
 - **开关**（`touch/touch-mode.ts`）：解析顺序 `?touch=on|off`（URL）>
-  `localStorage['tesslo.touch']`（on/off）> 媒体查询
-  `(hover: none) and (pointer: coarse)`。导出非响应式快照
-  `isTouchModeEnabled()`、响应式入口 `useTouchMode()`（跟随 storage 事件与
-  媒体查询变化）与档位设置器 `setTouchMode('auto'|'on'|'off')`（auto 清除存储）。
+  偏好层 `tesslo.touch`（宿主 prefs.json，浏览器回退 localStorage；on/off/auto）
+    > 媒体查询 `(hover: none) and (pointer: coarse)`。导出非响应式快照
+    > `isTouchModeEnabled()`、响应式入口 `useTouchMode()`（返回开关
+    > `touchEnabled`、当前档位 `touchSetting` 与跟随 storage 事件与媒体查询变化）
+    > 与档位设置器 `setTouchMode('auto'|'on'|'off')`（auto 清除偏好）。编辑器
+    > 「设置」菜单提供「触屏模式」三档入口（自动（跟随设备）/ 开 / 关，见
+    > EditorView.vue），精细指针设备（如带鼠标/触控板的鸿蒙 PC）可手动开启，
+    > 选择即调 `setTouchMode` 并持久化。
 - **阈值**（`touch/thresholds.ts`）：鼠标/触屏两套 `InteractionThresholds`
   集中定义，`resolveThresholds(touch)` 取表。鼠标表与历史基线逐位一致
   （点击分界 3px、调色板拖出 4px、吸附 36 工作区单位、长按 500ms/5px，原
@@ -1231,10 +1284,11 @@ product 由 `apps/ohos/build-profile.json5` 声明（本机文件不入库；模
 
 ## 启动顺序
 
-1. Tauri 宿主启动，注册 command（`project_*` / `link_*` / `host_info` 等）。
+1. Tauri 宿主启动，注册 command（`project_*` / `prefs_*` / `link_*` / `host_info` 等）。
 2. WebView 加载 `apps/ui/dist`（custom-protocol），页面取 `wasm/tesslo_core.wasm`。
-3. 页面创建 `CoreSession`，加载项目，按 `setTimeout(16ms)` 驱动 tick
-   （ArkWeb 不派发 `requestAnimationFrame`，帧率由核心 `stepTime` 决定）。
+3. 页面先水合偏好（`hydratePreferences`：宿主 `prefs.json` / 浏览器
+   localStorage），再创建 `CoreSession`，加载项目，按 `setTimeout(16ms)` 驱动
+   tick（ArkWeb 不派发 `requestAnimationFrame`，帧率由核心 `stepTime` 决定）。
 
 ## 技术选择
 

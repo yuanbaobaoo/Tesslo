@@ -2,7 +2,7 @@
 // 一律经本模块。当前只做启动握手，素材与项目服务在 D1/D2 迁入。
 import {invoke} from '@tauri-apps/api/core';
 
-import {platformError} from './errors.ts';
+import {parsePlatformErrorCode, platformError} from './errors.ts';
 
 /**
  * 分块导出的单块字节数（与 Rust `EXPORT_CHUNK_BYTES` 同值）。 3 的倍数保证相邻块的 base64 拼接无填充错位；块大小让内存占用与导出物大小解耦。
@@ -939,7 +939,7 @@ export async function openExternal(url: string): Promise<void> {
 /**
  * 分块导出字节到库导出目录（begin → 按 EXPORT_CHUNK_BYTES 分块写 → commit）。
  *
- * 任意一步失败时先尽力 discard（清理宿主侧临时文件），再抛出原始错误。 系统保存框（选择落盘位置）待选型后接入；当前直接落库根 `exports/`。
+ * 任意一步失败时先尽力 discard（清理宿主侧临时文件），再抛出原始错误。 系统保存框不可用（如鸿蒙壳）时由 `exportBytesWithSaveDialog` 回退到本函数。
  *
  * @param fileName - 建议文件名（含扩展名；宿主侧会再兜底清洗一次）。
  * @param bytes - 完整文件字节。
@@ -967,26 +967,52 @@ export async function exportBytes(fileName: string, bytes: Uint8Array): Promise<
 }
 
 /**
+ * 一次宿主导出的交付结果。
+ */
+export interface ExportDelivery {
+    /**
+     * 实际落盘路径（绝对路径）。
+     */
+    readonly path: string;
+    /**
+     * 是否回退到作品库导出目录：系统保存框不可用（E_UNSUPPORTED）时为 true。
+     */
+    readonly fallback: boolean;
+}
+
+/**
  * 分块导出到系统保存框选定的位置（宿主模式导出的主链路）。
  *
- * 先弹系统保存框（默认文件名沿用现有逻辑），取消（E_CANCELLED）时把异常 原样抛出（调用方静默中止导出）；选定后 begin → 分块写 → commit(targetPath)，
- * 任意一步失败仍先尽力 discard 再抛原始错误。阶段回调驱动 busy 文案： 「请选择位置」只在等待保存框期间出现。
+ * 先弹系统保存框（默认文件名沿用现有逻辑）：选定后 begin → 分块写 → commit(targetPath)。宿主不提供保存框（鸿蒙壳返回 `E_UNSUPPORTED`）时回退 到旧链路
+ * `exportBytes`（落库根 `exports/`，不覆盖同名文件）；取消 （`E_CANCELLED`）与其它失败原样抛出，由调用方静默或呈现错误。任意一步 失败仍先尽力 discard
+ * 再抛原始错误。阶段回调驱动 busy 文案： 「请选择位置」只在等待保存框期间出现。
  *
  * @param fileName - 建议文件名（含扩展名；保存框默认名与宿主兜底都用它）。
  * @param bytes - 完整文件字节。
  * @param prompt - 保存框提示语（当前语言）。
  * @param onStage - 阶段回调：pick-location = 等待保存框；writing = 落盘中。
- * @returns 实际保存路径。
+ * @returns 落盘路径与是否走了回退。
  */
 export async function exportBytesWithSaveDialog(
     fileName: string,
     bytes: Uint8Array,
     prompt: string,
     onStage?: (stage: 'pick-location' | 'writing') => void
-): Promise<string> {
+): Promise<ExportDelivery> {
     if (!isTauriHost()) return unsupported();
     onStage?.('pick-location');
-    const targetPath = await desktopProjects.saveFile(fileName, prompt);
+    let targetPath: string;
+    try {
+        targetPath = await desktopProjects.saveFile(fileName, prompt);
+    } catch (cause) {
+        // 保存框不可用（鸿蒙壳直接 E_UNSUPPORTED）不回滚整个导出：回到旧的
+        // 「落作品库导出目录」链路；取消与真实错误仍向上抛给调用方分流
+        if (parsePlatformErrorCode(cause) !== 'E_UNSUPPORTED') {
+            throw cause;
+        }
+        onStage?.('writing');
+        return {path: await exportBytes(fileName, bytes), fallback: true};
+    }
     onStage?.('writing');
     const handle = await desktopProjects.beginExport();
     try {
@@ -996,7 +1022,8 @@ export async function exportBytesWithSaveDialog(
                 bytes.subarray(offset, offset + EXPORT_CHUNK_BYTES)
             );
         }
-        return await desktopProjects.commitExport(handle, fileName, targetPath);
+        const path = await desktopProjects.commitExport(handle, fileName, targetPath);
+        return {path, fallback: false};
     } catch (cause) {
         // 尽力清理：丢弃失败不影响原始错误的抛出
         try {
@@ -1005,5 +1032,36 @@ export async function exportBytesWithSaveDialog(
             // 会话已不存在等场景按清理成功处理
         }
         throw cause;
+    }
+}
+
+/**
+ * 用系统打开器打开外链；宿主不可用时按环境分流降级。
+ *
+ * 宿主模式：先调 `openExternal`；`E_UNSUPPORTED`（鸿蒙壳没有系统打开器）直接 返回 false，由调用方展示「复制链接」兜底弹层——WebView 的
+ * `window.open` 返回值不可靠，不能用来判断成功。其它错误仍尝试浏览器新标签页。 纯浏览器模式：`window.open(..., 'noopener,noreferrer')`
+ * 后按成功处理 （Chromium 带 noopener 时即使成功也返回 null），只有抛异常才返回 false。
+ *
+ * @param url - 要打开的链接。
+ * @returns 是否已交给系统打开器或浏览器新标签页；false = 需要手动复制兜底。
+ */
+export async function openExternalWithFallback(url: string): Promise<boolean> {
+    if (isTauriHost()) {
+        try {
+            await openExternal(url);
+            return true;
+        } catch (cause) {
+            if (parsePlatformErrorCode(cause) === 'E_UNSUPPORTED') {
+                return false;
+            }
+            // 其它打开器失败（如 Linux 无 xdg-open）：降级新标签页
+        }
+    }
+    try {
+        // 不检查返回值：noopener 下 Chromium 成功打开也返回 null
+        window.open(url, '_blank', 'noopener,noreferrer');
+        return true;
+    } catch {
+        return false;
     }
 }

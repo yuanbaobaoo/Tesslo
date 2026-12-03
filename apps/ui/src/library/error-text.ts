@@ -83,8 +83,8 @@ export function presentError(cause: unknown): ErrorPresentation {
 /**
  * 目录场景（打开已有目录 / 重新关联）的错误呈现。
  *
- * 与通用文案表的差异：E_DIR_IN_USE 的占用作品名从宿主诊断提取后按本地化 模板重组；E_UNSUPPORTED 且诊断含 `.tess` 时走「旧版作品暂不支持」专用
- * 文案；用户取消返回空文案（调用方不弹窗）。
+ * 与通用文案表的差异：E_DIR_IN_USE 的占用作品名从宿主诊断提取后按本地化 模板重组；E_UNSUPPORTED 且诊断含 `.tess` 时走「旧版作品暂不支持」专用 文案，其它
+ * E_UNSUPPORTED 表示设备没有系统文件夹选择器（鸿蒙壳），给出 「改用默认位置」的可操作提示；用户取消返回空文案（调用方不弹窗）。
  *
  * @param cause - 任意捕获到的异常。
  * @returns 展示信息；text 为空表示用户取消，不弹窗。
@@ -100,6 +100,33 @@ export function presentDirError(cause: unknown): {readonly title: string; readon
     }
     if (code === 'E_UNSUPPORTED' && rawMessage(cause).includes('.tess')) {
         return {title: t('error.legacyTess.title'), text: t('error.legacyTess.text')};
+    }
+    if (code === 'E_UNSUPPORTED') {
+        // 宿主没有系统文件夹选择器（鸿蒙壳）：给出「改用默认位置/升级宿主」的
+        // 可操作提示，而不是笼统的「当前环境不支持这个操作」
+        return {title: t('error.pickerUnsupported.title'), text: t('error.pickerUnsupported.text')};
+    }
+    const presented = presentError(cause);
+    return {title: presented.title, text: presented.text};
+}
+
+/**
+ * 目录选择器场景的错误呈现（新建作品「自定义目录」）。
+ *
+ * 与通用文案表的差异：E_UNSUPPORTED 表示当前设备不提供系统文件夹选择器， 给出可操作提示而不是笼统的「暂不支持」；用户取消返回空文案（调用方不弹窗）。
+ *
+ * @param cause - 任意捕获到的异常。
+ * @returns 展示信息；text 为空表示用户取消，不弹窗。
+ */
+export function presentPickerError(cause: unknown): {
+    readonly title: string;
+    readonly text: string;
+} {
+    if (isCancelledError(cause)) {
+        return {title: '', text: ''};
+    }
+    if (parsePlatformErrorCode(cause) === 'E_UNSUPPORTED') {
+        return {title: t('error.pickerUnsupported.title'), text: t('error.pickerUnsupported.text')};
     }
     const presented = presentError(cause);
     return {title: presented.title, text: presented.text};

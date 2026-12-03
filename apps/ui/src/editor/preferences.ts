@@ -1,5 +1,7 @@
 import {ref} from 'vue';
 
+import {getPreference, setPreference} from '../platform/prefs.ts';
+
 /**
  * 颜色模式：默认主题与高对比主题。
  */
@@ -20,47 +22,12 @@ export const COLOR_MODE_STORAGE_KEY = 'tesslo.color-mode';
 export const LOCALE_STORAGE_KEY = 'tesslo.locale';
 
 /**
- * 读取本地存储；隐私模式等不可用场景按缺省值处理。
- *
- * @param key - 存储键。
- * @returns 已保存的文本；不可用时为空串。
- */
-function readStorage(key: string): string {
-    if (typeof window === 'undefined') {
-        return '';
-    }
-    try {
-        return window.localStorage.getItem(key) ?? '';
-    } catch {
-        // localStorage 被禁用时不影响编辑，回退到默认值。
-        return '';
-    }
-}
-
-/**
- * 写入本地存储；写入失败不阻塞界面操作。
- *
- * @param key - 存储键。
- * @param value - 要保存的文本。
- */
-function writeStorage(key: string, value: string): void {
-    if (typeof window === 'undefined') {
-        return;
-    }
-    try {
-        window.localStorage.setItem(key, value);
-    } catch {
-        // 隐私模式/配额满时只丢失偏好持久化，不打断当前会话。
-    }
-}
-
-/**
  * 读取已保存的颜色模式。
  *
  * @returns 颜色模式；未保存或非法值回退默认主题。
  */
 export function loadColorMode(): ColorMode {
-    return readStorage(COLOR_MODE_STORAGE_KEY) === 'high-contrast' ? 'high-contrast' : 'default';
+    return getPreference(COLOR_MODE_STORAGE_KEY) === 'high-contrast' ? 'high-contrast' : 'default';
 }
 
 /**
@@ -82,7 +49,7 @@ export function applyColorMode(mode: ColorMode): void {
  * @param mode - 颜色模式。
  */
 export function saveColorMode(mode: ColorMode): void {
-    writeStorage(COLOR_MODE_STORAGE_KEY, mode);
+    setPreference(COLOR_MODE_STORAGE_KEY, mode);
     applyColorMode(mode);
 }
 
@@ -92,7 +59,7 @@ export function saveColorMode(mode: ColorMode): void {
  * @returns 语言代码；未保存或非法值回退简体中文。
  */
 export function loadLocale(): Locale {
-    return readStorage(LOCALE_STORAGE_KEY) === 'en' ? 'en' : 'zh-cn';
+    return getPreference(LOCALE_STORAGE_KEY) === 'en' ? 'en' : 'zh-cn';
 }
 
 /**
@@ -101,7 +68,7 @@ export function loadLocale(): Locale {
  * @param locale - 语言代码。
  */
 export function saveLocale(locale: Locale): void {
-    writeStorage(LOCALE_STORAGE_KEY, locale);
+    setPreference(LOCALE_STORAGE_KEY, locale);
 }
 
 /**

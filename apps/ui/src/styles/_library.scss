@@ -228,11 +228,19 @@
     background: var(--t-site-cover-neutral);
 }
 
-.project-card__cover img {
-    display: block;
+/* 缩略图用 CSS 背景而不是 <img>：鸿蒙 ArkWeb 上点击 <img> 不会把 click
+   冒泡到整卡按钮（pointer-events / draggable 均无效），背景图不参与命中。 */
+.project-card__thumb {
     width: 100%;
     height: 100%;
-    object-fit: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    background-size: cover;
+    pointer-events: none;
+}
+
+.project-card__cover > * {
+    pointer-events: none;
 }
 
 .project-card__fallback {
@@ -287,7 +295,10 @@
     white-space: nowrap;
 }
 
-.project-card__hint {
+/* 「打开作品」胶囊用封面的伪元素：鸿蒙 ArkWeb 上覆盖在按钮内的提示层会吞掉
+   该点的点击（整卡按钮收不到 click），伪元素的命中永远归属封面本身。 */
+.project-card__cover::after {
+    content: attr(data-hint);
     position: absolute;
     top: 42%;
     left: 50%;
@@ -309,7 +320,7 @@
         transform: translateY(var(--t-library-hover-lift));
     }
 
-    .project-card:hover .project-card__hint {
+    .project-card:hover .project-card__cover::after {
         opacity: 1;
         transform: translate(-50%, -50%) scale(1);
     }
@@ -695,7 +706,7 @@
 /* 减少动态效果：去掉卡片浮起与底部面板位移动画 */
 @media (prefers-reduced-motion: reduce) {
     .project-card,
-    .project-card__hint,
+    .project-card__cover::after,
     .project-sheet-enter-active,
     .project-sheet-leave-active,
     .project-sheet-enter-active .project-sheet__panel,

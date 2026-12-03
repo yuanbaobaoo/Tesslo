@@ -110,7 +110,15 @@ export const ZH_CN_MESSAGES = {
             githubLabel: 'GitHub：',
             licenseLabel: '开源协议：',
             host: '宿主：{name} · 壳协议 {protocol}',
-            powered: 'Powered by Scratch。本应用与 Scratch 项目无隶属关系。'
+            powered: 'Powered by Scratch。本应用与 Scratch 项目无隶属关系。',
+            // 外链兜底（系统浏览器不可用时的手动复制弹层）
+            openFailedTitle: '无法打开链接',
+            openFailedText:
+                '当前设备无法直接打开系统浏览器。请复制下面的链接，在浏览器中手动打开。',
+            openFailedUrlLabel: '链接地址',
+            copyLink: '复制链接',
+            copyLinkDone: '已复制',
+            copyLinkFailed: '复制失败，请手动选择链接文本'
         },
         device: {
             title: '设备',
@@ -139,6 +147,8 @@ export const ZH_CN_MESSAGES = {
         saveDialogPrompt: '选择导出文件的保存位置',
         success: '已导出「{name}」.{extension}',
         successPath: '已导出「{name}」到 {path}',
+        // 系统保存框不可用（E_UNSUPPORTED）时回退到作品库导出目录的提示
+        unsupportedFallback: '当前设备不支持选择保存位置，已导出到作品库导出目录：{path}',
         format: {
             tess: {
                 label: '工程文件（.tess）',
@@ -199,6 +209,11 @@ export const ZH_CN_MESSAGES = {
         unsupported: {
             title: '暂不支持',
             text: '当前环境不支持这个操作。'
+        },
+        // 设备没有系统文件夹选择器（鸿蒙壳的 pick_dir 返回 E_UNSUPPORTED）
+        pickerUnsupported: {
+            title: '暂不支持选择文件夹',
+            text: '当前设备暂不支持选择文件夹。可改用默认位置，或升级宿主后再试。'
         },
         fallback: {
             title: '出了点问题',
@@ -384,6 +399,10 @@ export const ZH_CN_MESSAGES = {
             defaultMode: '默认',
             highContrast: '高对比',
             language: '语言',
+            touchMode: '触屏模式',
+            touchAuto: '自动（跟随设备）',
+            touchOn: '开',
+            touchOff: '关',
             partialHint: '部分界面暂为中文'
         },
         tabs: {
