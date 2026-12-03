@@ -1,0 +1,291 @@
+/* 扩展相关 UI：分类栏「添加扩展」按钮、扩展库页、音乐扩展的鼓/乐器下拉选项与
+   音符钢琴弹层。来源对齐 master scratch-gui（extension-button / library / modal /
+   library-item 的 css）与 scratch-blocks（field_note.ts、css.ts 的尺寸与配色）。
+   颜色一律引用 _tokens.scss 的令牌。 */
+@use 'mixins' as *;
+
+/* —— 分类栏左下「添加扩展」按钮（extension-button.css：3.75rem×3.25rem 紫底白图标） —— */
+.scratch-add-extension {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 3.25rem;
+    flex: none;
+    border: 1px solid var(--t-looks-secondary);
+    background: var(--t-looks-secondary);
+    cursor: pointer;
+
+    &:focus-visible {
+        @include focus-ring(2px);
+    }
+}
+
+.scratch-add-extension__icon {
+    width: 1.75rem;
+    height: 1.75rem;
+}
+
+/* —— 扩展库页（master Library 全屏弹层：紫顶栏 + $ui-secondary 网格底） —— */
+.extension-library {
+    position: fixed;
+    inset: 0;
+    z-index: var(--t-z-dialog);
+    display: flex;
+    flex-direction: column;
+    background: var(--t-ui-secondary);
+}
+
+.extension-library__header {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    height: 3.125rem;
+    flex: none;
+    background: var(--t-looks-secondary);
+    color: var(--t-ui-white);
+    font-size: var(--t-font-size-lg);
+}
+
+.extension-library__back {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0 1rem;
+    border: 0;
+    background: transparent;
+    color: var(--t-ui-white);
+    font: inherit;
+    cursor: pointer;
+
+    &:focus-visible {
+        outline: 2px solid var(--t-menu-bar-focus-color);
+    }
+
+    img {
+        width: 1.25rem;
+        height: 1.25rem;
+    }
+}
+
+.extension-library__title {
+    flex: 1;
+    margin: 0;
+    /* 标题在弹层内居中：左侧返回按钮占位后用负边距拉回中线（modal.css 的 $sides 方案） */
+    margin-right: 5rem;
+    text-align: center;
+    font-weight: normal;
+    letter-spacing: 0.4px;
+}
+
+.extension-library__grid {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: 0.5rem;
+    padding: 0.5rem;
+    overflow-y: auto;
+}
+
+/* —— 扩展卡（library-item.css 的 featured 形态：白底 300px、上图、左下角圆角图标） —— */
+.extension-card {
+    width: 18.75rem;
+    padding: 0;
+    border: 2px solid var(--t-ui-black-transparent);
+    border-radius: var(--t-space);
+    background: var(--t-ui-white);
+    color: var(--t-text-primary);
+    text-align: left;
+    cursor: pointer;
+
+    &:hover {
+        border-color: var(--t-looks-secondary);
+    }
+
+    &:focus-visible {
+        @include focus-ring(2px);
+    }
+}
+
+.extension-card__content {
+    display: block;
+    overflow: hidden;
+    border-radius: var(--t-space);
+}
+
+.extension-card__image-wrap {
+    display: block;
+}
+
+.extension-card__image {
+    display: block;
+    width: 100%;
+}
+
+.extension-card__inset {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 3.5rem;
+    height: 3.5rem;
+    margin-top: -2.5rem;
+    margin-left: 1rem;
+    position: relative;
+    border: 0.25rem solid var(--t-ui-white);
+    border-radius: var(--t-radius-lg);
+    /* master library-item.css：扩展卡的压角图标底色固定为 $pen-primary（扩展绿） */
+    background: var(--t-block-pen);
+}
+
+.extension-card__inset-icon {
+    width: 2.5rem;
+    height: 2.5rem;
+}
+
+.extension-card__text {
+    display: block;
+    padding: 0.625rem 1.25rem 1rem;
+}
+
+.extension-card__name {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.extension-card__description {
+    display: block;
+    padding-top: var(--t-space-sm);
+    font-weight: normal;
+    line-height: 1.375rem;
+}
+
+/* —— 鼓/乐器下拉的选项列表（Blockly 下拉的白色选项行；选择不播放预览） —— */
+.scratch-popover__option {
+    display: block;
+    width: 100%;
+    padding: 0.375rem 0.5rem;
+    border: 0;
+    border-radius: var(--t-radius);
+    background: transparent;
+    color: var(--t-text-primary);
+    font: inherit;
+    font-size: var(--t-font-size-sm);
+    text-align: left;
+    cursor: pointer;
+
+    &:hover {
+        background: var(--t-ui-secondary);
+    }
+}
+
+.scratch-popover__option--active {
+    background: var(--t-motion-transparent);
+}
+
+/* —— 音符钢琴弹层（field_note.ts + DropDownDiv：积木色面板、8 白 5 黑、选中 #b0d6ff） —— */
+.note-picker {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    z-index: var(--t-z-popover);
+    /* 键盘 8×40px + 上下左右 4px 内衬 + 1px 边框（FieldNote fieldEditorWidth 321 的 HTML 等效） */
+    width: 20.625rem;
+    padding: 0.25rem;
+    border: 1px solid var(--t-extensions-tertiary);
+    border-radius: 4px;
+    background: var(--t-block-music);
+    /* Blockly 下拉外壳：白字深灰名、黑 30% 投影（css.ts .blocklyDropDownDiv） */
+    box-shadow: var(--t-shadow-popover);
+}
+
+.note-picker__menu {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    /* 官方八度头 27px（TOP_MENU_HEIGHT = 32 − INSET）；32px 按钮上下溢出各 2px，与官方 y=-5 一致 */
+    height: 27px;
+}
+
+.note-picker__octave {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+
+    &:focus-visible {
+        outline: 2px solid var(--t-ui-white);
+    }
+}
+
+.note-picker__arrow {
+    width: 1.5rem;
+    height: 1.5rem;
+}
+
+/* 左侧「低八度」按钮：箭头镜像（FieldNote 的 flipped 组） */
+.note-picker__arrow--down {
+    transform: scaleX(-1);
+}
+
+/* 高对比八度箭头：master blocks-media HC 的 arrow_button.svg 黑箭头变体 */
+[data-theme='high-contrast'] .note-picker__arrow {
+    content: url('/icons/high-contrast/arrow_button.svg');
+}
+
+.note-picker__name {
+    color: var(--t-text-primary);
+    font-size: var(--t-font-size-md);
+    font-weight: 500;
+}
+
+.note-picker__keys {
+    position: relative;
+    height: 4.5rem;
+    /* 顶部横线 + 投影（FieldNote：parentTertiary 横线 + 4px 黑 20% 阴影） */
+    border-top: 1px solid var(--t-extensions-tertiary);
+    box-shadow: inset 0 4px 0 var(--t-note-key-shadow);
+}
+
+.note-picker__key {
+    position: absolute;
+    top: 0;
+    width: 2.5rem;
+    height: 4.5rem;
+    border: 0;
+    border-radius: 0 0 6px 6px;
+    background: var(--t-ui-white);
+    cursor: pointer;
+}
+
+.note-picker__key--black {
+    width: 2rem;
+    height: 2.5rem;
+    border: 1px solid var(--t-note-key-stroke);
+    background: var(--t-note-key-black);
+    z-index: 1;
+}
+
+.note-picker__key--selected {
+    background: var(--t-note-key-selected);
+}
+
+.note-picker__key-label {
+    position: absolute;
+    bottom: var(--t-space-sm);
+    width: 100%;
+    color: var(--t-text-primary);
+    font-size: var(--t-font-size-sm);
+    text-align: center;
+    pointer-events: none;
+}

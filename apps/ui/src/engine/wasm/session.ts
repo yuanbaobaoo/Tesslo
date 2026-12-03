@@ -3,9 +3,10 @@
 // 这一层刻意薄：只负责内存搬运与错误码映射，不持有任何业务状态。
 // GUI 门面（VmFacade）在它之上，按 `vm.*` 的形状暴露成员。
 
-import {decodeFrame, type Frame} from './frame.ts';
+import {decodeFrame, type Frame, type MusicCommand} from './frame.ts';
 import {decodeBlockLayout, type BlockElement} from './blocks.ts';
 import {decodeRenderList, type RenderOp} from './render.ts';
+import {DEFAULT_LOCALE, type CategoryName, type FieldMenuOption, type Locale} from './locale.ts';
 
 /**
  * 核心导出的 C ABI。
@@ -55,6 +56,54 @@ export interface CoreExports {
      * 设置变量值。
      */
     tesslo_set_variable(pointer: number, length: number, value: number): number;
+    /**
+     * 读列表长度（返回码与监视器热改一致：-1 未加载，-2 列表不存在）。
+     */
+    tesslo_list_length(pointer: number, length: number): number;
+    /**
+     * 读列表第 N 项（1 基），文本写入列表缓冲。
+     */
+    tesslo_list_get_item(pointer: number, length: number, index: number): number;
+    /**
+     * 读整个列表的 JSON 数组文本（写入列表缓冲）。
+     */
+    tesslo_list_items(pointer: number, length: number): number;
+    /**
+     * 写列表第 N 项（1 基）。
+     */
+    tesslo_list_set_item(
+        pointer: number,
+        length: number,
+        index: number,
+        valuePointer: number,
+        valueLength: number
+    ): number;
+    /**
+     * 删除列表第 N 项（1 基）。
+     */
+    tesslo_list_delete_item(pointer: number, length: number, index: number): number;
+    /**
+     * 插入到列表第 N 位（1 基；长度 + 1 表示追加）。
+     */
+    tesslo_list_insert_item(
+        pointer: number,
+        length: number,
+        index: number,
+        valuePointer: number,
+        valueLength: number
+    ): number;
+    /**
+     * 最近一次列表项读取的文本地址。
+     */
+    tesslo_list_text_ptr(): number;
+    /**
+     * 最近一次列表项读取的文本字节数。
+     */
+    tesslo_list_text_len(): number;
+    /**
+     * 仍在运行的线程数（-1 表示未加载项目）。
+     */
+    tesslo_running_threads(): number;
     /**
      * 读取当前问题（返回字节数）。
      */
@@ -298,9 +347,66 @@ export interface CoreExports {
      */
     tesslo_paint_height(): number;
     /**
-     * 排布目标积木。
+     * 水平翻转画板。
      */
-    tesslo_blocks_layout(pointer: number, length: number): number;
+    tesslo_paint_flip_horizontal(): void;
+    /**
+     * 垂直翻转画板。
+     */
+    tesslo_paint_flip_vertical(): void;
+    /**
+     * 描边矩形（位图「轮廓」矩形）。
+     */
+    tesslo_paint_rect_outline(
+        x: number,
+        y: number,
+        width: number,
+        height: number,
+        stroke: number,
+        color: number
+    ): void;
+    /**
+     * 描边椭圆（位图「轮廓」圆）。
+     */
+    tesslo_paint_ellipse_outline(
+        cx: number,
+        cy: number,
+        rx: number,
+        ry: number,
+        stroke: number,
+        color: number
+    ): void;
+    /**
+     * 把一块 RGBA 像素按 source-over 贴进画板（0 成功）。
+     */
+    tesslo_paint_paste_region(
+        x: number,
+        y: number,
+        width: number,
+        height: number,
+        pointer: number,
+        length: number
+    ): number;
+    /**
+     * 读一块区域的 RGBA 像素副本（0 成功，越界补透明）。
+     */
+    tesslo_paint_get_region(
+        x: number,
+        y: number,
+        width: number,
+        height: number,
+        pointer: number,
+        length: number
+    ): number;
+    /**
+     * 排布目标积木（locale 为语言标识字节，空指针/空串按 zh-cn）。
+     */
+    tesslo_blocks_layout(
+        pointer: number,
+        length: number,
+        localePointer: number,
+        localeLength: number
+    ): number;
     /**
      * 积木显示列表指针。
      */
@@ -309,6 +415,58 @@ export interface CoreExports {
      * 积木显示列表长度。
      */
     tesslo_blocks_len(): number;
+    /**
+     * 生成监视器显示名（UTF-8 写入 l10n 缓冲）。
+     */
+    tesslo_monitor_label(
+        opcodePointer: number,
+        opcodeLength: number,
+        paramsPointer: number,
+        paramsLength: number,
+        localePointer: number,
+        localeLength: number
+    ): number;
+    /**
+     * 生成分类名清单 JSON（写入同一 l10n 缓冲）。
+     */
+    tesslo_categories(localePointer: number, localeLength: number): number;
+    /**
+     * 生成 FIELD 菜单静态选项 JSON（写入同一 l10n 缓冲）。
+     */
+    tesslo_field_options(
+        fieldPointer: number,
+        fieldLength: number,
+        localePointer: number,
+        localeLength: number
+    ): number;
+    /**
+     * 最近一次 l10n 文本地址。
+     */
+    tesslo_l10n_ptr(): number;
+    /**
+     * 最近一次 l10n 文本长度。
+     */
+    tesslo_l10n_len(): number;
+    /**
+     * 生成音乐编辑器输出（预览命令 / 菜单 / 采样键清单的 JSON）。
+     */
+    tesslo_music_preview(pointer: number, length: number, kind: number, value: number): number;
+    /**
+     * 生成音乐下拉菜单选项（locale 为语言标识字节，空指针/空串按 zh-cn）。
+     */
+    tesslo_music_menu(kind: number, localePointer: number, localeLength: number): number;
+    /**
+     * 生成全部音乐采样键清单。
+     */
+    tesslo_music_samples(): number;
+    /**
+     * 最近一次音乐 ABI 输出地址。
+     */
+    tesslo_music_ptr(): number;
+    /**
+     * 最近一次音乐 ABI 输出长度。
+     */
+    tesslo_music_len(): number;
 }
 
 /**
@@ -354,6 +512,25 @@ export interface ExtensionDispatcher {
      */
     call(opcode: string, args: Readonly<Record<string, number | string | boolean>>): unknown;
 }
+
+/**
+ * 音乐下拉菜单的一个选项（与 core `tesslo_music_menu` 的 JSON 同形）。
+ */
+export interface MusicMenuOption {
+    /**
+     * 菜单值（积木字段存的 1 基序号字符串）。
+     */
+    readonly value: string;
+    /**
+     * 当前语言的显示文案（zh-cn 如 `(1) 小军鼓`，en 如 `(1) Snare Drum`）。
+     */
+    readonly label: string;
+}
+
+/**
+ * 列表元素的工程 JSON 取值（与 sb3 project.json 的 lists 内层同构）。
+ */
+export type ListItemValue = string | number | boolean | null;
 
 /**
  * 会话创建选项。
@@ -519,6 +696,22 @@ class HostBridge {
 }
 
 /**
+ * 最近创建的会话（监视器等界面旁路调用：列表行内热改不需要串回播放器）。
+ *
+ * 播放器与编辑器共用同一实例；测试创建多个会话时以最后创建的为准，界面 侧只在本进程唯一播放器时使用。
+ */
+let _activeSession: CoreSession | null = null;
+
+/**
+ * 取当前活动的核心会话。
+ *
+ * @returns 会话；尚未创建时为 null。
+ */
+export function getActiveCoreSession(): CoreSession | null {
+    return _activeSession;
+}
+
+/**
  * 一个已加载的作品会话。
  */
 export class CoreSession {
@@ -557,7 +750,9 @@ export class CoreSession {
         const instance = await WebAssembly.instantiate(module, bridge.imports());
         const exports = instance.exports as unknown as CoreExports;
         bridge.attach(exports);
-        return new CoreSession(exports, options.renderer === true);
+        const session = new CoreSession(exports, options.renderer === true);
+        _activeSession = session;
+        return session;
     }
 
     /**
@@ -807,6 +1002,122 @@ export class CoreSession {
     }
 
     /**
+     * 水平翻转画板（调用方先 paintMark 记撤销快照）。
+     */
+    public paintFlipHorizontal(): void {
+        this.exports.tesslo_paint_flip_horizontal();
+    }
+
+    /**
+     * 垂直翻转画板（调用方先 paintMark 记撤销快照）。
+     */
+    public paintFlipVertical(): void {
+        this.exports.tesslo_paint_flip_vertical();
+    }
+
+    /**
+     * 描边矩形（位图「轮廓」矩形）。
+     *
+     * @param x - 左上 X。
+     * @param y - 左上 Y。
+     * @param width - 宽。
+     * @param height - 高。
+     * @param stroke - 边宽（像素）。
+     * @param color - 0xRRGGBBAA。
+     */
+    public paintRectOutline(
+        x: number,
+        y: number,
+        width: number,
+        height: number,
+        stroke: number,
+        color: number
+    ): void {
+        this.exports.tesslo_paint_rect_outline(x, y, width, height, stroke, color);
+    }
+
+    /**
+     * 描边椭圆（位图「轮廓」圆）。
+     *
+     * @param cx - 圆心 X。
+     * @param cy - 圆心 Y。
+     * @param rx - 横向半径。
+     * @param ry - 纵向半径。
+     * @param stroke - 边宽（像素）。
+     * @param color - 0xRRGGBBAA。
+     */
+    public paintEllipseOutline(
+        cx: number,
+        cy: number,
+        rx: number,
+        ry: number,
+        stroke: number,
+        color: number
+    ): void {
+        this.exports.tesslo_paint_ellipse_outline(cx, cy, rx, ry, stroke, color);
+    }
+
+    /**
+     * 把一块 RGBA 像素按 source-over 贴进画板（浮动选区落定 / 粘贴）。
+     *
+     * @param x - 目标 X。
+     * @param y - 目标 Y。
+     * @param pixels - RGBA 像素（长度 = width*height*4）。
+     * @param width - 像素块宽。
+     * @param height - 像素块高。
+     * @returns 是否成功。
+     */
+    public paintPasteRegion(
+        x: number,
+        y: number,
+        pixels: Uint8ClampedArray,
+        width: number,
+        height: number
+    ): boolean {
+        const length = width * height * 4;
+        const pointer = this.exports.tesslo_alloc(length);
+        if (pointer === 0) {
+            return false;
+        }
+        new Uint8Array(this.exports.memory.buffer, pointer, length).set(pixels);
+        const code = this.exports.tesslo_paint_paste_region(x, y, width, height, pointer, length);
+        this.exports.tesslo_free(pointer, length);
+        return code === 0;
+    }
+
+    /**
+     * 读一块区域的 RGBA 像素副本（选区复制，越界补透明）。
+     *
+     * @param x - 区域 X。
+     * @param y - 区域 Y。
+     * @param width - 区域宽。
+     * @param height - 区域高。
+     * @returns RGBA 像素；无画板返回 null。
+     */
+    public paintGetRegion(
+        x: number,
+        y: number,
+        width: number,
+        height: number
+    ): Uint8ClampedArray | null {
+        if (width <= 0 || height <= 0) {
+            return null;
+        }
+        const length = width * height * 4;
+        const pointer = this.exports.tesslo_alloc(length);
+        if (pointer === 0) {
+            return null;
+        }
+        const code = this.exports.tesslo_paint_get_region(x, y, width, height, pointer, length);
+        const data =
+            code === 0
+                ? new Uint8ClampedArray(this.exports.memory.buffer, pointer, length).slice()
+                : null;
+        this.exports.tesslo_free(pointer, length);
+        return data;
+    }
+
+    /**
      * 读取 SVG 固有尺寸。
      *
      * @param bytes - SVG 字节。
@@ -948,6 +1259,219 @@ export class CoreSession {
         const code = this.exports.tesslo_set_variable(pointer, bytes.length, value);
         this.exports.tesslo_free(pointer, bytes.length);
         return code === 0;
+    }
+
+    /**
+     * 把文本写进 wasm 缓冲。
+     *
+     * 空串按 1 字节申请（`tesslo_alloc(0)` 返回空指针），调用方按真实字节数 传长度，空串即长度 0。
+     *
+     * @param text - 文本。
+     * @returns 指针与字节数；分配失败时为 null。
+     */
+    private allocText(text: string): {pointer: number; length: number} | null {
+        const bytes = new TextEncoder().encode(text);
+        const pointer = this.exports.tesslo_alloc(Math.max(bytes.length, 1));
+        if (pointer === 0) {
+            return null;
+        }
+        new Uint8Array(this.exports.memory.buffer, pointer, bytes.length).set(bytes);
+        return {pointer, length: bytes.length};
+    }
+
+    /**
+     * 释放 `allocText` 申请的缓冲。
+     *
+     * @param buffer - 指针与字节数。
+     */
+    private freeText(buffer: {pointer: number; length: number}): void {
+        this.exports.tesslo_free(buffer.pointer, Math.max(buffer.length, 1));
+    }
+
+    /**
+     * 读列表长度（监视器刷新 / 追加行定位）。
+     *
+     * @param id - 列表 ID。
+     * @returns 长度；-1 未加载项目，-2 列表不存在。
+     */
+    public listLength(id: string): number {
+        const buffer = this.allocText(id);
+        if (buffer === null) {
+            return -1;
+        }
+        try {
+            return this.exports.tesslo_list_length(buffer.pointer, buffer.length);
+        } finally {
+            this.freeText(buffer);
+        }
+    }
+
+    /**
+     * 读列表第 N 项（1 基，与 `data_itemoflist` 一致）。
+     *
+     * @param id - 列表 ID。
+     * @param index - 1 基下标。
+     * @returns 条目文本；列表不存在或下标越界时为 null。
+     */
+    public listItem(id: string, index: number): string | null {
+        const buffer = this.allocText(id);
+        if (buffer === null) {
+            return null;
+        }
+        let code = -1;
+        try {
+            code = this.exports.tesslo_list_get_item(buffer.pointer, buffer.length, index);
+        } finally {
+            this.freeText(buffer);
+        }
+        if (code !== 0) {
+            return null;
+        }
+        const length = this.exports.tesslo_list_text_len();
+        if (length === 0) {
+            return '';
+        }
+        const pointer = this.exports.tesslo_list_text_ptr();
+        const bytes = new Uint8Array(this.exports.memory.buffer, pointer, length);
+        return new TextDecoder().decode(bytes);
+    }
+
+    /**
+     * 读整个列表（停止 / 保存时整表回写工程用）。
+     *
+     * @param id - 列表 ID。
+     * @returns 元素数组（数字/字符串/布尔/`null`）；列表不存在或未加载时为 null。
+     */
+    public listItems(id: string): ListItemValue[] | null {
+        const buffer = this.allocText(id);
+        if (buffer === null) {
+            return null;
+        }
+        let code = -1;
+        try {
+            code = this.exports.tesslo_list_items(buffer.pointer, buffer.length);
+        } finally {
+            this.freeText(buffer);
+        }
+        if (code !== 0) {
+            return null;
+        }
+        const length = this.exports.tesslo_list_text_len();
+        const pointer = this.exports.tesslo_list_text_ptr();
+        const bytes = new Uint8Array(this.exports.memory.buffer, pointer, length);
+        try {
+            const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
+            return Array.isArray(parsed) ? (parsed as ListItemValue[]) : null;
+        } catch {
+            return null;
+        }
+    }
+
+    /**
+     * 写列表第 N 项（1 基）：运行中调用即时影响脚本读取，不重启线程。
+     *
+     * @param id - 列表 ID。
+     * @param index - 1 基下标。
+     * @param value - 新文本（按 sb3 监视器语义原样保存）。
+     * @returns 是否写入成功。
+     */
+    public setListItem(id: string, index: number, value: string): boolean {
+        const idBuffer = this.allocText(id);
+        const valueBuffer = this.allocText(value);
+        if (idBuffer === null || valueBuffer === null) {
+            if (idBuffer !== null) {
+                this.freeText(idBuffer);
+            }
+            if (valueBuffer !== null) {
+                this.freeText(valueBuffer);
+            }
+            return false;
+        }
+        try {
+            const code = this.exports.tesslo_list_set_item(
+                idBuffer.pointer,
+                idBuffer.length,
+                index,
+                valueBuffer.pointer,
+                valueBuffer.length
+            );
+            return code === 0;
+        } finally {
+            this.freeText(idBuffer);
+            this.freeText(valueBuffer);
+        }
+    }
+
+    /**
+     * 删除列表第 N 项（1 基）。
+     *
+     * @param id - 列表 ID。
+     * @param index - 1 基下标。
+     * @returns 是否删除成功。
+     */
+    public deleteListItem(id: string, index: number): boolean {
+        const buffer = this.allocText(id);
+        if (buffer === null) {
+            return false;
+        }
+        try {
+            return this.exports.tesslo_list_delete_item(buffer.pointer, buffer.length, index) === 0;
+        } finally {
+            this.freeText(buffer);
+        }
+    }
+
+    /**
+     * 插入到列表第 N 位（1 基）；`index = 长度 + 1` 表示追加。
+     *
+     * @param id - 列表 ID。
+     * @param index - 1 基插入位置。
+     * @param value - 新文本。
+     * @returns 是否插入成功。
+     */
+    public insertListItem(id: string, index: number, value: string): boolean {
+        const idBuffer = this.allocText(id);
+        const valueBuffer = this.allocText(value);
+        if (idBuffer === null || valueBuffer === null) {
+            if (idBuffer !== null) {
+                this.freeText(idBuffer);
+            }
+            if (valueBuffer !== null) {
+                this.freeText(valueBuffer);
+            }
+            return false;
+        }
+        try {
+            const code = this.exports.tesslo_list_insert_item(
+                idBuffer.pointer,
+                idBuffer.length,
+                index,
+                valueBuffer.pointer,
+                valueBuffer.length
+            );
+            return code === 0;
+        } finally {
+            this.freeText(idBuffer);
+            this.freeText(valueBuffer);
+        }
+    }
+
+    /**
+     * 仍在运行的线程数（监视器判断"运行中"）。
+     *
+     * @returns 线程数；未加载项目时为 -1。
+     */
+    public activeThreadCount(): number {
+        return this.exports.tesslo_running_threads();
+    }
+
+    /**
+     * 是否有脚本线程在跑（列表热改与工程回写分流的判据）。
+     *
+     * @returns 有线程在跑时为 true。
+     */
+    public isRunning(): boolean {
+        return this.activeThreadCount() > 0;
     }
 
     /**
@@ -1177,23 +1701,129 @@ export class CoreSession {
      * 排布一个目标的积木，返回显示列表。
      *
      * @param blocksJson - 目标 JSON 里的 `blocks` 对象。
+     * @param locale - 文案语言；缺省 zh-cn（既有调用点不改即保持原行为）。
      * @returns 显示元素。
      */
-    layoutBlocks(blocksJson: string): BlockElement[] {
-        const bytes = new TextEncoder().encode(blocksJson);
-        const pointer = this.exports.tesslo_alloc(bytes.length);
-        if (pointer === 0) {
-            throw new CoreError('核心分配内存失败', 1);
-        }
-        new Uint8Array(this.exports.memory.buffer, pointer, bytes.length).set(bytes);
-        const code = this.exports.tesslo_blocks_layout(pointer, bytes.length);
-        this.exports.tesslo_free(pointer, bytes.length);
+    layoutBlocks(blocksJson: string, locale: Locale = DEFAULT_LOCALE): BlockElement[] {
+        const code = this.withText(blocksJson, (pointer, length) =>
+            this.withText(locale, (localePointer, localeLength) =>
+                this.exports.tesslo_blocks_layout(pointer, length, localePointer, localeLength)
+            )
+        );
         if (code !== 0) {
             throw new CoreError(`积木布局失败（返回码 ${code}）`, code);
         }
         const start = this.exports.tesslo_blocks_ptr();
         const length = this.exports.tesslo_blocks_len();
         return decodeBlockLayout(new Uint8Array(this.exports.memory.buffer, start, length));
+    }
+
+    /**
+     * 监视器显示名：opcode + 监视器字段 → 当前语言文案。
+     *
+     * @param opcode - 监视器 opcode。
+     * @param params - 监视器字段（sb3 `monitor.params`，如 `{NUMBER_NAME: 'number'}`）。
+     * @param locale - 文案语言；缺省 zh-cn。
+     * @returns 显示名（变量 / 列表监视器返回字段里的用户数据名）。
+     */
+    public monitorLabel(
+        opcode: string,
+        params: Readonly<Record<string, string>> = {},
+        locale: Locale = DEFAULT_LOCALE
+    ): string {
+        const code = this.withText(opcode, (opcodePointer, opcodeLength) =>
+            this.withText(JSON.stringify(params), (paramsPointer, paramsLength) =>
+                this.withText(locale, (localePointer, localeLength) =>
+                    this.exports.tesslo_monitor_label(
+                        opcodePointer,
+                        opcodeLength,
+                        paramsPointer,
+                        paramsLength,
+                        localePointer,
+                        localeLength
+                    )
+                )
+            )
+        );
+        if (code !== 0) {
+            throw new CoreError(`监视器名生成失败（返回码 ${code}）`, code);
+        }
+        return this.readL10nText();
+    }
+
+    /**
+     * 分类名清单（顺序与 core `CATEGORY_NAMES` 一致）。
+     *
+     * @param locale - 文案语言；缺省 zh-cn。
+     * @returns `(id, 显示名)` 列表。
+     */
+    public categories(locale: Locale = DEFAULT_LOCALE): readonly CategoryName[] {
+        const code = this.withText(locale, (localePointer, localeLength) =>
+            this.exports.tesslo_categories(localePointer, localeLength)
+        );
+        if (code !== 0) {
+            throw new CoreError(`分类名生成失败（返回码 ${code}）`, code);
+        }
+        return JSON.parse(this.readL10nText()) as readonly CategoryName[];
+    }
+
+    /**
+     * FIELD 菜单的静态选项（值与顺序取官方，标签随语言）。
+     *
+     * @param field - Sb3 字段名（如 `KEY_OPTION` / `TOUCHINGOBJECTMENU`）。
+     * @param locale - 选项文案语言；缺省 zh-cn。
+     * @returns 选项列表；未知字段为空数组。角色/造型/声音名等动态项
+     * 不在返回里，由调用方拼接。
+     */
+    public fieldOptions(
+        field: string,
+        locale: Locale = DEFAULT_LOCALE
+    ): readonly FieldMenuOption[] {
+        const code = this.withText(field, (fieldPointer, fieldLength) =>
+            this.withText(locale, (localePointer, localeLength) =>
+                this.exports.tesslo_field_options(
+                    fieldPointer,
+                    fieldLength,
+                    localePointer,
+                    localeLength
+                )
+            )
+        );
+        if (code !== 0) {
+            throw new CoreError(`字段菜单生成失败（返回码 ${code}）`, code);
+        }
+        return JSON.parse(this.readL10nText()) as readonly FieldMenuOption[];
+    }
+
+    /**
+     * 把一段 UTF-8 文本写进核心内存，执行 `run(pointer, length)` 后释放。
+     */
+    private withText<T>(text: string, run: (pointer: number, length: number) => T): T {
+        const bytes = new TextEncoder().encode(text);
+        const pointer = this.exports.tesslo_alloc(bytes.length);
+        if (pointer === 0) {
+            throw new CoreError('核心分配内存失败', 1);
+        }
+        new Uint8Array(this.exports.memory.buffer, pointer, bytes.length).set(bytes);
+        try {
+            return run(pointer, bytes.length);
+        } finally {
+            this.exports.tesslo_free(pointer, bytes.length);
+        }
+    }
+
+    /**
+     * 读取最近一次 l10n 缓冲的 UTF-8 文本。
+     */
+    private readL10nText(): string {
+        const length = this.exports.tesslo_l10n_len();
+        const pointer = this.exports.tesslo_l10n_ptr();
+        if (pointer === 0 || length === 0) {
+            return '';
+        }
+        return new TextDecoder().decode(
+            new Uint8Array(this.exports.memory.buffer, pointer, length)
+        );
     }
 
     /**
@@ -1213,5 +1843,82 @@ export class CoreSession {
         return new TextDecoder().decode(
             new Uint8Array(this.exports.memory.buffer, pointer, length)
         );
+    }
+
+    /**
+     * 编辑器预览：取一条 music 命令（不进入帧命令队列）。
+     *
+     * Kind：0 用当前目标乐器奏音符（钢琴键盘）/ 1 击鼓 / 2 用指定乐器奏 预览音符；value 是音符号（kind 0）或鼓 / 乐器 1 基序号（kind 1 / 2）。
+     *
+     * @param targetId - 预览发起的目标 ID（决定音量与 kind 0 的乐器）。
+     * @param kind - 预览类别。
+     * @param value - 音符号或鼓 / 乐器 1 基序号。
+     * @returns 命令；未加载作品、扩展未启用或 kind 非法为 null。
+     */
+    public async musicPreview(
+        targetId: string,
+        kind: number,
+        value: number
+    ): Promise<MusicCommand | null> {
+        const bytes = new TextEncoder().encode(targetId);
+        const pointer = this.exports.tesslo_alloc(bytes.length);
+        if (pointer === 0) {
+            return null;
+        }
+        new Uint8Array(this.exports.memory.buffer, pointer, bytes.length).set(bytes);
+        const code = this.exports.tesslo_music_preview(pointer, bytes.length, kind, value);
+        this.exports.tesslo_free(pointer, bytes.length);
+        if (code !== 0) {
+            return null;
+        }
+        return this.readMusicJson();
+    }
+
+    /**
+     * 音乐扩展下拉菜单选项。
+     *
+     * @param kind - 0 鼓（18 项）/ 1 乐器（21 项）。
+     * @param locale - 选项文案语言；缺省 zh-cn（既有调用点不改即保持原行为）。
+     * @returns 选项列表；kind 非法为空数组。
+     */
+    public async musicMenu(
+        kind: number,
+        locale: Locale = DEFAULT_LOCALE
+    ): Promise<readonly MusicMenuOption[]> {
+        const code = this.withText(locale, (localePointer, localeLength) =>
+            this.exports.tesslo_music_menu(kind, localePointer, localeLength)
+        );
+        if (code !== 0) {
+            return [];
+        }
+        return (await this.readMusicJson<readonly MusicMenuOption[]>()) ?? [];
+    }
+
+    /**
+     * 全部音乐采样键清单（预加载用）。
+     *
+     * @returns 相对 `music/` 资源根的采样键（先鼓后乐器，共 61 个）。
+     */
+    public async musicSamples(): Promise<readonly string[]> {
+        const code = this.exports.tesslo_music_samples();
+        if (code !== 0) {
+            return [];
+        }
+        return (await this.readMusicJson<readonly string[]>()) ?? [];
+    }
+
+    /**
+     * 读取最近一次音乐 ABI 输出的 JSON（预览 `null` 字符串映射为 null）。
+     */
+    private readMusicJson<T>(): T | null {
+        const length = this.exports.tesslo_music_len();
+        const pointer = this.exports.tesslo_music_ptr();
+        if (pointer === 0 || length === 0) {
+            return null;
+        }
+        const text = new TextDecoder().decode(
+            new Uint8Array(this.exports.memory.buffer, pointer, length)
+        );
+        return JSON.parse(text) as T;
     }
 }

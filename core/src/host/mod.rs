@@ -10,19 +10,25 @@
 //! └─ <id>/
 //!    ├─ tesslo.json            # 项目元数据
 //!    ├─ project.json           # 纯净 Scratch 工程
-//!    ├─ assets/<md5.ext>       # 内容寻址素材
-//!    └─ snapshots/<id>/        # 保存前的快照（保留最近若干份）
+//!    └─ assets/<md5.ext>       # 内容寻址素材
 //! ```
 //!
 //! 项目库只做文件与元数据，不解析/校验 `project.json` 的积木语义；
 //! 编解码在 `packages/runtime/src/formats`，运行语义在引擎模块。
 
 pub mod assets;
+pub mod git;
+pub mod git_merge;
+pub mod git_merge_validate;
+pub mod git_ops;
+pub mod git_parse;
 pub mod link;
 
 mod store;
 
+pub use git::GitInfo;
 pub use store::{
-    FORMAT_VERSION, ProjectBundle, ProjectError, ProjectMeta, ProjectSnapshot, ProjectStore,
-    ProjectSummary, empty_project,
+    CreateOptions, DeleteMode, FORMAT_VERSION, FileStamp, ProjectBundle, ProjectError,
+    ProjectErrorCode, ProjectFileStat, ProjectLocation, ProjectMeta, ProjectStore, ProjectSummary,
+    RegisterExistingOutcome, empty_project,
 };

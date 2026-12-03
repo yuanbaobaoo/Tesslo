@@ -2,6 +2,20 @@
 
 use super::*;
 
+/// 编辑器预览时长（毫秒）：master `_playNoteForPicker` 传给 `_playNote` 的
+/// `0.25` 是**秒**（`durationSec` 形参），不随 tempo 换算。
+const PREVIEW_DURATION_MS: f64 = 250.0;
+
+/// 乐器下拉预览用的音高（中央 C）：官方没有乐器预览，取最常见的基准音。
+const PREVIEW_NOTE: f64 = 60.0;
+
+/// 预览 kind：用当前目标乐器奏音符（钢琴键盘）。
+const PREVIEW_KIND_NOTE: u32 = 0;
+/// 预览 kind：击打指定号鼓。
+const PREVIEW_KIND_DRUM: u32 = 1;
+/// 预览 kind：用指定号乐器奏预览音符。
+const PREVIEW_KIND_INSTRUMENT: u32 = 2;
+
 impl Runtime {
     /// 比较各目标当前位置与上次记录：落笔且有位移时产出一条线段命令。
     pub(crate) fn record_pen_moves(&mut self) {
@@ -71,6 +85,88 @@ impl Runtime {
             pan,
         });
         duration
+    }
+
+    /// 产出一条击打鼓命令（官方 `_playDrumNum`）：无变调、无释放包络。
+    ///
+    /// @param target_id - 发起播放的目标。
+    /// @param drum_index - 0 基鼓下标。
+    /// @param duration_ms - 积木的节拍时长（毫秒）；鼓采样按自然长度播完。
+    pub(crate) fn play_drum(&mut self, target_id: &str, drum_index: usize, duration_ms: f64) {
+        let Some(target) = self.target(target_id) else {
+            return;
+        };
+        let command = build_drum_command(target_id, target.volume / 100.0, drum_index, duration_ms);
+        self.flags.music_commands.push(command);
+    }
+
+    /// 产出一条演奏音符命令（官方 `_playNote`）：当前乐器选样 + 变调 +
+    /// 释放包络时长。
+    ///
+    /// @param target_id - 发起播放的目标。
+    /// @param note - 已夹取的音高（MIDI 号）。
+    /// @param duration_ms - 发声时长（毫秒，不含释放）。
+    pub(crate) fn play_note(&mut self, target_id: &str, note: f64, duration_ms: f64) {
+        let Some(target) = self.target(target_id) else {
+            return;
+        };
+        let command = build_note_command(
+            target_id,
+            target.volume / 100.0,
+            target.music_instrument,
+            note,
+            duration_ms,
+        );
+        self.flags.music_commands.push(command);
+    }
+
+    /// 编辑器预览：产出一条 music 命令，但**不进入**帧命令队列。
+    ///
+    /// 语义对齐 master 的字段预览：钢琴键盘走 `_playNoteForPicker` →
+    /// `_playNote(util, note, 0.25)`，`0.25` 是**秒**，不随 tempo 换算；鼓与
+    /// 乐器下拉在官方 GUI 没有预览，时长沿用同一个 250 毫秒（鼓本就按采样
+    /// 自然长度播完，`durationMs` 只是协议上的占位）。
+    ///
+    /// @param target_id - 预览发起的目标（决定音量与 kind 0 的乐器）。
+    /// @param kind - 0 用当前乐器奏音符 / 1 击鼓 / 2 用指定乐器奏预览音符。
+    /// @param value - 音符号（kind 0）或鼓 / 乐器 1 基序号（kind 1 / 2）。
+    /// @returns 命令；扩展未启用、目标不存在或 kind 非法为 `None`。
+    pub(crate) fn music_preview_command(
+        &self,
+        target_id: &str,
+        kind: u32,
+        value: f64,
+    ) -> Option<MusicCommand> {
+        if !self.flags.music_enabled {
+            return None;
+        }
+        let target = self.target(target_id)?;
+        let volume = target.volume / 100.0;
+        match kind {
+            // 音高与积木入口同口径夹取（官方钢琴选器自身限域，这里是边界）。
+            PREVIEW_KIND_NOTE => Some(build_note_command(
+                target_id,
+                volume,
+                target.music_instrument,
+                music::clamp_note(value),
+                PREVIEW_DURATION_MS,
+            )),
+            // 菜单值归一走 drum_index / instrument_index：越界环绕与积木一致。
+            PREVIEW_KIND_DRUM => Some(build_drum_command(
+                target_id,
+                volume,
+                music::drum_index(value),
+                PREVIEW_DURATION_MS,
+            )),
+            PREVIEW_KIND_INSTRUMENT => Some(build_note_command(
+                target_id,
+                volume,
+                music::instrument_index(value),
+                PREVIEW_NOTE,
+                PREVIEW_DURATION_MS,
+            )),
+            _ => None,
+        }
     }
 
     /// 是否碰到某个目标（按外接框近似；官方按像素形状）。
@@ -341,5 +437,58 @@ impl Runtime {
                 }
             }
         }
+    }
+}
+
+/// 构造一条击打鼓命令（官方 `_playDrumNum`）：采样键 `drums/<file>`，
+/// 倍速恒 1，无释放包络；鼓按采样自然长度播完。
+///
+/// @param target_id - 发起播放的目标。
+/// @param volume - 音量增益（目标音量 / 100）。
+/// @param drum_index - 0 基鼓下标。
+/// @param duration_ms - 积木的节拍时长（毫秒），协议占位。
+fn build_drum_command(
+    target_id: &str,
+    volume: f64,
+    drum_index: usize,
+    duration_ms: f64,
+) -> MusicCommand {
+    MusicCommand {
+        kind: MusicCommandKind::Drum,
+        target_id: target_id.to_string(),
+        sample: format!("drums/{}", music::DRUMS[drum_index].file_name),
+        playback_rate: 1.0,
+        volume,
+        duration_ms,
+        release_ms: 0.0,
+    }
+}
+
+/// 构造一条演奏音符命令（官方 `_playNote`）：按乐器选样 + 变调比 +
+/// 释放包络时长。
+///
+/// @param target_id - 发起播放的目标。
+/// @param volume - 音量增益（目标音量 / 100）。
+/// @param instrument_index - 0 基乐器下标。
+/// @param note - 音高（MIDI 号）。
+/// @param duration_ms - 发声时长（毫秒，不含释放）。
+fn build_note_command(
+    target_id: &str,
+    volume: f64,
+    instrument_index: usize,
+    note: f64,
+    duration_ms: f64,
+) -> MusicCommand {
+    let instrument = &music::INSTRUMENTS[instrument_index];
+    let sample_index = music::sample_index_for_note(note, instrument.samples);
+    let sample_note = instrument.samples[sample_index];
+    MusicCommand {
+        kind: MusicCommandKind::Note,
+        target_id: target_id.to_string(),
+        sample: format!("instruments/{}/{}", instrument.dir, sample_note),
+        playback_rate: music::playback_rate(note, f64::from(sample_note)),
+        volume,
+        duration_ms,
+        release_ms: instrument.release_seconds() * 1000.0,
     }
 }

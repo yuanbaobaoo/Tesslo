@@ -210,6 +210,38 @@ pub enum Instr {
     StopOtherScripts,
     /// 停止全部。
     StopAll,
+    /// 击打鼓若干拍（`music_playDrumForBeats` / `music_midiPlayDrumForBeats`）。
+    ///
+    /// 与 [`Instr::Wait`] 同构的首访 / 续访语义；beats 为 0 时仍发声并
+    /// 多占一拍（首访让出，下一拍才完成）。
+    MusicDrum {
+        /// 鼓菜单值（1 基）或 MIDI 鼓号。
+        drum: Expr,
+        /// `drum` 是否为 MIDI 鼓号。
+        midi: bool,
+        /// 拍数。
+        beats: Expr,
+        /// 源块 ID（发光用）。
+        block: String,
+    },
+    /// 休止若干拍（`music_restForBeats`）：不发声，只按拍等待；
+    /// beats 为 0 时首访也让出一次（与官方 `util.yield()` 一致）。
+    MusicRest {
+        /// 拍数。
+        beats: Expr,
+        /// 源块 ID。
+        block: String,
+    },
+    /// 演奏音符若干拍（`music_playNoteForBeats`）；beats 为 0 时
+    /// 无声且当拍完成（官方 `playNoteForBeats` 的 0 拍分支）。
+    MusicNote {
+        /// 音高（MIDI 号）。
+        note: Expr,
+        /// 拍数。
+        beats: Expr,
+        /// 源块 ID。
+        block: String,
+    },
     /// 脚本结束。
     End,
 }

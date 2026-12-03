@@ -1,0 +1,24 @@
+/* 全局样式入口：按迁移前 styles.css 的顶层顺序加载，保证层叠顺序不变。
+   新增页面样式优先写组件 scoped SCSS；全局只保留布局与 Scratch 画布相关规则。 */
+@use 'tokens';
+@use 'base';
+@use 'components';
+@use 'library';
+@use 'misc';
+@use 'canvas';
+@use 'paint';
+@use 'paint-vector';
+@use 'player';
+@use 'dialogs';
+@use 'editor';
+@use 'palette';
+@use 'stage';
+@use 'sprite-selector';
+@use 'monitors';
+@use 'responsive';
+@use 'assets';
+@use 'asset-panel';
+@use 'sound';
+@use 'controls';
+@use 'extensions';
+@use 'tutorial';

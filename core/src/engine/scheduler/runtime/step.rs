@@ -292,6 +292,127 @@ impl Runtime {
                     self.threads[index].pc += 1;
                     progressed = true;
                 }
+                Instr::MusicDrum {
+                    drum,
+                    midi,
+                    beats,
+                    block,
+                } => {
+                    // 扩展未启用：按未知积木处理（语句 no-op）。
+                    if !self.flags.music_enabled {
+                        self.threads[index].pc += 1;
+                        progressed = true;
+                        continue;
+                    }
+                    let now = self.flags.now_ms;
+                    match self.threads[index].wait_start {
+                        None => {
+                            // 首访：夹取输入、发一次鼓命令，起拍计时并让出
+                            // （与 Wait 同构）。0 拍也发声，下一拍才完成。
+                            let drum_value = self.eval(&drum, &target_id).to_number();
+                            let beats =
+                                music::clamp_beats(self.eval(&beats, &target_id).to_number());
+                            let drum_index = if midi {
+                                music::midi_drum_index(drum_value)
+                            } else {
+                                music::drum_index(drum_value)
+                            };
+                            let duration_ms = music::beats_to_ms(beats, self.flags.tempo);
+                            self.play_drum(&target_id, drum_index, duration_ms);
+                            self.threads[index].wait_start = Some(now);
+                            self.threads[index].wait_duration_ms = Some(duration_ms);
+                            self.threads[index].last_block = block;
+                            self.flags.redraw_requested = true;
+                            self.threads[index].yielded = true;
+                            return true;
+                        }
+                        Some(started) => {
+                            let duration = self.threads[index].wait_duration_ms.unwrap_or(0.0);
+                            if now - started < duration {
+                                self.threads[index].yielded = true;
+                                return progressed;
+                            }
+                            self.threads[index].wait_start = None;
+                            self.threads[index].wait_duration_ms = None;
+                            self.threads[index].pc += 1;
+                            progressed = true;
+                        }
+                    }
+                }
+                Instr::MusicRest { beats, block } => {
+                    if !self.flags.music_enabled {
+                        self.threads[index].pc += 1;
+                        progressed = true;
+                        continue;
+                    }
+                    let now = self.flags.now_ms;
+                    match self.threads[index].wait_start {
+                        None => {
+                            // 首访：不发声，只按拍计时；0 拍也让出一次
+                            // （官方 restForBeats 无条件 `_startStackTimer`）。
+                            let beats =
+                                music::clamp_beats(self.eval(&beats, &target_id).to_number());
+                            let duration_ms = music::beats_to_ms(beats, self.flags.tempo);
+                            self.threads[index].wait_start = Some(now);
+                            self.threads[index].wait_duration_ms = Some(duration_ms);
+                            self.threads[index].last_block = block;
+                            self.flags.redraw_requested = true;
+                            self.threads[index].yielded = true;
+                            return true;
+                        }
+                        Some(started) => {
+                            let duration = self.threads[index].wait_duration_ms.unwrap_or(0.0);
+                            if now - started < duration {
+                                self.threads[index].yielded = true;
+                                return progressed;
+                            }
+                            self.threads[index].wait_start = None;
+                            self.threads[index].wait_duration_ms = None;
+                            self.threads[index].pc += 1;
+                            progressed = true;
+                        }
+                    }
+                }
+                Instr::MusicNote { note, beats, block } => {
+                    if !self.flags.music_enabled {
+                        self.threads[index].pc += 1;
+                        progressed = true;
+                        continue;
+                    }
+                    let now = self.flags.now_ms;
+                    match self.threads[index].wait_start {
+                        None => {
+                            let note = music::clamp_note(self.eval(&note, &target_id).to_number());
+                            let beats =
+                                music::clamp_beats(self.eval(&beats, &target_id).to_number());
+                            // 官方 0 拍分支：无声、不让出、当拍完成。
+                            if beats == 0.0 {
+                                self.threads[index].pc += 1;
+                                progressed = true;
+                                continue;
+                            }
+                            let duration_ms = music::beats_to_ms(beats, self.flags.tempo);
+                            self.play_note(&target_id, note, duration_ms);
+                            self.threads[index].wait_start = Some(now);
+                            self.threads[index].wait_duration_ms = Some(duration_ms);
+                            self.threads[index].last_block = block;
+                            self.flags.redraw_requested = true;
+                            self.threads[index].yielded = true;
+                            return true;
+                        }
+                        Some(started) => {
+                            let duration = self.threads[index].wait_duration_ms.unwrap_or(0.0);
+                            if now - started < duration {
+                                self.threads[index].yielded = true;
+                                return progressed;
+                            }
+                            self.threads[index].wait_start = None;
+                            self.threads[index].wait_duration_ms = None;
+                            self.threads[index].pc += 1;
+                            progressed = true;
+                        }
+                    }
+                }
                 Instr::SayForSecs { text, secs, think } => {
                     let now = self.flags.now_ms;
                     let duration_ms = (self.eval(&secs, &target_id).to_number() * 1000.0).max(0.0);

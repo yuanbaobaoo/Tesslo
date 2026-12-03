@@ -1,0 +1,732 @@
+/* 编辑器外壳：导航条、页签、分类栏、调色板、积木、工作区、提示/气泡。
+   来源：styles.css 原第 543–902 行（迁移时保持原顺序）。 */
+@use 'mixins' as *;
+
+/* ==========================================================================
+   Scratch 3 原型布局（2026-12-01 重构）
+   菜单栏 / 左侧积木区 / 右侧舞台 + 角色面板，尺寸对齐 scratch-gui。
+   ========================================================================== */
+
+.scratch-shell {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+    background: var(--t-ui-primary);
+}
+
+/* 编辑器导航条（M1-B，对齐 master 09）：logo | 作品名 | 设置/保存/导出/关于。
+   紫渐变复用 M0 的 menu-bar-surface，按钮交互态复用 menu-bar-item。 */
+.editor-nav {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--t-space);
+    flex-shrink: 0;
+    height: var(--t-menu-bar-height);
+    padding: 0 var(--t-space-md);
+    color: var(--t-ui-white);
+    font-size: var(--t-font-size-md);
+    z-index: var(--t-z-sticky);
+    /* 顶栏作用域内焦点环改白色系，避免蓝环落在紫底上不可见 */
+    --t-shadow-focus-color: var(--t-menu-bar-focus-color);
+
+    @include menu-bar-surface;
+}
+
+.editor-nav__logo {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    height: 2.5rem;
+    padding: 0 var(--t-space-sm);
+    border: 0;
+    border-radius: var(--t-radius-lg);
+    background: transparent;
+    cursor: pointer;
+    @include transition-base(120ms);
+
+    &:hover {
+        background: var(--t-menu-bar-item-hover);
+    }
+
+    &:active {
+        background: var(--t-menu-bar-item-active);
+    }
+
+    &:focus-visible {
+        @include focus-ring(2px);
+    }
+
+    img {
+        display: block;
+        width: auto;
+        height: 2rem;
+    }
+}
+
+.editor-nav__title {
+    flex: 1;
+    min-width: 0;
+    margin: 0 var(--t-space);
+    font-size: var(--t-font-size-lg);
+    font-weight: 600;
+    @include truncate;
+}
+
+.editor-nav__actions {
+    display: flex;
+    align-items: center;
+    gap: var(--t-space-sm);
+    flex-shrink: 0;
+}
+
+.editor-nav__dropdown {
+    position: relative;
+}
+
+/* Git 徽标：与「设置」同高，半透明白底融入紫顶栏；无仓库时整块不渲染 */
+.editor-nav__git {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--t-space-sm);
+    height: 2.5rem;
+    max-width: 12rem;
+    padding: 0 var(--t-space-md);
+    border-radius: var(--t-radius-lg);
+    background: var(--t-ui-white-transparent-15);
+    font-size: var(--t-font-size-sm);
+    font-weight: 600;
+}
+
+.editor-nav__git-branch {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.editor-nav__item {
+    display: inline-flex;
+    align-items: center;
+    height: 2.5rem;
+    padding: 0 var(--t-space-md);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+    @include menu-bar-item;
+}
+
+/* 顶栏按钮内的图标（「设置」钮，master settings-menu 的 img）：文字由
+   .editor-nav__label 承载，1024 以下隐藏文字只留图标（menu-bar.css 同规则）。 */
+.editor-nav__icon {
+    width: 1.25rem;
+    height: 1.25rem;
+    pointer-events: none;
+}
+
+.editor-nav__label {
+    margin-left: 0.25rem;
+}
+
+.editor-nav__item--save {
+    border: 1px solid var(--t-ui-white-90);
+    font-weight: 600;
+}
+
+/* 设置/导出下拉：白底菜单，右缘与触发按钮对齐。 */
+.editor-nav__menu {
+    position: absolute;
+    top: 2.75rem;
+    right: 0;
+    z-index: var(--t-z-dropdown);
+    width: 13rem;
+}
+
+.editor-nav__group {
+    margin: var(--t-space-sm) var(--t-space-md) 0;
+    color: var(--t-text-secondary);
+    font-size: var(--t-font-size-sm);
+    font-weight: 500;
+}
+
+.editor-nav__option {
+    gap: var(--t-space-sm);
+}
+
+.editor-nav__option[aria-checked='true'] {
+    background: var(--t-ui-primary);
+}
+
+.editor-nav__check {
+    width: 1em;
+    color: var(--t-motion-primary);
+    font-weight: 700;
+}
+
+.editor-nav__hint {
+    margin: var(--t-space-sm) var(--t-space-md) var(--t-space-sm);
+    color: var(--t-text-secondary);
+    font-size: var(--t-font-size-sm);
+    line-height: 1.4;
+}
+
+.scratch-body {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    background: var(--t-ui-primary);
+}
+
+.scratch-editor {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+}
+
+.scratch-tabs {
+    display: flex;
+    align-items: flex-end;
+    flex-shrink: 0;
+    height: 2.5rem;
+    padding-left: 0.5rem;
+    gap: 0.25rem;
+}
+
+.scratch-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 2.25rem;
+    padding: 0 1.25rem;
+    border: 1px solid var(--t-ui-black-transparent);
+    border-bottom: 0;
+    border-radius: var(--t-radius-lg) var(--t-radius-lg) 0 0;
+    background: var(--t-ui-tertiary);
+    color: var(--t-text-primary-transparent);
+    font: inherit;
+    font-size: var(--t-font-size-sm);
+    font-weight: 700;
+    cursor: pointer;
+    @include transition-base(120ms);
+
+    &:hover {
+        background: var(--t-ui-secondary);
+        color: var(--t-text-primary);
+    }
+
+    &:focus-visible {
+        @include focus-ring(2px);
+    }
+}
+
+.scratch-tab--active {
+    height: 2.5rem;
+    background: var(--t-ui-white);
+    color: var(--t-looks-secondary);
+}
+
+.scratch-editor__main {
+    position: relative;
+    display: grid;
+    /* 分类栏 60px / flyout 250px（master checkable_continuous_flyout.getWidth()） */
+    grid-template-columns: 3.75rem 15.625rem minmax(0, 1fr);
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    border-top: 1px solid var(--t-ui-black-transparent);
+    background: var(--t-ui-white);
+}
+
+/* 只读代码侧栏（N3-C2）：分栏模式在画布右侧加一列（约 38%，下限 18rem）；
+   覆盖模式不加列，面板自身 absolute 盖住画布列（画布 / 代码二选一）。 */
+.scratch-editor__main--code {
+    grid-template-columns: 3.75rem 15.625rem minmax(0, 1fr) minmax(18rem, 38%);
+}
+
+.scratch-editor__main--code-overlay {
+    grid-template-columns: 3.75rem 15.625rem minmax(0, 1fr);
+}
+
+.scratch-categories {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    background: var(--t-ui-white);
+    border-right: 1px solid var(--t-ui-black-transparent);
+}
+
+.scratch-categories__list {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    padding: 0.25rem 0.25rem;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+/* 两行式分类项（气泡 + 文字）：行距 ≈46px（12 内边距 + 20 气泡 + 4 间距 +
+   10.4 文字），对齐真机两行式 pitch 46。 */
+.scratch-category {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.375rem 0.25rem;
+    border: 0;
+    border-radius: var(--t-radius-lg);
+    background: transparent;
+    /* 分类文字：master blockColors.toolboxText（高对比换黑字） */
+    color: var(--t-toolbox-text);
+    font: inherit;
+    font-size: 0.65rem;
+    cursor: pointer;
+    @include transition-base(120ms);
+
+    &:focus-visible {
+        @include focus-ring(2px);
+    }
+}
+
+.scratch-category:hover,
+.scratch-category--active {
+    background: var(--t-ui-secondary);
+}
+
+/* 分类气泡 1.25rem（css.ts .categoryIconBubble 20px）。 */
+.scratch-category__dot {
+    width: 1.25rem;
+    height: 1.25rem;
+    border-radius: 999px;
+    background: var(--category-color, var(--t-looks-secondary));
+    box-shadow: var(--t-shadow-inset);
+}
+
+/* 扩展分类的官方图标（runtime.getBlocksXML 的 iconURI 语义：有图标就不画色点） */
+.scratch-category__icon {
+    width: 1.25rem;
+    height: 1.25rem;
+    object-fit: contain;
+}
+
+/* 高对比分类图标：master injectExtensionCategoryMode 在高对比下换成黑填色
+   的扩展图标（blocks-media HC extensions），此处以 content 换图对齐。 */
+[data-theme='high-contrast'] .scratch-category__icon[src$='music-menu.svg'] {
+    content: url('/icons/high-contrast/music.svg');
+}
+
+[data-theme='high-contrast'] .scratch-category__icon[src$='pen-small.svg'] {
+    content: url('/icons/high-contrast/pen.svg');
+}
+
+/* flyout 外壳底色 #F9F9F9 @0.8（css.ts .blocklyFlyoutBackground）。 */
+.scratch-palette {
+    padding: 0.5rem 0.5rem 1.5rem;
+    overflow-y: auto;
+    background: var(--t-flyout-bg);
+    border-right: 1px solid var(--t-ui-black-transparent);
+}
+
+.scratch-palette__group {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+}
+
+/* 组标题 12.6px 粗体（css.ts .blocklyFlyoutLabelText 14pt×0.675）；
+   颜色 #575E75 需要 EditorView 模板去掉行内 :style 才能生效。 */
+.scratch-palette__group h3 {
+    margin: 0.25rem 0 0.25rem;
+    color: var(--t-text-primary);
+    font-size: 0.7875rem;
+    font-weight: 700;
+}
+
+/* 「建立一个变量/列表」「制作新的积木」：白底实线圆角 4
+   （css.ts .blocklyFlyoutButtonBackground stroke #c6c6c6）。 */
+.scratch-palette__add {
+    align-self: stretch;
+    padding: 0.5rem;
+    border: 1px solid var(--t-flyout-button-border);
+    border-radius: var(--t-radius);
+    background: var(--t-ui-white);
+    color: var(--t-text-primary);
+    font: inherit;
+    font-size: var(--t-font-size-sm);
+    cursor: pointer;
+    @include transition-base(120ms);
+
+    &:hover {
+        background: var(--t-ui-white);
+    }
+
+    &:focus-visible {
+        @include focus-ring(2px);
+    }
+}
+
+.scratch-palette__hint {
+    margin: 0;
+    color: var(--t-text-primary-transparent);
+    font-size: var(--t-font-size-sm);
+}
+
+/* 变量/列表条目（master 13）：复选框在左，胶囊内右侧有数据管理 ▾。 */
+.scratch-palette__entry {
+    display: flex;
+    align-items: center;
+    gap: var(--t-space-sm);
+    width: 100%;
+}
+
+/* flyout 复选框：17px 白底圆角 3（checkbox_bubble 尺寸 25×0.675 ≈17、
+   圆角 5×0.675 ≈3）。 */
+.scratch-palette__monitor {
+    flex: 0 0 auto;
+    width: 1.0625rem;
+    height: 1.0625rem;
+    padding: 0;
+    appearance: none;
+    border: 1px solid var(--t-flyout-button-border);
+    border-radius: 3px;
+    background: var(--t-ui-white);
+    cursor: pointer;
+
+    &::after {
+        display: block;
+        color: var(--t-text-primary);
+        font-size: 0.75rem;
+        font-weight: 700;
+        line-height: 1;
+        content: '';
+    }
+
+    &:checked::after {
+        content: '✓';
+    }
+
+    &:focus-visible {
+        @include focus-ring(2px);
+    }
+}
+
+/* 数据胶囊：宽随文字（hug-content）、高 ≈25px、字号 10.8px
+   （12pt×0.675），对齐真机 my-variable 胶囊。 */
+.scratch-palette__pill {
+    display: flex;
+    align-items: center;
+    width: fit-content;
+    min-width: 0;
+    min-height: 1.5625rem;
+    padding: 0 0.75rem;
+    border-radius: 999px;
+    background: var(--t-block-variables);
+    color: var(--t-ui-white);
+    font-size: 0.675rem;
+    font-weight: 500;
+}
+
+.scratch-palette__pill-main {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    overflow: hidden;
+    cursor: pointer;
+
+    &:focus-visible {
+        @include focus-ring(2px);
+    }
+}
+
+.scratch-palette__pill-caret {
+    flex: 0 0 auto;
+    padding: 0 var(--t-space-sm);
+    border: 0;
+    border-radius: var(--t-radius);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    line-height: 1;
+    cursor: pointer;
+
+    &:focus-visible {
+        @include focus-ring(2px);
+    }
+}
+
+/* 右键/长按菜单的小节标题与分隔线（数据管理菜单用）。 */
+.scratch-context-menu__title {
+    padding: var(--t-space-sm) var(--t-space);
+    color: var(--t-text-secondary);
+    font-size: var(--t-font-size-sm);
+}
+
+.scratch-context-menu__divider {
+    height: 0;
+    margin: var(--t-space-sm) 0;
+    border-top: 1px solid var(--t-ui-black-transparent-10);
+}
+
+/* 菜单项内的弱化说明（如「（仅当前角色）」）。 */
+.menu__item-hint {
+    color: var(--t-text-secondary);
+    font-size: var(--t-font-size-sm);
+}
+
+/* 积木外观：接近 scratch-blocks 的圆角/凹槽/白字 */
+.scratch-block {
+    position: relative;
+    max-width: 100%;
+    min-height: 2rem;
+    padding: 0.5rem 0.75rem;
+    border: 0;
+    border-radius: var(--t-radius);
+    color: var(--t-ui-white);
+    font: inherit;
+    font-size: var(--t-font-size-sm);
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+    box-shadow: var(--t-shadow-inset);
+    @include transition-base(120ms);
+
+    &:focus-visible {
+        @include focus-ring(2px);
+    }
+}
+
+.scratch-block::before {
+    content: '';
+    position: absolute;
+    left: 1rem;
+    width: 0.75rem;
+    height: 0.25rem;
+    border-radius: var(--t-radius);
+    background: var(--t-block-notch);
+    top: -0.0625rem;
+}
+
+.scratch-block::after {
+    content: '';
+    position: absolute;
+    left: 1rem;
+    width: 0.75rem;
+    height: 0.25rem;
+    border-radius: var(--t-radius);
+    background: var(--t-block-notch);
+    bottom: -0.0625rem;
+}
+
+.scratch-block:hover {
+    filter: brightness(1.06);
+}
+
+.scratch-block:active {
+    filter: brightness(0.96);
+}
+
+.scratch-workspace {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    /* 点阵间距：内在 40 × 默认缩放 0.675 ≈ 27px（真机 ≈26.6px）。 */
+    background:
+        radial-gradient(circle, var(--t-workspace-grid) 1px, transparent 1.5px) 0 0 / 27px 27px,
+        var(--t-ui-white);
+}
+
+.scratch-workspace .block-canvas {
+    width: 100%;
+    height: 100%;
+}
+
+.scratch-hint {
+    position: absolute;
+    z-index: var(--t-z-popover);
+    top: 0.5rem;
+    left: 0.5rem;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    max-width: calc(100% - 1rem);
+    padding: 0.5rem 0.5rem;
+    border-radius: var(--t-radius-lg);
+    background: var(--t-ui-white-94);
+    box-shadow: var(--t-shadow-card);
+    font-size: var(--t-font-size-sm);
+}
+
+.scratch-hint__action {
+    padding: 0.25rem 0.5rem;
+    border: 1px solid var(--t-ui-black-transparent);
+    border-radius: var(--t-radius);
+    background: var(--t-ui-white);
+    color: var(--t-text-primary);
+    font: inherit;
+    font-size: var(--t-font-size-sm);
+    cursor: pointer;
+    @include transition-base(120ms);
+
+    &:hover {
+        background: var(--t-ui-secondary);
+    }
+
+    &:active {
+        background: var(--t-ui-tertiary);
+    }
+
+    &:focus-visible {
+        @include focus-ring(2px);
+    }
+}
+
+/* 槽位/报告器弹层：面板规格由 .menu 提供（208px、8px 圆角、浮层阴影），
+   这里只保留定位、间距与 180ms 浮层过渡。 */
+.scratch-popover {
+    position: absolute;
+    z-index: var(--t-z-popover);
+    top: 0.5rem;
+    right: 0.5rem;
+    gap: 0.5rem;
+    width: 13rem;
+    font-size: var(--t-font-size-sm);
+    @include transition-base(180ms);
+}
+
+.scratch-popover__title {
+    font-weight: 700;
+}
+
+.scratch-popover__row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+}
+
+/* 输入/下拉的视觉统一交给 .field__input / .field__select，这里只管弹性布局。 */
+.scratch-popover__input {
+    min-width: 0;
+    flex: 1;
+}
+
+.scratch-popover__hint {
+    color: var(--t-text-primary-transparent);
+    font-size: var(--t-font-size-sm);
+}
+
+.scratch-popover__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.25rem;
+}
+
+/* —— 触屏交互（N2-A §9.3）：全部挂在 .editor--touch 根类下，
+   开关关闭（默认/鼠标环境）时这些规则不命中，行为与现状一致。 —— */
+
+/* 工作区视口：手势由指针事件接管（单指空白平移、双指捏合平移缩放），
+   阻止浏览器原生的触摸滚动/页面缩放抢事件。 */
+.editor--touch .block-canvas__viewport {
+    touch-action: none;
+}
+
+/* 调色板：纵向原生滚动 + 惯性，滚动不外传到页面（pan-y 同时把横向手势
+   让给「拖积木出调色板」的指针判定，见 editor/touch/gestures.ts）。 */
+.editor--touch .scratch-palette {
+    touch-action: pan-y;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+}
+
+/* 长按菜单项：触屏下拉到触摸目标高度（鼠标菜单保持 27px 紧凑行高）。 */
+.editor--touch .menu--compact .menu__item {
+    height: auto;
+    min-height: var(--t-touch-target);
+}
+
+/* 悬浮撤销/重做：48px 圆钮，右下角、缩放控件左侧（互不遮挡），
+   白底 + 卡片阴影与缩放控件同一设计语言。 */
+.editor--touch .editor-touch-undo {
+    position: absolute;
+    right: 4.25rem;
+    bottom: 1.25rem;
+    z-index: var(--t-z-sticky);
+    display: flex;
+    gap: var(--t-space-sm);
+}
+
+.editor--touch .editor-touch-undo__btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--t-touch-float);
+    height: var(--t-touch-float);
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--t-ui-white);
+    box-shadow: var(--t-shadow-card);
+    cursor: pointer;
+
+    img {
+        width: 1.5rem;
+        height: 1.5rem;
+        pointer-events: none;
+    }
+
+    &:focus-visible {
+        box-shadow: var(--t-shadow-focus);
+    }
+
+    &:disabled {
+        cursor: not-allowed;
+
+        img {
+            opacity: 0.45;
+        }
+    }
+}
+
+/* 拖拽删除区：右上角 56px 热区（与 editor/touch/thresholds.ts 的
+   deleteZoneRect 同尺寸同内衬）；默认淡显，拖近高亮（焦点环同族的蓝圈）。 */
+.editor--touch .block-canvas__delete {
+    position: absolute;
+    top: 0.75rem;
+    right: 0.75rem;
+    z-index: var(--t-z-sticky);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--t-touch-delete);
+    height: var(--t-touch-delete);
+    border-radius: 50%;
+    background: var(--t-ui-white);
+    box-shadow: var(--t-shadow-card);
+    opacity: 0.7;
+    pointer-events: none;
+
+    img {
+        width: 55%;
+        height: 55%;
+    }
+}
+
+.editor--touch .block-canvas__delete--hot {
+    opacity: 1;
+    box-shadow: 0 0 0 4px var(--t-shadow-focus-color);
+}

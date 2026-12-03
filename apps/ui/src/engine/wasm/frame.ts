@@ -1,4 +1,4 @@
-// 帧协议 v1 的解码（与 `packages/core/src/frame.rs` 对应）。
+// 帧协议的解码（与 `core/src/engine/frame.rs` 对应）。
 //
 // 布局见 Rust 侧文档；这里只做顺序读，不做拷贝——目标状态是数值字段，
 // 变量值是短字符串。解码前先校验 magic/version，错版本直接报错。
@@ -9,9 +9,14 @@
 export const FRAME_MAGIC = 0x4d534654;
 
 /**
- * 支持的协议版本。
+ * 支持的协议版本（当前 v12：列表内容段 + 图章画笔命令）。
  */
-export const FRAME_VERSION = 10;
+export const FRAME_VERSION = 12;
+
+/**
+ * 旋转风格（与官方字符串一致）。
+ */
+export type RotationStyle = 'all around' | 'left-right' | "don't rotate";
 
 /**
  * 画笔状态（官方 `Scratch.pen` 的子集）。
@@ -110,7 +115,7 @@ export interface FrameTarget {
     /**
      * 旋转风格（官方字符串）。
      */
-    readonly rotationStyle: 'all around' | 'left-right' | "don't rotate";
+    readonly rotationStyle: RotationStyle;
     /**
      * 画笔状态；用第一次画笔积木前为 `null`（与官方惰性初始化一致）。
      */
@@ -118,31 +123,31 @@ export interface FrameTarget {
 }
 
 /**
- * 一条画笔绘制命令。
+ * 一条画笔绘制命令：点（落笔时的起点小圆点）。
  */
-export interface PenCommand {
+export interface DotPenCommand {
     /**
      * 类别。
      */
-    readonly kind: 'dot' | 'line' | 'clear';
+    readonly kind: 'dot';
     /**
      * 出笔的目标。
      */
     readonly targetId: string;
     /**
-     * 起点 X / Y。
+     * 圆心 X / Y。
      */
     readonly x1: number;
     /**
-     * 起点 X / Y。
+     * 圆心 Y。
      */
     readonly y1: number;
     /**
-     * 终点 X / Y。
+     * 与点重合（协议里与线段同构）。
      */
     readonly x2: number;
     /**
-     * 终点 X / Y。
+     * 与点重合。
      */
     readonly y2: number;
     /**
@@ -153,6 +158,137 @@ export interface PenCommand {
      * RGBA，各分量 0..1。
      */
     readonly color: readonly [number, number, number, number];
+}
+
+/**
+ * 一条画笔绘制命令：线段。
+ */
+export interface LinePenCommand {
+    /**
+     * 类别。
+     */
+    readonly kind: 'line';
+    /**
+     * 出笔的目标。
+     */
+    readonly targetId: string;
+    /**
+     * 起点 X / Y。
+     */
+    readonly x1: number;
+    /**
+     * 起点 Y。
+     */
+    readonly y1: number;
+    /**
+     * 终点 X / Y。
+     */
+    readonly x2: number;
+    /**
+     * 终点 Y。
+     */
+    readonly y2: number;
+    /**
+     * 笔迹粗细。
+     */
+    readonly diameter: number;
+    /**
+     * RGBA，各分量 0..1。
+     */
+    readonly color: readonly [number, number, number, number];
+}
+
+/**
+ * 一条画笔绘制命令：清空整个画笔层（图章随之消失）。
+ */
+export interface ClearPenCommand {
+    /**
+     * 类别。
+     */
+    readonly kind: 'clear';
+    /**
+     * 出笔的目标。
+     */
+    readonly targetId: string;
+}
+
+/**
+ * 一条画笔绘制命令：图章（v12）。
+ *
+ * 核心在调用瞬间抓取姿态，宿主把该造型的图片按舞台坐标与姿态栅格化进 画笔层（与笔迹同层、按调用顺序合成）。隐藏的目标也盖章（官方 `ignoreVisibility: true`）。
+ */
+export interface StampPenCommand {
+    /**
+     * 类别。
+     */
+    readonly kind: 'stamp';
+    /**
+     * 发起盖章的目标。
+     */
+    readonly targetId: string;
+    /**
+     * 盖章的舞台坐标 X。
+     */
+    readonly x: number;
+    /**
+     * 盖章的舞台坐标 Y。
+     */
+    readonly y: number;
+    /**
+     * 盖章时的造型素材键。
+     */
+    readonly costumeMd5: string;
+    /**
+     * 盖章时的方向（度）。
+     */
+    readonly direction: number;
+    /**
+     * 盖章时的大小（百分比）。
+     */
+    readonly size: number;
+    /**
+     * 盖章时的旋转风格；「左右翻转」镜像由宿主按与角色渲染相同的规则处理。
+     */
+    readonly rotationStyle: RotationStyle;
+    /**
+     * 盖章时的 ghost 效果（0..100，透明度）。
+     */
+    readonly ghost: number;
+    /**
+     * 盖章时的 brightness 效果（-100..100）。
+     */
+    readonly brightness: number;
+}
+
+/**
+ * 一条画笔绘制命令（按 `kind` 区分的判别联合）。
+ */
+export type PenCommand = DotPenCommand | LinePenCommand | ClearPenCommand | StampPenCommand;
+
+/**
+ * 一条列表快照（帧 v12，列表监视器 UI 的数据源）。
+ */
+export interface ListSnapshot {
+    /**
+     * 所属目标 ID（全局列表挂在舞台 ID 上）。
+     */
+    readonly targetId: string;
+    /**
+     * 列表 ID。
+     */
+    readonly listId: string;
+    /**
+     * 列表名。
+     */
+    readonly name: string;
+    /**
+     * 元素（逐项字符串化，与官方 `String(value)` 一致）；空表为空数组。
+     */
+    readonly items: readonly string[];
+    /**
+     * 是否因超出单帧条目上限被截断（超限列表的脏标记保留，改动后会重发）。
+     */
+    readonly truncated: boolean;
 }
 
 /**
@@ -192,6 +328,71 @@ export interface SoundCommand {
      */
     readonly fade?: 'in' | 'out';
 }
+
+/**
+ * 一条音乐命令：击打鼓（无变调、无释放包络）。
+ */
+export interface MusicDrumCommand {
+    /**
+     * 类别。
+     */
+    readonly kind: 'drum';
+    /**
+     * 发起播放的目标。
+     */
+    readonly targetId: string;
+    /**
+     * 采样键（相对 `music/` 资源根，如 `drums/1-snare`）。
+     */
+    readonly sample: string;
+    /**
+     * 音量增益 0..1（目标音量 / 100）。
+     */
+    readonly volume: number;
+    /**
+     * 积木的节拍时长（毫秒）；鼓采样按自然长度播完。
+     */
+    readonly durationMs: number;
+}
+
+/**
+ * 一条音乐命令：演奏音符（当前乐器选样 + 变调 + 释放包络）。
+ */
+export interface MusicNoteCommand {
+    /**
+     * 类别。
+     */
+    readonly kind: 'note';
+    /**
+     * 发起播放的目标。
+     */
+    readonly targetId: string;
+    /**
+     * 采样键（相对 `music/` 资源根，如 `instruments/1-piano/60`）。
+     */
+    readonly sample: string;
+    /**
+     * 变调比（`AudioBufferSourceNode.playbackRate`）。
+     */
+    readonly playbackRate: number;
+    /**
+     * 音量增益 0..1（目标音量 / 100）。
+     */
+    readonly volume: number;
+    /**
+     * 发声时长（毫秒，不含释放包络）。
+     */
+    readonly durationMs: number;
+    /**
+     * 释放包络时长（毫秒；从发声结束处线性降到 0.0001）。
+     */
+    readonly releaseMs: number;
+}
+
+/**
+ * 一条音乐命令（按 `kind` 区分）。
+ */
+export type MusicCommand = MusicDrumCommand | MusicNoteCommand;
 
 /**
  * 一条运行中的线程。
@@ -239,6 +440,22 @@ export interface Frame {
      * 本拍的声音命令（按顺序交给音频引擎）。
      */
     readonly sounds: readonly SoundCommand[];
+    /**
+     * 本拍的音乐命令（v11 独立段；与「停止所有声音」无交叉）。
+     */
+    readonly music: readonly MusicCommand[];
+    /**
+     * 当前演奏速度（bpm）。
+     */
+    readonly tempo: number;
+    /**
+     * 本帧是否为全量列表快照（工程加载后 / 绿旗后的首帧）。
+     */
+    readonly listsFull: boolean;
+    /**
+     * 本帧带下来的列表：全量帧包含所有列表（含空表），增量帧只含被改过的。
+     */
+    readonly lists: readonly ListSnapshot[];
     /**
      * 运行中的线程（含正在执行的块）。
      */
@@ -313,7 +530,7 @@ export const decodeFrame = (bytes: Uint8Array): Frame => {
             readString(); // 变量名：值与名字都在 sb3 里，这里只用 ID 建索引
             variables[variableId] = readString();
         }
-        readU32(); // 列表数量：R4 后半段再给内容
+        readU32(); // 列表数量：内容在帧尾 v12 列表段（按脏标记增量下发）
         const layer = readU32();
         const rotation = readU32();
         const penFlags = readU32();
@@ -364,14 +581,51 @@ export const decodeFrame = (bytes: Uint8Array): Frame => {
     for (let index = 0; index < commandCount; index += 1) {
         const kindCode = readU32();
         const targetId = readString();
+        if (kindCode === 3) {
+            // Stamp（v12）：盖章位置走公共字段 x1/y1，其余公共字段为 0；
+            // 姿态字段在公共字段之后。
+            const x = readF64();
+            const y = readF64();
+            readF64(); // x2 / y2 / diameter / color：Stamp 不使用
+            readF64();
+            readF64();
+            readF64();
+            readF64();
+            readF64();
+            readF64();
+            const costumeMd5 = readString();
+            const direction = readF64();
+            const size = readF64();
+            const rotation = readU32();
+            const ghost = readF64();
+            const brightness = readF64();
+            commands.push({
+                kind: 'stamp',
+                targetId,
+                x,
+                y,
+                costumeMd5,
+                direction,
+                size,
+                rotationStyle:
+                    rotation === 1 ? 'left-right' : rotation === 2 ? "don't rotate" : 'all around',
+                ghost,
+                brightness
+            });
+            continue;
+        }
         const x1 = readF64();
         const y1 = readF64();
         const x2 = readF64();
         const y2 = readF64();
         const diameter = readF64();
         const color = [readF64(), readF64(), readF64(), readF64()] as const;
+        if (kindCode === 2) {
+            commands.push({kind: 'clear', targetId});
+            continue;
+        }
         commands.push({
-            kind: kindCode === 0 ? 'dot' : kindCode === 1 ? 'line' : 'clear',
+            kind: kindCode === 1 ? 'line' : 'dot',
             targetId,
             x1,
             y1,
@@ -412,5 +666,62 @@ export const decodeFrame = (bytes: Uint8Array): Frame => {
             pan
         });
     }
-    return {version, threadCount, targets, commands, sounds, threads};
+    // 音乐命令段（v11）：按 kind 决定后面的 f64 个数。
+    const musicCount = readU32();
+    const music: MusicCommand[] = [];
+    for (let index = 0; index < musicCount; index += 1) {
+        const kindCode = readU32();
+        const targetId = readString();
+        const sample = readString();
+        if (kindCode === 0) {
+            const volume = readF64();
+            const durationMs = readF64();
+            music.push({kind: 'drum', targetId, sample, volume, durationMs});
+        } else {
+            const playbackRate = readF64();
+            const volume = readF64();
+            const durationMs = readF64();
+            const releaseMs = readF64();
+            music.push({
+                kind: 'note',
+                targetId,
+                sample,
+                playbackRate,
+                volume,
+                durationMs,
+                releaseMs
+            });
+        }
+    }
+    // 帧尾：当前演奏速度（bpm）。
+    const tempo = readF64();
+    // 列表内容段（v12，追加在 tempo 之后）：全量帧输出所有列表（含空表），
+    // 增量帧只输出本拍改过的列表。
+    const listsFull = readU32() === 1;
+    const listCount = readU32();
+    const lists: ListSnapshot[] = [];
+    for (let index = 0; index < listCount; index += 1) {
+        const targetId = readString();
+        const listId = readString();
+        const name = readString();
+        const itemCount = readU32();
+        const items: string[] = [];
+        for (let item = 0; item < itemCount; item += 1) {
+            items.push(readString());
+        }
+        const truncated = readU32() === 1;
+        lists.push({targetId, listId, name, items, truncated});
+    }
+    return {
+        version,
+        threadCount,
+        targets,
+        commands,
+        sounds,
+        music,
+        tempo,
+        listsFull,
+        lists,
+        threads
+    };
 };

@@ -1,0 +1,26 @@
+/* 基础元素：盒模型、html/body/#app 的最小高度与页面底色。
+   来源：styles.css 顶部基础段（原第 3–25 行）。 */
+
+* {
+    box-sizing: border-box;
+}
+
+html {
+    margin: 0;
+    min-height: 100vh;
+    min-height: 100dvh;
+}
+
+body {
+    margin: 0;
+    min-height: 100vh;
+    min-height: 100dvh;
+    font-family: var(--t-font-family);
+    color: var(--t-text-primary);
+    background: var(--t-ui-primary);
+}
+
+#app {
+    min-height: 100vh;
+    min-height: 100dvh;
+}

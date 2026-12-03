@@ -83,6 +83,16 @@ export const UNDO_LIMIT = 12;
 export const PITCH_RATIO = 1.259_921_049_894_873_2;
 
 /**
+ * 官方 RMS 分块大小（`audio-util.js` `computeChunkedRMS`）。
+ */
+export const RMS_CHUNK = 1024;
+
+/**
+ * 官方 RMS 缩放（`computeRMS` 默认 scaling）。
+ */
+export const RMS_SCALING = 0.55;
+
+/**
  * 声音编辑状态机。
  *
  * 持有选区、播放头与撤销栈；剪贴板是会话级（跨声音复用）。采样 拼接/裁剪在这里做纯数组运算，效果 DSP 交给 wasm。
@@ -379,7 +389,7 @@ const spliceFrames = (
 };
 
 /**
- * 秒数格式化成 m:ss（原型与官方时长文案）。
+ * 秒数格式化成 m:ss（录制弹窗的计时钟面）。
  *
  * @param seconds - 秒。
  * @returns M:ss 字符串。
@@ -390,4 +400,87 @@ export const formatDuration = (seconds: number): string => {
     }
     const total = Math.round(seconds);
     return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+};
+
+/**
+ * 秒数格式化成三位小数（master `sound-tab.jsx` 卡片 details 口径：0.883）。
+ *
+ * @param seconds - 秒。
+ * @returns 三位小数秒字符串；非法值回退 `0.000`。
+ */
+export const formatSoundDetails = (seconds: number): string => {
+    if (!Number.isFinite(seconds) || seconds < 0) {
+        return '0.000';
+    }
+    return seconds.toFixed(3);
+};
+
+/**
+ * 按官方 `computeChunkedRMS` 算波形轮廓电平（每 RMS_CHUNK 帧一块；多声道并进同一 RMS）。
+ *
+ * @param buffer - 声音缓冲。
+ * @returns 每块电平 `sqrt(rms / 0.55)`；可大于 1，渲染时被 SVG 视口裁剪（与官方一致）。
+ */
+export const computeWaveLevels = (buffer: SoundBuffer): number[] => {
+    const channels = Math.max(1, buffer.channels);
+    const frames = buffer.samples.length / channels;
+    const levels: number[] = [];
+    for (let start = 0; start < frames; start += RMS_CHUNK) {
+        const end = Math.min(frames, start + RMS_CHUNK);
+        let sum = 0;
+        let count = 0;
+        for (let frame = start; frame < end; frame += 1) {
+            for (let channel = 0; channel < channels; channel += 1) {
+                const sample = buffer.samples[frame * channels + channel] ?? 0;
+                sum += sample * sample;
+                count += 1;
+            }
+        }
+        if (count > 0) {
+            // 官方公式：sqrt(rms / 0.55)。
+            levels.push(Math.sqrt(Math.sqrt(sum / count) / RMS_SCALING));
+        }
+    }
+    return levels;
+};
+
+/**
+ * 波形填充路径（官方 `waveform.jsx`：上下两半周的贝塞尔闭合轮廓）。
+ *
+ * 电平先按官方 takeEveryN 抽稀到视口宽以内，再正向映射上半周、反向映射负半周； 电平 > 1 的部分超出视口被 SVG 裁剪（与官方行为一致）。
+ *
+ * @param levels - 分块电平（computeWaveLevels 的输出）。
+ * @param width - SVG 视口宽（官方 Waveform 的 width）。
+ * @param height - SVG 视口高（官方 Waveform 的 height）。
+ * @returns SVG path 的 `d` 属性；无电平返回空串。
+ */
+export const buildWavePath = (levels: number[], width: number, height: number): string => {
+    if (levels.length === 0) {
+        return '';
+    }
+    // 官方抽稀：点数不超过像素宽，避免浏览器合成爆炸。
+    const takeEveryN = Math.ceil(levels.length / width);
+    const filtered =
+        takeEveryN === 1 ? levels.slice() : levels.filter((_, i) => i % takeEveryN === 0);
+    // 至少两点才能渲染轮廓。
+    if (filtered.length === 1) {
+        filtered.push(filtered[0] as number);
+    }
+    const maxIndex = filtered.length - 1;
+    const points: Array<[number, number]> = [
+        ...filtered.map((v, i): [number, number] => [width * (i / maxIndex), (height * v) / 2]),
+        // 下半周：同一批点反向取负（官方在原数组上 reverse 后二次映射）。
+        ...filtered
+            .slice()
+            .reverse()
+            .map((v, i): [number, number] => [width * (1 - i / maxIndex), (-height * v) / 2])
+    ];
+    // 官方 path：`M0 0` 后逐点 `Q 控制点 中点`，末尾回到起点闭合。
+    let path = 'M0 0';
+    for (let i = 0; i < points.length; i += 1) {
+        const [x, y] = points[i] as [number, number];
+        const next = points[(i + 1) % points.length] as [number, number];
+        path += ` Q${x} ${y} ${(x + next[0]) / 2} ${(y + next[1]) / 2}`;
+    }
+    return `${path} Z`;
 };

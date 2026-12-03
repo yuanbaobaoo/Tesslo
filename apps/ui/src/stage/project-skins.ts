@@ -1,7 +1,8 @@
 // 造型皮肤：把项目里的 `md5.ext` 解析成可绘制的图片与几何信息。
 //
 // 渲染器只认 `md5ext`（帧协议如此），素材字节的解析在主线程做一次并缓存：
-// SVG / PNG / JPG 统一走 `Image`，由浏览器完成解码。
+// 位图走 `Image` 浏览器解码；SVG 优先走 Rust 栅格化（resvg），含 <text> 的
+// SVG 回退浏览器解码（core 栅格化器未启用 resvg text 特性，文字会被丢弃）。
 
 import {mimeOf, type AssetCache} from './assets.ts';
 
@@ -187,7 +188,7 @@ export class ProjectSkins {
         let image: HTMLImageElement | HTMLCanvasElement;
         let width: number;
         let height: number;
-        if (svg && rasterizeSvg !== undefined) {
+        if (svg && rasterizeSvg !== undefined && !svgHasTextElements(bytes)) {
             // 优先用 SVG 固有尺寸，失败再按旋转中心的两倍估算。
             const measured = measureSvg?.(new Uint8Array(bytes)) ?? null;
             width = Math.max(
@@ -278,4 +279,46 @@ export class ProjectSkins {
     failed(): readonly string[] {
         return this.failures;
     }
+}
+
+/**
+ * SVG 是否携带 <text> 文本元素（含文本的造型走浏览器解码：core 栅格化器 未启用 resvg text 特性，<text> 会被静默丢弃导致舞台文字不可见）。
+ *
+ * @param bytes - SVG 素材字节。
+ * @returns 含 `<text` 开标签为真（XML 属性值里不会出现未转义的该序列）。
+ */
+export function svgHasTextElements(bytes: ArrayBuffer): boolean {
+    return new TextDecoder().decode(new Uint8Array(bytes)).includes('<text');
+}
+
+/**
+ * 覆盖条目需要写入的旋转中心字段（矢量导出按内容 bbox 裁剪了 viewBox， 中心必须随导出载荷一起更新；仍沿用旧值的舞台锚点与画板重进位置都会错位）。
+ *
+ * @param entry - 目标造型条目（按素材键校验归属）。
+ * @param assetMd5ext - 本次覆盖的素材键。
+ * @param rotationCenterX - 导出载荷的中心 X；缺省沿用条目旧值。
+ * @param rotationCenterY - 导出载荷的中心 Y；缺省沿用条目旧值。
+ * @returns 需写入的字段对；条目不属于该素材或载荷完全未提供中心时返回 null。
+ */
+export function rotationCenterUpdate(
+    entry: {
+        readonly md5ext?: unknown;
+        readonly rotationCenterX?: unknown;
+        readonly rotationCenterY?: unknown;
+    },
+    assetMd5ext: string,
+    rotationCenterX?: number,
+    rotationCenterY?: number
+): {rotationCenterX: number; rotationCenterY: number} | null {
+    if (entry.md5ext !== assetMd5ext) {
+        return null;
+    }
+    if (rotationCenterX === undefined && rotationCenterY === undefined) {
+        return null;
+    }
+    // 载荷只给了一侧时另一侧沿用条目旧值，避免把缺省中心写成 0。
+    return {
+        rotationCenterX: rotationCenterX ?? Number(entry.rotationCenterX ?? 0),
+        rotationCenterY: rotationCenterY ?? Number(entry.rotationCenterY ?? 0)
+    };
 }

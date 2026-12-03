@@ -14,6 +14,10 @@ export interface LibraryCostume {
     readonly bitmapResolution: number;
     readonly rotationCenterX: number;
     readonly rotationCenterY: number;
+    /**
+     * 分类标签（master 库清单的 tags，供 chips 筛选与搜索匹配）。
+     */
+    readonly tags?: readonly string[];
 }
 
 /**
@@ -26,6 +30,10 @@ export interface LibrarySound {
     readonly dataFormat: string;
     readonly rate: number;
     readonly sampleCount: number;
+    /**
+     * 分类标签（master 库清单的 tags，供 chips 筛选与搜索匹配）。
+     */
+    readonly tags?: readonly string[];
 }
 
 /**
@@ -33,6 +41,10 @@ export interface LibrarySound {
  */
 export interface LibrarySprite {
     readonly name: string;
+    /**
+     * 分类标签（master spriteTags 的全集，chips 只展示其子集）。
+     */
+    readonly tags?: readonly string[];
     readonly costumes: readonly LibraryCostume[];
     readonly sounds: readonly LibrarySound[];
 }

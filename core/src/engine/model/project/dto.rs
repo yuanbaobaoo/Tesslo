@@ -36,6 +36,9 @@ pub(crate) struct TargetDto {
     pub(crate) volume: f64,
     #[serde(default)]
     pub(crate) layer_order: usize,
+    /// 舞台 tempo（bpm）；官方存舞台目标上，缺省 60。
+    #[serde(default = "default_tempo")]
+    pub(crate) tempo: f64,
     #[serde(default)]
     pub(crate) rotation_style: String,
     #[serde(default)]

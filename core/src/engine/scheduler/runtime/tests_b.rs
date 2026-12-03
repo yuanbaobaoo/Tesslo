@@ -465,3 +465,60 @@ pub(crate) fn pen_extension_emits_stroke_commands() {
         "落笔移动后应产生画笔命令"
     );
 }
+
+#[test]
+pub(crate) fn pen_stamp_emits_one_command_per_call_and_clear_clears_the_layer() {
+    let json = r#"{
+          "extensions": ["pen"],
+          "targets": [
+            {"isStage": true, "name": "Stage", "id": "stage", "variables": {},
+             "lists": {}, "blocks": {}, "currentCostume": 0, "volume": 100, "layerOrder": 0},
+            {"isStage": false, "name": "Sprite1", "id": "sprite1", "variables": {},
+             "lists": {}, "x": 0, "y": 0, "direction": 90, "size": 100, "visible": true,
+             "currentCostume": 0, "volume": 100, "layerOrder": 1,
+             "costumes": [{"name": "a", "md5ext": "a.svg", "rotationCenterX": 50,
+                            "rotationCenterY": 50, "bitmapResolution": 1}],
+             "blocks": {
+               "hat": {"opcode": "event_whenflagclicked", "next": "stamp", "parent": null,
+                        "inputs": {}, "fields": {}, "topLevel": true},
+               "stamp": {"opcode": "pen_stamp", "next": null, "parent": "hat",
+                          "inputs": {}, "fields": {}}
+             }}
+          ]
+        }"#;
+    let project = Project::from_json_str(json).expect("项目应当可解析");
+    let mut runtime = Runtime::new(project, true, Box::new(OnePassClock::default()));
+    runtime.green_flag();
+    runtime.tick();
+    assert_eq!(runtime.flags.pen_commands.len(), 1, "盖章一拍只产一条命令");
+    assert_eq!(
+        runtime.flags.pen_commands[0].kind,
+        crate::engine::primitives::PenCommandKind::Stamp
+    );
+    // 图章画进宿主画笔层后跨拍保留；下一拍核心不再重复产出命令。
+    runtime.tick();
+    assert!(runtime.flags.pen_commands.is_empty(), "下一拍不应重复盖章");
+
+    let clear_json = json.replace(
+        "\"stamp\": {\"opcode\": \"pen_stamp\", \"next\": null",
+        "\"stamp\": {\"opcode\": \"pen_stamp\", \"next\": \"clear\"",
+    );
+    let clear_json = clear_json.replace(
+        "\"stamp\": {\"opcode\": \"pen_stamp\", \"next\": \"clear\", \"parent\": \"hat\",\n                          \"inputs\": {}, \"fields\": {}}",
+        "\"stamp\": {\"opcode\": \"pen_stamp\", \"next\": \"clear\", \"parent\": \"hat\",\n                          \"inputs\": {}, \"fields\": {}},\n               \"clear\": {\"opcode\": \"pen_clear\", \"next\": null, \"parent\": \"stamp\",\n                          \"inputs\": {}, \"fields\": {}}",
+    );
+    let project = Project::from_json_str(&clear_json).expect("清空项目应当可解析");
+    let mut runtime = Runtime::new(project, true, Box::new(OnePassClock::default()));
+    runtime.green_flag();
+    runtime.tick();
+    // 全部擦除：宿主按 Clear 命令清整层，图章随层消失（不再有独立快照表）。
+    assert_eq!(runtime.flags.pen_commands.len(), 2);
+    assert_eq!(
+        runtime.flags.pen_commands[0].kind,
+        crate::engine::primitives::PenCommandKind::Stamp
+    );
+    assert_eq!(
+        runtime.flags.pen_commands[1].kind,
+        crate::engine::primitives::PenCommandKind::Clear
+    );
+}

@@ -1,0 +1,25 @@
+/* —— 调色板拖出（M3-BC）——
+   拖影跟随指针、按工作区缩放渲染，投影用 master 的拖拽 drop-shadow（--t-shadow-drag，
+   scratch-blocks 拖拽层 blocklyBlockDragSurface 同款发光）。 */
+
+.palette-drag-ghost {
+    position: fixed;
+    z-index: var(--t-z-popover);
+    pointer-events: none;
+    transform-origin: 0 0;
+    filter: var(--t-shadow-drag);
+}
+
+/* 数据胶囊等无预览条目的拖影：橙色圆角胶囊（同 scratch-palette__pill 口径）。 */
+.palette-drag-ghost__pill {
+    display: inline-flex;
+    align-items: center;
+    min-height: 1.5625rem;
+    padding: 0 0.625rem;
+    border-radius: 0.5rem;
+    background: var(--t-block-variables);
+    color: var(--t-block-text);
+    font-size: 0.675rem;
+    font-weight: 500;
+    white-space: nowrap;
+}

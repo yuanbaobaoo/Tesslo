@@ -1,0 +1,51 @@
+/* 关于弹层（作品库与编辑器导航条共用），M1-B 起由 AboutDialog 组件承载。 */
+
+/* 关于弹层（M0 5B）：400px 面板内的品牌区排版；字号只用令牌，
+   链接统一主色；底部署名与正文用细分隔线区分。 */
+.about-dialog {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--t-space);
+    padding: var(--t-space-lg) var(--t-space-lg) var(--t-space-md);
+    text-align: center;
+}
+
+.about-dialog__logo {
+    display: block;
+    width: 12rem;
+    max-width: 80%;
+    height: auto;
+    margin: var(--t-space-sm) 0 var(--t-space-lg);
+}
+
+.about-dialog__lead {
+    margin: 0;
+    font-size: var(--t-font-size-lg);
+    line-height: 1.5;
+}
+
+.about-dialog__meta {
+    margin: 0;
+    color: var(--t-text-secondary);
+    font-size: var(--t-font-size-md);
+    line-height: 1.5;
+}
+
+.about-dialog__host {
+    font-size: var(--t-font-size-sm);
+}
+
+.about-dialog__footer {
+    width: 100%;
+    margin: 0;
+    padding-top: var(--t-space-md);
+    border-top: 1px solid var(--t-ui-black-transparent-10);
+    color: var(--t-text-secondary);
+    font-size: var(--t-font-size-sm);
+    text-align: left;
+}
+
+.about-dialog a {
+    color: var(--t-motion-primary);
+}

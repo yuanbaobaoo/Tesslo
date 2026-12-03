@@ -239,6 +239,145 @@ pub extern "C" fn tesslo_paint_height() -> u32 {
     PAINT_CANVAS.with(|slot| slot.borrow().as_ref().map_or(0, |canvas| canvas.height()))
 }
 
+/// 水平翻转画板（调用方先调 mark 记撤销快照）。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_paint_flip_horizontal() {
+    PAINT_CANVAS.with(|slot| {
+        if let Some(canvas) = slot.borrow_mut().as_mut() {
+            canvas.flip_x();
+        }
+    });
+}
+
+/// 垂直翻转画板（调用方先调 mark 记撤销快照）。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_paint_flip_vertical() {
+    PAINT_CANVAS.with(|slot| {
+        if let Some(canvas) = slot.borrow_mut().as_mut() {
+            canvas.flip_y();
+        }
+    });
+}
+
+/// 描边矩形（位图「轮廓」矩形）。
+///
+/// @param x - 左上 X。
+/// @param y - 左上 Y。
+/// @param width - 宽。
+/// @param height - 高。
+/// @param stroke - 边宽（像素）。
+/// @param color - 0xRRGGBBAA。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_paint_rect_outline(
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    stroke: f32,
+    color: u32,
+) {
+    PAINT_CANVAS.with(|slot| {
+        if let Some(canvas) = slot.borrow_mut().as_mut() {
+            canvas.rect_outline(x, y, width, height, stroke, paint_rgba(color));
+        }
+    });
+}
+
+/// 描边椭圆（位图「轮廓」圆）。
+///
+/// @param cx - 圆心 X。
+/// @param cy - 圆心 Y。
+/// @param rx - 横向半径。
+/// @param ry - 纵向半径。
+/// @param stroke - 边宽（像素）。
+/// @param color - 0xRRGGBBAA。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_paint_ellipse_outline(
+    cx: f32,
+    cy: f32,
+    rx: f32,
+    ry: f32,
+    stroke: f32,
+    color: u32,
+) {
+    PAINT_CANVAS.with(|slot| {
+        if let Some(canvas) = slot.borrow_mut().as_mut() {
+            canvas.ellipse_outline(cx, cy, rx, ry, stroke, paint_rgba(color));
+        }
+    });
+}
+
+/// 把一块 RGBA 像素按 source-over 贴进画板（浮动选区落定 / 粘贴）。
+///
+/// # Safety
+///
+/// `pointer` 必须指向至少 `length` 字节的有效 wasm 线性内存，且
+/// `length == width*height*4`。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tesslo_paint_paste_region(
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+    pointer: *const u8,
+    length: usize,
+) -> i32 {
+    if pointer.is_null() {
+        return -1;
+    }
+    // SAFETY: 调用方保证 [pointer, pointer+length) 在 wasm 线性内存内。
+    let bytes = unsafe { std::slice::from_raw_parts(pointer, length) };
+    PAINT_CANVAS.with(|slot| {
+        let mut borrowed = slot.borrow_mut();
+        match borrowed.as_mut() {
+            Some(canvas) => {
+                if canvas.paste_region(x, y, width, height, bytes) {
+                    0
+                } else {
+                    -1
+                }
+            }
+            None => -1,
+        }
+    })
+}
+
+/// 读一块区域的 RGBA 像素副本到 wasm 内存（选区复制）。
+///
+/// 越界像素按透明返回；无画板返回 -1，成功返回 0。
+///
+/// # Safety
+///
+/// `pointer` 必须指向至少 `length` 字节的有效 wasm 线性内存，且
+/// `length == width*height*4`。
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tesslo_paint_get_region(
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+    pointer: *mut u8,
+    length: usize,
+) -> i32 {
+    if pointer.is_null() || length != (width * height) as usize * 4 {
+        return -1;
+    }
+    let Some(region) = PAINT_CANVAS.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .map(|canvas| canvas.region_pixels(x, y, width, height))
+    }) else {
+        return -1;
+    };
+    if region.len() != length {
+        return -1;
+    }
+    // SAFETY: 调用方保证 [pointer, pointer+length) 可写且在 wasm 线性内存内。
+    let target = unsafe { std::slice::from_raw_parts_mut(pointer, length) };
+    target.copy_from_slice(&region);
+    0
+}
+
 #[cfg(test)]
 mod paint_tests {
     use super::*;
@@ -289,5 +428,58 @@ mod paint_tests {
         assert_eq!(tesslo_paint_pixel(4, 3), 0xff0000ff, "像素已平移");
         tesslo_paint_erase_region(3, 2, 3, 2);
         assert_eq!(tesslo_paint_pixel(4, 3), 0, "区域已擦除");
+    }
+
+    #[test]
+    fn paint_abi_flip_and_outline() {
+        tesslo_paint_new(4, 2);
+        tesslo_paint_rect(0.0, 0.0, 1.0, 1.0, 0xff0000ff);
+        tesslo_paint_flip_horizontal();
+        assert_eq!(tesslo_paint_pixel(3, 0), 0xff0000ff, "水平翻转后红色在右端");
+        tesslo_paint_flip_vertical();
+        assert_eq!(tesslo_paint_pixel(3, 1), 0xff0000ff, "垂直翻转换行");
+        tesslo_paint_new(8, 8);
+        tesslo_paint_rect_outline(1.0, 1.0, 6.0, 6.0, 2.0, 0x00ff00ff);
+        assert_eq!(tesslo_paint_pixel(1, 1), 0x00ff00ff, "描边矩形角在边框上");
+        assert_eq!(tesslo_paint_pixel(3, 3), 0, "描边矩形内部透明");
+        tesslo_paint_ellipse_outline(4.0, 4.0, 3.0, 3.0, 1.5, 0xff00ffff);
+        assert_eq!(tesslo_paint_pixel(4, 1), 0xff00ffff, "描边圆环顶部有像素");
+        assert_eq!(tesslo_paint_pixel(4, 4), 0, "圆心透明");
+    }
+
+    #[test]
+    fn paint_abi_paste_and_get_region() {
+        tesslo_paint_new(4, 2);
+        tesslo_paint_rect(0.0, 0.0, 4.0, 2.0, 0x0000ffff);
+        // 取一块 1x1 区域，翻成红色再贴回另一个位置。
+        let mut patch = [0u8; 4];
+        let base = tesslo_paint_pixels();
+        // SAFETY: 画板线程本地持有，pixels 指针有效。
+        let pixels = unsafe { std::slice::from_raw_parts(base, 4 * 2 * 4) };
+        patch.copy_from_slice(&pixels[0..4]);
+        patch[0] = 255;
+        patch[1] = 0;
+        let written = patch;
+        // SAFETY: 测试进程内直接传栈指针，等价 wasm 内存约定。
+        let code = unsafe { tesslo_paint_paste_region(2, 1, 1, 1, written.as_ptr(), 4) };
+        assert_eq!(code, 0, "粘贴成功");
+        // 蓝像素改红通道后是品红。
+        assert_eq!(tesslo_paint_pixel(2, 1), 0xff00ffff, "贴图落位");
+        // get_region 越界补透明。
+        let mut buffer = [7u8; 16];
+        // SAFETY: 同上，4x1 区域 16 字节。
+        let code = unsafe { tesslo_paint_get_region(-1, 0, 4, 1, buffer.as_mut_ptr(), 16) };
+        assert_eq!(code, 0);
+        assert_eq!(&buffer[0..4], &[0, 0, 0, 0], "越界像素透明");
+        // 长度不匹配失败。
+        // SAFETY: 指针非空即可，长度校验先于解引用。
+        let code = unsafe { tesslo_paint_get_region(0, 0, 2, 2, buffer.as_mut_ptr(), 4) };
+        assert_eq!(code, -1);
+        // 无画板返回 -1。
+        tesslo_paint_clear();
+        tesslo_paint_new(1, 1);
+        // SAFETY: 常规调用。
+        let code = unsafe { tesslo_paint_paste_region(0, 0, 4, 4, written.as_ptr(), 4) };
+        assert_eq!(code, -1, "长度不匹配拒绝");
     }
 }

@@ -1,0 +1,265 @@
+/* 积木画布容器、拖放提示、选中框、插入线、缩放控件与注释便签。
+   来源：styles.css 原第 123–180 行（迁移时保持原顺序）；M3-A 增补缩放/菜单/注释。 */
+
+/* —— 积木画布 —— */
+
+/* 积木/画布内禁止长按选字与系统菜单，避免触摸拖拽被当成文本选择。 */
+.block-canvas {
+    position: relative;
+    height: min(60vh, 40rem);
+    border-radius: var(--t-radius-lg);
+    background-color: var(--t-ui-tertiary);
+    background-image: radial-gradient(var(--t-ui-black-transparent-10) 1px, transparent 1px);
+    /* 点阵间距：内在 40 × 默认缩放 0.675 ≈ 27px（真机 ≈26.6px）；
+       运行时由组件按缩放级别覆盖。 */
+    background-size: 27px 27px;
+    box-shadow: var(--t-shadow-card);
+    outline: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+}
+
+/* 滚动视口：平移与缩放都作用在这层；背景留在根节点上。 */
+.block-canvas__viewport {
+    overflow: auto;
+    width: 100%;
+    height: 100%;
+    padding: var(--t-space);
+}
+
+/* 内容层（SVG + 注释层）的定位原点；尺寸由组件按缩放绑定。 */
+.block-canvas__content {
+    position: relative;
+}
+
+.block-canvas svg {
+    display: block;
+    cursor: grab;
+}
+
+/* 块文字字重 500（css.ts .blocklyText font-weight: 500）。 */
+.block-canvas text {
+    font-family: var(--t-font-family);
+    font-weight: 500;
+    user-select: none;
+}
+
+/* —— 积木画布状态 —— */
+
+.block-canvas svg:active {
+    cursor: grabbing;
+}
+
+/* —— 缩放三钮：36px 圆钮、距右下边缘 20px，+/− 间 4px、重置前 12px
+   （master scratch_zoom_controls 的 SIZE/MARGIN/SPACING 常量）。 —— */
+
+.block-canvas__zoom {
+    position: absolute;
+    right: 1.25rem;
+    bottom: 1.25rem;
+    z-index: var(--t-z-sticky);
+    display: flex;
+    flex-direction: column;
+    gap: var(--t-space-sm);
+    align-items: center;
+}
+
+.block-canvas__zoom-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+
+    img {
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+    }
+
+    &:focus-visible {
+        border-radius: 50%;
+        outline: none;
+        box-shadow: var(--t-shadow-focus);
+    }
+
+    &:disabled {
+        cursor: not-allowed;
+
+        img {
+            opacity: 0.45;
+        }
+    }
+}
+
+/* 重置钮与上面两钮拉开间距（master LARGE_SPACING = 12）。 */
+.block-canvas__zoom-btn--reset {
+    margin-top: var(--t-space-md);
+}
+
+/* 拖拽吸附发光：追加/嵌套用黄（stackGlow #FFF200 size 4），替换用白
+   （master renderer 覆盖 replacementGlow 为白、size 2）；模糊用屏幕像素。 */
+.block-canvas__glow {
+    fill: var(--t-block-glow-stack);
+    filter: blur(4px);
+    pointer-events: none;
+}
+
+.block-canvas__glow--replacement {
+    fill: var(--t-block-glow-replacement);
+    filter: blur(2px);
+}
+
+/* 插入标记剪影：黑 20%（colours.ts insertionMarker + opacity 0.2）。 */
+.block-canvas__insertion {
+    fill: var(--t-block-insertion);
+    pointer-events: none;
+}
+
+/* —— 注释便签（M3-A 最小闭环；颜色见 _tokens.scss 的 --t-comment-*） ——
+   规格：scratch-blocks css.ts 的 scratchComment 系列——
+   本体 #fef49c、边框 #bca903 1px、头栏黑色 10% 叠加、圆角 4px。 */
+
+.block-canvas__comment {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--t-comment-border);
+    border-radius: var(--t-radius);
+    background: var(--t-comment-body);
+}
+
+/* 头栏：可拖动；左折叠钮、右删除钮。 */
+.block-canvas__comment-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    height: 1.5rem;
+    padding: 0 var(--t-space-sm);
+    border-radius: var(--t-radius) var(--t-radius) 0 0;
+    background: var(--t-comment-bar);
+    cursor: grab;
+}
+
+.block-canvas__comment-bar:active {
+    cursor: grabbing;
+}
+
+.block-canvas__comment-fold,
+.block-canvas__comment-delete {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.25rem;
+    height: 1.25rem;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+
+    &:focus-visible {
+        border-radius: var(--t-radius);
+        outline: none;
+        box-shadow: var(--t-shadow-focus);
+    }
+}
+
+/* 折叠钮：Blockly dropdown-arrow（12.7×8.8）。 */
+.block-canvas__comment-fold img {
+    width: 0.75rem;
+    height: 0.5rem;
+}
+
+/* 删除钮：master delete-x.svg。 */
+.block-canvas__comment-delete img {
+    width: 1rem;
+    height: 1rem;
+}
+
+/* 折叠态：只留顶栏小气泡（高度由内容撑起，宽度取 COMMENT_MINIMIZED_WIDTH）。 */
+.block-canvas__comment--min {
+    height: auto;
+
+    .block-canvas__comment-bar {
+        border-radius: var(--t-radius);
+    }
+}
+
+/* 折叠钮图标旋转 180° 表示已折叠（master blocklyCollapsed .blocklyFoldoutIcon）。 */
+.block-canvas__comment--min .block-canvas__comment-fold img {
+    transform: rotate(180deg);
+}
+
+/* 右下缩放手柄：透明命中区 + 斜刻线（scratch-blocks scratchCommentResizeSE）。 */
+.block-canvas__comment-handle {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 1rem;
+    height: 1rem;
+    cursor: se-resize;
+    background: linear-gradient(
+        135deg,
+        transparent 0 50%,
+        var(--t-comment-border) 50% calc(50% + 1px),
+        transparent calc(50% + 1px) 65%,
+        var(--t-comment-border) 65% calc(65% + 1px),
+        transparent calc(65% + 1px) 80%,
+        var(--t-comment-border) 80% calc(80% + 1px),
+        transparent calc(80% + 1px)
+    );
+}
+
+/* 文本区：占位文案斜体半透明（scratch-blocks ::placeholder）。 */
+.block-canvas__comment-text {
+    flex: 1;
+    min-height: 0;
+    padding: var(--t-space-sm);
+    border: 0;
+    background: transparent;
+    color: var(--t-text-primary);
+    font-family: inherit;
+    font-size: var(--t-font-size-sm);
+    line-height: 1.4;
+    resize: none;
+    user-select: text;
+    -webkit-user-select: text;
+
+    &::placeholder {
+        color: var(--t-comment-placeholder);
+        font-style: italic;
+    }
+
+    &:focus-visible {
+        outline: none;
+    }
+}
+
+/* —— 高对比 blocks-media 图标变体：master colorModeMap.high-contrast
+   的 blocksMediaFolder 把折叠/删除/缩放/吸管等图标换成黑描边版本；
+   这里用 content 换图实现同样的变体切换，不改模板与取色逻辑。 —— */
+[data-theme='high-contrast'] .block-canvas__comment-fold img {
+    content: url('/icons/high-contrast/dropdown-arrow.svg');
+}
+
+[data-theme='high-contrast'] .block-canvas__comment-delete img {
+    content: url('/icons/high-contrast/delete-x.svg');
+}
+
+[data-theme='high-contrast'] .block-canvas__zoom-btn img[src$='zoom-in.svg'] {
+    content: url('/icons/high-contrast/zoom-in.svg');
+}
+
+[data-theme='high-contrast'] .block-canvas__zoom-btn img[src$='zoom-out.svg'] {
+    content: url('/icons/high-contrast/zoom-out.svg');
+}
+
+[data-theme='high-contrast'] .block-canvas__zoom-btn img[src$='zoom-reset.svg'] {
+    content: url('/icons/high-contrast/zoom-reset.svg');
+}

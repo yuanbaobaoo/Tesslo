@@ -1,0 +1,267 @@
+/* 舞台列：舞台头部（绿旗/停止/加速徽标/大小切换/全屏）、舞台本体与自适应尺寸。
+   结构对齐 master gui.css .stage-and-target-wrapper（列宽随舞台宽度）与
+   stage-header.css / stage.css / turbo-mode.css；底部区在 _sprite-selector.scss。 */
+@use 'mixins' as *;
+
+/* 舞台列宽随内容（舞台）伸缩：master .stage-and-target-wrapper 的 flex-basis:0 语义。 */
+.scratch-stage-column {
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    min-width: 0;
+    min-height: 0;
+    padding: 0 0.5rem 0.5rem;
+    background: var(--t-ui-primary);
+    border-left: 1px solid var(--t-ui-black-transparent);
+}
+
+/* —— 舞台头部（stage-header.css .stage-menu-wrapper：2.75rem、两端对齐） —— */
+.scratch-stage-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    height: 2.75rem;
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+}
+
+.scratch-stage-header__left,
+.scratch-stage-header__right {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.scratch-flag,
+.scratch-stop {
+    @include icon-button-base(2.5rem);
+    width: 2.5rem;
+    height: 2.5rem;
+}
+
+/* 绿旗/停止保留语义色，只统一尺寸、圆角与交互态。 */
+.scratch-flag {
+    padding: 0.5rem;
+    color: var(--t-flag-green);
+    font-size: var(--t-font-size-lg);
+}
+
+.scratch-stop {
+    padding: 0.5rem;
+    color: var(--t-red-primary);
+    font-size: var(--t-font-size-lg);
+}
+
+/* 加速徽标（turbo-mode.css：图标 + 加粗橙字小标签，跟在停止按钮后）。 */
+.scratch-turbo-badge {
+    display: flex;
+    align-items: center;
+    padding: 0.25rem;
+    color: var(--t-control-primary);
+    font-size: 0.625rem;
+    font-weight: 700;
+    white-space: nowrap;
+    user-select: none;
+
+    img {
+        width: 1.25rem;
+        height: 1.25rem;
+        margin: 0.25rem;
+    }
+}
+
+/* 小/大舞台切换（toggle-buttons.css 形态：34px 方钮拼接，选中紫 15% 底）。 */
+.scratch-stage-size-group {
+    display: flex;
+}
+
+.scratch-stage-size-button {
+    display: flex;
+    width: 34px;
+    height: 34px;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--t-ui-black-transparent);
+    background: var(--t-ui-white);
+    outline: none;
+    cursor: pointer;
+    user-select: none;
+
+    &:not(:last-child) {
+        border-right: none;
+    }
+
+    &:first-child {
+        border-radius: var(--t-radius) 0 0 var(--t-radius);
+    }
+
+    &:last-child {
+        border-radius: 0 var(--t-radius) var(--t-radius) 0;
+    }
+
+    img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        padding: 0.375rem;
+        filter: grayscale(100%) opacity(0.5);
+    }
+
+    &[aria-pressed='true'] {
+        background-color: var(--t-looks-light-transparent);
+
+        img {
+            filter: none;
+        }
+    }
+
+    &:active {
+        background-color: var(--t-looks-transparent);
+    }
+}
+
+/* 全屏按钮（stage-header.css .stage-button：2rem+2px 方钮、白底）。 */
+.scratch-stage-fullscreen-button {
+    display: block;
+    width: calc(2rem + 2px);
+    height: calc(2rem + 2px);
+    padding: 0.375rem;
+    border: 1px solid var(--t-ui-black-transparent);
+    border-radius: var(--t-radius);
+    background: var(--t-ui-white);
+    cursor: pointer;
+    user-select: none;
+
+    img {
+        width: 100%;
+        height: 100%;
+    }
+
+    &:active {
+        background-color: var(--t-looks-transparent);
+    }
+
+    &:focus-visible {
+        @include focus-ring(2px);
+    }
+}
+
+/* 工具小方钮（M3-BC 的「插入到…/拆出/删除」暂留：与全屏钮同规格的文字钮）。 */
+.scratch-icon-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border: 1px solid var(--t-ui-black-transparent);
+    border-radius: var(--t-radius);
+    background: var(--t-ui-white);
+    color: var(--t-text-primary);
+    font: inherit;
+    cursor: pointer;
+
+    img {
+        width: 100%;
+        height: 100%;
+        padding: 0.375rem;
+    }
+
+    &:focus-visible {
+        @include focus-ring(2px);
+    }
+}
+
+.scratch-icon-button--danger {
+    color: var(--t-red-primary);
+}
+
+/* —— 舞台本体（stage.css：圆角 + 1px 半透明黑边 + content-box） —— */
+.scratch-stage {
+    position: relative;
+    flex-shrink: 0;
+    align-self: center;
+    overflow: hidden;
+    border: 1px solid var(--t-ui-black-transparent);
+    border-radius: var(--t-radius-lg);
+    background: var(--t-ui-white);
+    box-sizing: content-box;
+    touch-action: none;
+}
+
+.scratch-stage canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+}
+
+/* 气泡/画笔覆盖画布：Player 会把 .stage-panel__overlay 追加进舞台容器，
+   编辑器侧也要按播放器的规则浮在主画布上（对齐 .stage-panel__canvas 规则）。 */
+.scratch-stage .stage-panel__overlay {
+    position: absolute;
+    inset: 0;
+    aspect-ratio: auto;
+    background: transparent;
+    pointer-events: none;
+}
+
+/* 全屏（stage-wrapper.css .full-screen：固定铺满、白底、舞台居中；
+   头部变 overlay 固定在顶部）。 */
+.scratch-stage-header--fullscreen {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: var(--t-z-sticky);
+    height: 2.75rem;
+    padding: 0 1rem;
+    background: var(--t-ui-tertiary);
+}
+
+.scratch-stage--fullscreen {
+    position: fixed;
+    top: 2.75rem;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    /* 显式高度：防内容/比例把 used 高度顶离视口底 */
+    height: calc(100vh - 2.75rem);
+    z-index: var(--t-z-sticky);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 0;
+    background: var(--t-ui-white);
+}
+
+.scratch-stage--fullscreen canvas {
+    /* 尺寸由 JS 按窗口计算（master getStageDimensions fullScreen 分支）。 */
+    border: 3px solid var(--t-stage-fullscreen-border);
+}
+
+.scratch-stage__exit {
+    position: fixed;
+    top: 0.5rem;
+    right: 1rem;
+    z-index: var(--t-z-sticky);
+    padding: 0.375rem;
+    border: 1px solid var(--t-ui-black-transparent);
+    border-radius: var(--t-radius);
+    background: var(--t-ui-white);
+    cursor: pointer;
+
+    img {
+        display: block;
+        width: 2rem;
+        height: 2rem;
+    }
+}
+
+.scratch-error {
+    flex-shrink: 0;
+    margin: 0 0.5rem 0.25rem;
+    color: var(--t-error-primary);
+    font-size: var(--t-font-size-sm);
+}

@@ -1,12 +1,20 @@
 # Scratch 3 界面复刻清单
 
+> **定位（2026-12-02 起）**：本清单只作为**编辑器内部区域**（三 tab、积木画布、
+> 舞台、角色区、画板、声音）的细节参考。作品库、编辑器顶栏、保存模型、导出
+> 等**信息架构与流程以 master 默认构建为准**，见 [master-parity.md](master-parity.md)；
+> 两者冲突时以 master-parity 为准。教程库、站点导航、作品详情页随该方案的
+> C 桶决策处理。
+>
 > 原则：交互与页面结构**照 Scratch 3 官方前端复刻**；品牌、配色变量、
 > 引擎与渲染自研。参考实现取自官方前端源码的 git 历史
 > （tag `pre-d5-host-delete`）的 `gui.css`、`stage.css`、`stage-header.css`、
 > `sprite-selector.css`、`sprite-info.css`、`units.css`、`colors.css`。
-> 视觉基线是已审核的高保真原型 `docs/prototypes/scratch3/`
-> （`source.html` / `screens/`）：实际页面以它为准，不另起一套。
-> 官方图标/素材一律从 tag 取，不手画。
+> 内部区域的视觉细节参考已审核的高保真原型 `docs/prototypes/scratch3/`
+> （`source.html` / `screens/`）；官方图标/素材一律从 tag 取，不手画。
+> **视觉实现（颜色/字号/间距/组件样式）以 master 基线与
+> [master-parity.md](master-parity.md) M0 的 Sass 令牌为准**；本清单不再定义
+> 新的颜色与尺寸值。
 >
 > 带日期的过程记录（本轮修复的真机问题等）在
 > [../archive/ui-parity-log-2026-12.md](../archive/ui-parity-log-2026-12.md)。

@@ -1,0 +1,22 @@
+/* 独立播放器（player.html）入口样式：只带令牌、监视器层与页面基础规则，
+   不引编辑器整包样式（导出的单文件 HTML 只内联本页所需 CSS）。
+   颜色全部取令牌：底色对应 master 播放器骨架的 #4d97ff（--t-motion-primary）。 */
+@use 'tokens';
+@use 'monitors';
+
+html,
+body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--t-motion-primary);
+    font-family: var(--t-font-family);
+}
+
+#player {
+    width: 100vw;
+    height: 100vh;
+    color: var(--t-ui-white);
+}

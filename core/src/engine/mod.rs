@@ -7,6 +7,7 @@ pub mod blocks;
 pub mod compiler;
 pub mod frame;
 pub mod model;
+pub mod music;
 pub mod paint;
 pub mod primitives;
 pub mod render;

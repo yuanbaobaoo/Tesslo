@@ -40,3 +40,6 @@ apps/ohos/assets/tauri.conf.json
 
 # 内置媒体库由 scripts/sync-media-library.mts 生成
 apps/ui/public/library/
+
+# 音乐扩展采样由 scripts/sync-music-assets.mts 生成
+apps/ui/public/music/

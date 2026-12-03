@@ -1,0 +1,128 @@
+/* 角色添加按钮、积木预览、菜单弹层、素材页、页签图标。
+   来源：styles.css 原第 1302–1476 行（迁移时保持原顺序）。 */
+@use 'mixins' as *;
+
+.scratch-sprite-add {
+    position: absolute;
+    right: 0.75rem;
+    bottom: 0.75rem;
+    z-index: var(--t-z-sticky);
+    @include icon-button-base(2.5rem);
+    width: 2.5rem;
+    height: 2.5rem;
+    font-size: var(--t-font-size-xl);
+}
+
+.scratch-block--preview {
+    min-height: 0;
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+    overflow: visible;
+}
+
+.scratch-block--preview::before,
+.scratch-block--preview::after {
+    display: none;
+}
+
+.block-preview {
+    display: block;
+    width: auto;
+    max-width: 100%;
+    height: auto;
+    font-family: var(--t-font-family);
+    overflow: visible;
+}
+
+.scratch-asset-page {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    border-top: 1px solid var(--t-ui-black-transparent);
+    background: var(--t-ui-primary);
+}
+
+.scratch-asset-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    width: 14rem;
+    padding: 0.5rem;
+    overflow-y: auto;
+    background: var(--t-ui-white);
+    border-right: 1px solid var(--t-ui-black-transparent);
+}
+
+.scratch-asset-list header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.25rem;
+    font-size: var(--t-font-size-sm);
+    font-weight: 700;
+}
+
+.scratch-asset-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem;
+    border: 1px solid transparent;
+    border-radius: var(--t-radius-lg);
+    background: var(--t-ui-secondary);
+    color: var(--t-text-primary);
+    font: inherit;
+    font-size: var(--t-font-size-sm);
+    text-align: left;
+    cursor: pointer;
+}
+
+.scratch-asset-item--active {
+    border-color: var(--t-motion-primary);
+    background: var(--t-asset-selection);
+}
+
+.scratch-asset-empty {
+    color: var(--t-text-primary-transparent);
+    font-size: var(--t-font-size-sm);
+}
+
+.scratch-block__label {
+    position: absolute;
+    top: 0.25rem;
+    left: 0.75rem;
+    color: var(--t-ui-white);
+    font-size: var(--t-font-size-sm);
+    font-weight: 700;
+    pointer-events: none;
+}
+
+/* Scratch 3 实现：官方图标、造型/声音编辑器 */
+
+.scratch-tab__icon {
+    width: 15px;
+    height: 15px;
+    object-fit: contain;
+    opacity: 0.7;
+}
+
+.scratch-tab--active .scratch-tab__icon {
+    opacity: 1;
+}
+
+.scratch-flag__icon,
+.scratch-icon-button__icon {
+    display: block;
+    width: 18px;
+    height: 18px;
+    object-fit: contain;
+}
+
+.scratch-stop__glyph {
+    display: block;
+    width: 12px;
+    height: 12px;
+    border-radius: var(--t-radius);
+    background: var(--t-red-primary);
+}

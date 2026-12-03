@@ -58,30 +58,7 @@ check '工作区 projectId 以注册表为准' "\"projectId\":\"$ID\"" "$R"
 R=$(post PUT "/projects/$ID" '{}')
 check 'PUT 缺 meta/project → 400' 'meta/project required' "$R"
 
-# 7. 再保存一次 → 旧版转存快照
-R=$(post PUT "/projects/$ID" "$BODY")
-R=$(curl -s --max-time 8 "$BASE/projects/$ID/snapshots")
-check 'GET /projects/:id/snapshots（保存后 ≥1）' 'savedAt' "$R"
-SNAP=$(json "$R" "d['data'][0]['id']")
-
-# 8. 读快照 + 回滚（回滚在客户端合成：读快照 → 再 PUT）
-if [[ -n "$SNAP" ]]; then
-  R=$(curl -s --max-time 8 "$BASE/projects/$ID/snapshots/$SNAP")
-  check 'GET /projects/:id/snapshots/:snap（bundle）' '"kind":"bundle"' "$R"
-  ROLLBACK=$(json "$R" "json.dumps({'meta': d['data']['meta'], 'project': d['data']['project'], 'assets': []})")
-  if [[ -n "$ROLLBACK" ]]; then
-    R=$(post PUT "/projects/$ID" "$ROLLBACK")
-    check '回滚（快照内容 PUT 回工作区）' '"ok":true' "$R"
-    R=$(curl -s --max-time 8 "$BASE/projects/$ID")
-    check '回滚后工作区可读' '"project"' "$R"
-  else
-    print "✖ 快照内容解析失败，跳过回滚"; FAIL=$((FAIL+1))
-  fi
-else
-  print "✖ 快照 id 缺失，跳过回滚"; FAIL=$((FAIL+1))
-fi
-
-# 9. 导入去重查询
+# 7. 导入去重查询
 R=$(post POST /projects/find "{\"projectId\":\"$ID\"}")
 check 'POST /projects/find（按 projectId 命中）' '"found":true' "$R"
 R=$(post POST /projects/find '{"fingerprint":"verify-fp-1"}')
@@ -89,20 +66,18 @@ check 'POST /projects/find（按指纹命中）' '"found":true' "$R"
 R=$(post POST /projects/find '{}')
 check 'POST /projects/find（缺参数 → 400）' 'projectId or fingerprint required' "$R"
 
-# 10. 重命名 + 收藏
+# 8. 重命名 + 收藏
 R=$(post PUT "/projects/$ID/meta" '{"name":"真机验收B","favorite":true}')
 check 'PUT /projects/:id/meta 重命名+收藏' '真机验收B' "$R"
 check '收藏生效' '"favorite":true' "$R"
 
-# 11. 复制（副本落默认库位置，不复制快照）
+# 9. 复制（副本落默认库位置）
 R=$(post POST "/projects/$ID/duplicate" '{"newName":"真机验收B副本"}')
 check 'POST /projects/:id/duplicate' '真机验收B副本' "$R"
 DUP=$(json "$R" "d['data']['id']")
 if [[ -n "$DUP" ]]; then
   R=$(curl -s --max-time 8 "$BASE/projects/$DUP")
   check '副本工作区可读' '"project"' "$R"
-  R=$(curl -s --max-time 8 "$BASE/projects/$DUP/snapshots")
-  check '副本不带快照历史' '"data":[]' "$R"
   R=$(curl -s --max-time 8 -X DELETE "$BASE/projects/$DUP?deleteDir=1")
   check 'DELETE 副本（连目录）' '"ok":true' "$R"
   R=$(curl -s --max-time 8 "$BASE/projects/$DUP")
@@ -111,12 +86,12 @@ else
   print "✖ 副本 id 缺失"; FAIL=$((FAIL+1))
 fi
 
-# 12. 清理：注销并删除验收目录
+# 10. 清理：注销并删除验收目录
 if [[ -n "$ID" ]]; then
   curl -s --max-time 8 -X DELETE "$BASE/projects/$ID?deleteDir=1" >/dev/null
 fi
 
-# 13. 路由守卫
+# 11. 路由守卫
 R=$(curl -s --max-time 8 "$BASE/no-such-route")
 check '404 路由' 'E_UNSUPPORTED' "$R"
 R=$(curl -s --max-time 8 -X PATCH "$BASE/projects")

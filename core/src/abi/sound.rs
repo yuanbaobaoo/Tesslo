@@ -18,7 +18,7 @@ thread_local! {
 }
 
 /// 声音效果种类编号（与 TS 侧 `SoundEffectKind` 一致）。
-const SOUND_EFFECT_KINDS: [crate::engine::audio::SoundEffect; 8] = [
+const SOUND_EFFECT_KINDS: [crate::engine::audio::SoundEffect; 9] = [
     crate::engine::audio::SoundEffect::Reverse,
     crate::engine::audio::SoundEffect::FadeIn,
     crate::engine::audio::SoundEffect::FadeOut,
@@ -27,11 +27,13 @@ const SOUND_EFFECT_KINDS: [crate::engine::audio::SoundEffect; 8] = [
     crate::engine::audio::SoundEffect::Faster,
     crate::engine::audio::SoundEffect::Slower,
     crate::engine::audio::SoundEffect::Robot,
+    crate::engine::audio::SoundEffect::Mute,
 ];
 
 /// 对交错采样应用声音效果。
 ///
-/// @param kind - 效果编号（0 反向 1 淡入 2 淡出 3 响 4 轻 5 快 6 慢 7 机器人）。
+/// @param kind - 效果编号（0 反向 1 淡入 2 淡出 3 响 4 轻 5 快 6 慢 7 机器人
+///   8 静音）。
 /// @param sample_rate - 采样率。
 /// @param channels - 声道数（1 或 2）。
 /// @param frames - 帧数。
@@ -162,6 +164,21 @@ mod sound_edit_tests {
         // SAFETY: 样本区在调用期间有效；未知效果编号应拒绝。
         let rejected = unsafe { tesslo_sound_effect(9, 48_000, 1, 3, samples.as_ptr(), 0.0, 1.0) };
         assert_eq!(rejected, -1);
+    }
+
+    #[test]
+    fn mute_kind_zeroes_samples_via_abi() {
+        let samples = [0.5f32; 8];
+        // SAFETY: 样本区在调用期间有效。
+        let code = unsafe { tesslo_sound_effect(8, 48_000, 1, 8, samples.as_ptr(), 0.0, 1.0) };
+        assert_eq!(code, 0);
+        let pointer = tesslo_sound_effect_samples();
+        // SAFETY: 输出仍在 thread_local 中。
+        let output = unsafe { std::slice::from_raw_parts(pointer, 8) };
+        assert!(
+            output.iter().all(|sample| sample.abs() < 1e-6),
+            "整段静音应把采样置零"
+        );
     }
 }
 

@@ -3,12 +3,11 @@
 // card.css 的尺寸/配色；不含拖拽（react-draggable 未引入），位置沿用官方默认值。
 import {computed} from 'vue';
 
-import {
-    CARDS_STRINGS,
-    TUTORIAL_DECKS,
-    tutorialsAssetUrl,
-    type TutorialDeck
-} from './tutorials/decks.ts';
+import {tutorialDecks, tutorialsAssetUrl, type TutorialDeck} from './tutorials/decks.ts';
+import {useI18n} from '@/i18n';
+
+// 翻译函数（步骤卡按钮与推荐文案随语言切换）
+const {t} = useI18n();
 
 const props = defineProps<{
     /**
@@ -50,7 +49,7 @@ const isPreviewStep = computed(() => currentStep.value?.deckIds !== undefined);
 const previewDecks = computed<readonly TutorialDeck[]>(() => {
     const ids = currentStep.value?.deckIds ?? [];
     return ids
-        .map(id => TUTORIAL_DECKS.find(deck => deck.id === id))
+        .map(id => tutorialDecks().find(deck => deck.id === id))
         .filter((deck): deck is TutorialDeck => deck !== undefined)
         .slice(0, 2);
 });
@@ -99,7 +98,7 @@ const canNext = computed(() => props.step < props.deck.steps.length - 1);
                             :src="tutorialsAssetUrl('icons/icon--tutorials.svg')"
                             alt=""
                         />
-                        {{ CARDS_STRINGS.tutorials }}
+                        {{ t('editor.tutorials.title') }}
                     </button>
                     <div v-if="props.deck.steps.length > 1" class="tut-card__steps-list">
                         <div
@@ -125,7 +124,11 @@ const canNext = computed(() => props.step < props.deck.steps.length - 1);
                                 "
                                 alt=""
                             />
-                            {{ props.expanded ? CARDS_STRINGS.shrink : CARDS_STRINGS.expand }}
+                            {{
+                                props.expanded
+                                    ? t('editor.tutorials.shrink')
+                                    : t('editor.tutorials.expand')
+                            }}
                         </button>
                         <button type="button" class="tut-card__remove" @click="emit('close')">
                             <img
@@ -133,21 +136,21 @@ const canNext = computed(() => props.step < props.deck.steps.length - 1);
                                 :src="tutorialsAssetUrl('icons/icon--close.svg')"
                                 alt=""
                             />
-                            {{ CARDS_STRINGS.close }}
+                            {{ t('editor.tutorials.close') }}
                         </button>
                     </div>
                 </div>
                 <div v-if="props.expanded" class="tut-card__body">
                     <template v-if="isPreviewStep">
                         <div class="tut-card__step-title">
-                            {{ CARDS_STRINGS.moreThingsToTry }}
+                            {{ t('editor.tutorials.moreThingsToTry') }}
                         </div>
                         <div class="tut-card__decks">
                             <button
                                 v-for="preview in previewDecks"
                                 :key="`deck-preview-${preview.id}`"
                                 type="button"
-                                class="tut-card__deck"
+                                class="tut-card__deck card"
                                 @click="emit('activate', preview.id)"
                             >
                                 <img
@@ -164,10 +167,10 @@ const canNext = computed(() => props.step < props.deck.steps.length - 1);
                         <div class="tut-card__see-all">
                             <button
                                 type="button"
-                                class="tut-card__see-all-button"
+                                class="tut-card__see-all-button btn btn--primary"
                                 @click="emit('show-all')"
                             >
-                                {{ CARDS_STRINGS.seeMore }}
+                                {{ t('editor.tutorials.seeMore') }}
                             </button>
                         </div>
                     </template>

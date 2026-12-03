@@ -1,0 +1,138 @@
+/* 通用 mixin：只读 CSS 变量，不 @use tokens，避免与令牌模块形成循环依赖。 */
+
+/* 顶栏表面：master 09 的紫渐变 + 内高光 + 底部投影。
+   高对比主题通过 --t-menu-bar-image / --t-menu-bar-shadow 降级为纯色。
+   M1 的新导航条直接复用本 mixin，不再重复渐变。 */
+@mixin menu-bar-surface {
+    background-color: var(--t-looks-secondary);
+    background-image: var(--t-menu-bar-image);
+    box-shadow: var(--t-menu-bar-shadow);
+}
+
+/* 顶栏菜单按钮态：透明底、白 16%/24%、8px 圆角、120ms。
+   由 M1 编辑器导航条按钮（.editor-nav__item）使用。 */
+@mixin menu-bar-item {
+    border: 0;
+    border-radius: var(--t-radius-lg);
+    background: transparent;
+    color: var(--t-ui-white);
+    @include transition-base(120ms);
+
+    &:hover:not(:disabled) {
+        background: var(--t-menu-bar-item-hover);
+    }
+
+    &:active:not(:disabled) {
+        background: var(--t-menu-bar-item-active);
+    }
+
+    &:focus-visible {
+        @include focus-ring(2px);
+    }
+
+    &:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+    }
+}
+
+/* 键盘焦点环：默认 4px，表单等紧凑控件可传 2px；颜色由令牌统一控制。 */
+@mixin focus-ring($width: 4px) {
+    outline: none;
+    box-shadow: 0 0 0 $width var(--t-shadow-focus-color);
+}
+
+/* 单行省略：用于作品名、角色名、标签等会被长文本撑破的容器。 */
+@mixin truncate {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* 卡片环影：与 --t-shadow-card 保持一致，后续卡片组件统一调用。 */
+@mixin card-shadow {
+    box-shadow: var(--t-shadow-card);
+}
+
+/* 触屏最小点击区：默认 2.5rem，独立触摸项可显式传更大值。 */
+@mixin touch-target($min: 2.5rem) {
+    min-width: $min;
+    min-height: $min;
+}
+
+/* 细滚动条：Firefox 用标准属性，WebKit 用伪元素；在滚动容器上 @include。 */
+@mixin scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: var(--t-ui-black-transparent) transparent;
+
+    &::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+    }
+
+    &::-webkit-scrollbar-thumb {
+        border-radius: 999px;
+        background: var(--t-ui-black-transparent);
+    }
+
+    &::-webkit-scrollbar-track {
+        background: transparent;
+    }
+}
+
+/* 统一过渡时长：组件只传 120/180ms，禁止各自定义缓动与时长。 */
+@mixin transition-base($ms: 120ms) {
+    transition: all $ms ease-out;
+}
+
+/* 图标按钮基座：舞台工具栏 2.5rem、角色区/资产页 2rem；白底描边、8px 圆角、
+   120ms 过渡与完整交互态。文字按钮可通过 min-width + padding 自适应宽度。 */
+@mixin icon-button-base($size: 2.5rem) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: $size;
+    min-height: $size;
+    padding: 0;
+    border: 1px solid var(--t-ui-black-transparent);
+    border-radius: var(--t-radius-lg);
+    background: var(--t-ui-white);
+    color: var(--t-text-primary);
+    font-family: inherit;
+    font-size: var(--t-font-size-sm);
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: var(--t-shadow-card);
+    @include transition-base(120ms);
+
+    &:hover:not(:disabled) {
+        background: var(--t-ui-secondary);
+    }
+
+    &:active:not(:disabled) {
+        background: var(--t-ui-tertiary);
+    }
+
+    &:focus-visible {
+        @include focus-ring(2px);
+    }
+
+    &:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+    }
+}
+
+/* 向下断点：max-width，传入原始断点值（如 640px）以保持既有媒体查询语义。 */
+@mixin media-down($bp) {
+    @media (max-width: $bp) {
+        @content;
+    }
+}
+
+/* 向上断点：min-width，与 media-down 成对使用。 */
+@mixin media-up($bp) {
+    @media (min-width: $bp) {
+        @content;
+    }
+}

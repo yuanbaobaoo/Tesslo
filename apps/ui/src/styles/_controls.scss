@@ -1,0 +1,55 @@
+/* 添加菜单、标题输入、询问条、右键菜单（监视器段已迁 _monitors.scss）。
+   来源：styles.css 原第 1631–1909 行（迁移时保持原顺序）。 */
+@use 'mixins' as *;
+
+.scratch-add-wrap {
+    position: relative;
+}
+
+/* 2×2 添加菜单：容器沿用 .menu 浮层表面，按钮行高/圆角/交互态由 .menu__item 提供。 */
+.scratch-add-menu {
+    position: absolute;
+    bottom: 2rem;
+    right: 0;
+    z-index: var(--t-z-dropdown);
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 15rem;
+    gap: var(--t-space-sm);
+    @include transition-base(180ms);
+}
+
+.scratch-add-menu .menu__item {
+    white-space: nowrap;
+}
+
+/* 舞台底部覆盖层（master stage.css .stage-bottom-wrapper）：绝对铺满舞台、
+   纵向贴底、不拦截指针；问答条单独恢复指针并压在监视器层之上
+   （master z-index-stage-question 49 高于监视器 48，这里在监视器层 200 上 +1）。 */
+.stage-bottom-wrapper {
+    position: absolute;
+    inset: 0;
+    z-index: calc(var(--t-z-popover) + 1);
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+/* 问答条包裹层（master .question-wrapper）：恢复指针事件。 */
+.scratch-question {
+    pointer-events: auto;
+}
+
+.scratch-context-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: var(--t-z-dropdown);
+}
+
+/* 角色卡右键菜单：208px 面板与 40px 行高由 .menu/.menu__item 提供。 */
+.scratch-context-menu {
+    position: fixed;
+    z-index: var(--t-z-dropdown);
+}

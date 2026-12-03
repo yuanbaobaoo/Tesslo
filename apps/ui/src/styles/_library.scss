@@ -1,0 +1,705 @@
+/* 作品库：单行紫顶栏、卡片网格、卡片菜单与新建/重命名/删除对话框。
+   由 library/library.css 迁移；颜色与关键尺寸全部取自 _tokens.scss。
+   页面底色沿用 Scratch 站点浅蓝，顶栏是 master 的平面紫（编辑器才用渐变）。 */
+@use 'mixins' as *;
+@use 'components' as *;
+
+.library {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    min-height: 100dvh;
+    background: var(--t-site-bg);
+    color: var(--t-text-primary);
+    font-family: var(--t-font-family);
+}
+
+/* —— 顶栏：TESSLO 徽标 + 我的作品 + 导入/关于/＋新建 —— */
+.library__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    gap: var(--t-space-lg);
+    height: var(--t-menu-bar-height);
+    padding: 0 var(--t-page-padding);
+    background: var(--t-looks-secondary);
+    color: var(--t-ui-white);
+    box-shadow: var(--t-menu-bar-drop-shadow);
+    /* 紫底上的焦点环改白色系，保证可见 */
+    --t-shadow-focus-color: var(--t-menu-bar-focus-color);
+}
+
+.library__brand {
+    display: flex;
+    align-items: center;
+    gap: var(--t-space-md);
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--t-radius-lg);
+    background: transparent;
+    color: inherit;
+    font-family: inherit;
+    cursor: pointer;
+
+    &:focus-visible {
+        @include focus-ring(2px);
+    }
+}
+
+.library__logo {
+    display: block;
+    width: auto;
+    height: 1.375rem;
+}
+
+.library__title {
+    overflow: hidden;
+    color: var(--t-ui-white);
+    font-size: var(--t-font-size-lg);
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.library__nav {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    gap: var(--t-space-sm);
+}
+
+.library__action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    /* master `--t-touch-target: 2.5rem`（40px）：顶栏动作按钮与 master launcher 同高 */
+    min-height: var(--t-touch-target);
+    padding: 0 var(--t-space-md);
+    border: 0;
+    border-radius: var(--t-radius-lg);
+    background: transparent;
+    color: var(--t-ui-white);
+    font-family: inherit;
+    font-size: var(--t-font-size-md);
+    font-weight: 600;
+    cursor: pointer;
+    @include transition-base(120ms);
+
+    &:hover:not(:disabled) {
+        background: var(--t-menu-bar-item-hover);
+    }
+
+    &:active:not(:disabled) {
+        background: var(--t-menu-bar-item-active);
+    }
+
+    &:focus-visible {
+        @include focus-ring(2px);
+    }
+
+    &:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+    }
+}
+
+.library__action--primary {
+    background: var(--t-ui-white);
+    color: var(--t-looks-secondary);
+
+    &:hover:not(:disabled) {
+        background: var(--t-ui-primary);
+    }
+
+    &:active:not(:disabled) {
+        background: var(--t-ui-secondary);
+    }
+}
+
+.library__import {
+    display: none;
+}
+
+/* —— 内容区：空态 / 卡片网格 —— */
+.library__main {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.library__message {
+    margin: var(--t-space-lg) var(--t-page-padding) 0;
+    color: var(--t-text-secondary);
+    font-size: var(--t-font-size-md);
+}
+
+.library__message--error {
+    color: var(--t-error-primary);
+}
+
+.library__empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--t-space-sm);
+    padding: clamp(6rem, 18vh, 10rem) var(--t-page-padding) 0;
+    text-align: center;
+}
+
+.library__empty-title {
+    margin: 0;
+    color: var(--t-text-secondary);
+    font-size: var(--t-font-size-md);
+    font-weight: 600;
+}
+
+.library__empty-hint {
+    margin: 0;
+    color: var(--t-text-secondary);
+    font-size: var(--t-font-size-sm);
+}
+
+.library__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(var(--t-library-grid-min), 1fr));
+    align-content: start;
+    gap: var(--t-library-grid-gap);
+    margin: 0;
+    padding: var(--t-space-lg) var(--t-page-padding) 0;
+    list-style: none;
+}
+
+.library__footer {
+    padding: var(--t-space-lg) var(--t-page-padding) var(--t-space-md);
+    color: var(--t-text-secondary);
+    font-size: var(--t-font-size-sm);
+}
+
+/* —— 作品卡片：整卡打开、16:9 封面、名称/相对时间、底部工具栏 —— */
+.project-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    border-radius: var(--t-radius-card);
+    background: var(--t-ui-white);
+    box-shadow: var(--t-shadow-card);
+    @include transition-base(180ms);
+}
+
+/* 菜单展开时抬高层级，避免被下一行卡片盖住 */
+.project-card--menu-open {
+    z-index: var(--t-z-popover);
+}
+
+/* 目录缺失卡片置灰（master launcher.css 的 is-missing） */
+.project-card--missing {
+    opacity: 0.65;
+}
+
+.project-card__open {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: var(--t-radius-card) var(--t-radius-card) 0 0;
+    background: transparent;
+    color: inherit;
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    &:focus-visible {
+        @include focus-ring(2px);
+    }
+}
+
+.project-card__cover {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    aspect-ratio: 16 / 9;
+    border-radius: var(--t-radius-card) var(--t-radius-card) 0 0;
+    background: var(--t-site-cover-neutral);
+}
+
+.project-card__cover img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.project-card__fallback {
+    color: var(--t-library-cover-fallback);
+    font-size: var(--t-library-cover-fallback-size);
+    font-weight: 800;
+    line-height: 1;
+}
+
+.project-card__badge {
+    position: absolute;
+    top: var(--t-space);
+    left: var(--t-space);
+    display: inline-flex;
+    align-items: center;
+    gap: var(--t-space-sm);
+    min-height: 1.25rem;
+    padding: 0 var(--t-space);
+    border-radius: 999px;
+    background: var(--t-ui-white-94);
+    color: var(--t-looks-secondary);
+    font-size: var(--t-font-size-sm);
+    font-weight: 600;
+}
+
+.project-card__badge .library-icon {
+    width: 0.75rem;
+    height: 0.75rem;
+}
+
+/* Git 角标：封面右上角，与收藏徽标（左上）分列，长分支名省略 */
+.project-card__git {
+    position: absolute;
+    top: var(--t-space);
+    right: var(--t-space);
+    display: inline-flex;
+    align-items: center;
+    gap: var(--t-space-sm);
+    max-width: 60%;
+    min-height: 1.25rem;
+    padding: 0 var(--t-space);
+    border-radius: 999px;
+    background: var(--t-ui-white-94);
+    color: var(--t-looks-secondary);
+    font-size: var(--t-font-size-sm);
+    font-weight: 600;
+}
+
+.project-card__git-branch {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.project-card__hint {
+    position: absolute;
+    top: 42%;
+    left: 50%;
+    padding: var(--t-space-sm) var(--t-space-md);
+    border-radius: 999px;
+    background: var(--t-library-hover-pill);
+    color: var(--t-ui-white);
+    font-size: var(--t-font-size-sm);
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    transform: translate(-50%, -50%) scale(0.96);
+    @include transition-base(120ms);
+}
+
+/* 只对精细指针显示 hover 胶囊，触屏不出现悬停残影 */
+@media (hover: hover) and (pointer: fine) {
+    .project-card:hover {
+        transform: translateY(var(--t-library-hover-lift));
+    }
+
+    .project-card:hover .project-card__hint {
+        opacity: 1;
+        transform: translate(-50%, -50%) scale(1);
+    }
+}
+
+.project-card__info {
+    display: flex;
+    align-items: center;
+    gap: var(--t-space-sm);
+    min-width: 0;
+    padding: var(--t-space-md) var(--t-space-md) 0;
+}
+
+.project-card__name {
+    flex: 1;
+    min-width: 0;
+    color: var(--t-text-primary);
+    font-size: var(--t-font-size-md);
+    font-weight: 600;
+    @include truncate;
+}
+
+.project-card__chevron {
+    flex-shrink: 0;
+    color: var(--t-text-secondary);
+}
+
+.project-card__time {
+    display: block;
+    padding: var(--t-space-sm) var(--t-space-md) var(--t-space-md);
+    color: var(--t-text-secondary);
+    font-size: var(--t-font-size-sm);
+}
+
+.project-card__tools {
+    display: flex;
+    border-top: 1px solid var(--t-ui-black-transparent-10);
+    border-radius: 0 0 var(--t-radius-card) var(--t-radius-card);
+}
+
+.project-card__tool {
+    display: inline-flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    gap: var(--t-space-sm);
+    min-height: 2.5rem;
+    padding: 0 var(--t-space);
+    border: 0;
+    background: transparent;
+    color: var(--t-text-primary);
+    font-family: inherit;
+    font-size: var(--t-font-size-sm);
+    cursor: pointer;
+    @include transition-base(120ms);
+
+    &:first-child {
+        border-radius: 0 0 0 var(--t-radius-card);
+    }
+
+    &:last-child {
+        border-radius: 0 0 var(--t-radius-card) 0;
+    }
+
+    &:hover {
+        background: var(--t-ui-primary);
+    }
+
+    &:active {
+        background: var(--t-ui-secondary);
+    }
+
+    &:focus-visible {
+        @include focus-ring(2px);
+    }
+}
+
+.project-card__menu-icon {
+    flex-shrink: 0;
+}
+
+.project-card__menu-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: var(--t-z-dropdown);
+}
+
+.project-card__menu {
+    position: absolute;
+    top: calc(100% + var(--t-space-sm));
+    right: 0;
+    z-index: var(--t-z-popover);
+    width: var(--t-library-menu-width);
+    max-width: calc(100vw - 2 * var(--t-page-padding));
+}
+
+/* —— 触屏底部动作面板（更多/导出共用） —— */
+.project-sheet {
+    position: fixed;
+    inset: 0;
+    z-index: var(--t-z-dialog);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+}
+
+.project-sheet__backdrop {
+    position: absolute;
+    inset: 0;
+    background: var(--t-library-sheet-overlay);
+}
+
+.project-sheet__panel {
+    position: relative;
+    width: 100%;
+    max-width: var(--t-library-sheet-max-width);
+    padding: var(--t-space-sm) var(--t-space-md) var(--t-space-lg);
+    border-radius: var(--t-radius-card) var(--t-radius-card) 0 0;
+    background: var(--t-ui-white);
+    box-shadow: var(--t-shadow-dialog);
+}
+
+.project-sheet__handle {
+    display: block;
+    width: 2.5rem;
+    height: 0.25rem;
+    margin: var(--t-space-sm) auto var(--t-space-md);
+    border-radius: 999px;
+    background: var(--t-ui-tertiary);
+}
+
+.project-sheet__title {
+    margin: 0 var(--t-space) var(--t-space-sm);
+    overflow: hidden;
+    color: var(--t-text-secondary);
+    font-size: var(--t-font-size-sm);
+    font-weight: 600;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.project-sheet__item {
+    display: flex;
+    align-items: center;
+    gap: var(--t-space-md);
+    width: 100%;
+    min-height: 3rem;
+    padding: 0 var(--t-space-md);
+    border: 0;
+    border-radius: var(--t-radius-lg);
+    background: transparent;
+    color: var(--t-text-primary);
+    font-family: inherit;
+    font-size: var(--t-font-size-lg);
+    text-align: left;
+    cursor: pointer;
+    @include transition-base(120ms);
+
+    &:hover,
+    &:active {
+        background: var(--t-ui-primary);
+    }
+
+    &:focus-visible {
+        @include focus-ring(2px);
+    }
+}
+
+.project-sheet__item--danger {
+    color: var(--t-red-primary);
+}
+
+.project-sheet-enter-active,
+.project-sheet-leave-active {
+    @include transition-base(180ms);
+}
+
+.project-sheet-enter-active .project-sheet__panel,
+.project-sheet-leave-active .project-sheet__panel {
+    transition: transform 180ms ease-out;
+}
+
+.project-sheet-enter-from,
+.project-sheet-leave-to {
+    opacity: 0;
+}
+
+.project-sheet-enter-from .project-sheet__panel,
+.project-sheet-leave-to .project-sheet__panel {
+    transform: translateY(100%);
+}
+
+/* —— 作品库对话框：白面板、标题/输入/错误/底部按钮 —— */
+.lib-dialog {
+    padding: 0;
+}
+
+.lib-dialog__body {
+    padding: var(--t-space-lg);
+}
+
+.lib-dialog__title {
+    margin: 0 0 var(--t-space-md);
+    color: var(--t-text-primary);
+    font-size: var(--t-font-size-md);
+    font-weight: 700;
+}
+
+.lib-dialog__text {
+    margin: 0 0 var(--t-space-md);
+    color: var(--t-text-primary);
+    font-size: var(--t-font-size-md);
+    line-height: 1.6;
+}
+
+.lib-dialog__field {
+    display: block;
+    margin: 0 0 var(--t-space-md);
+}
+
+.lib-dialog__label {
+    display: block;
+    margin-bottom: var(--t-space-sm);
+    color: var(--t-text-secondary);
+    font-size: var(--t-font-size-sm);
+}
+
+.lib-dialog__input {
+    @include field-base;
+
+    /* 输入框打开即聚焦，用主色边框对齐 master 的蓝色描边（焦点环仍由 focus-visible 提供） */
+    &:focus {
+        border-color: var(--t-motion-primary);
+    }
+}
+
+.lib-dialog__storage {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+}
+
+.lib-dialog__storage .lib-dialog__label {
+    padding: 0;
+}
+
+/* 存储位置双按钮（master tesslo-location-options） */
+.lib-dialog__options {
+    display: flex;
+    gap: var(--t-space);
+    flex-wrap: wrap;
+}
+
+.lib-dialog__option {
+    flex: 1 1 10rem;
+    min-height: 2.5rem;
+    padding: 0 var(--t-space);
+    border: 1px solid var(--t-ui-black-transparent);
+    border-radius: var(--t-radius);
+    background: var(--t-ui-white);
+    color: var(--t-text-primary);
+    font-family: inherit;
+    font-size: var(--t-font-size-sm);
+    text-align: left;
+    cursor: pointer;
+    @include transition-base(120ms);
+
+    &:focus-visible {
+        @include focus-ring(2px);
+    }
+}
+
+/* 选中态（master .tesslo-location-option.is-selected） */
+.lib-dialog__option[aria-pressed='true'] {
+    border-color: var(--t-motion-primary);
+    background: var(--t-ui-primary);
+    color: var(--t-motion-tertiary);
+    font-weight: bold;
+}
+
+.lib-dialog__option--disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.lib-dialog__hint {
+    margin: var(--t-space-sm) 0 0;
+    color: var(--t-text-secondary);
+    font-size: var(--t-font-size-sm);
+    line-height: 1.5;
+}
+
+.lib-dialog__check {
+    display: flex;
+    align-items: center;
+    gap: var(--t-space);
+    margin-top: var(--t-space-md);
+    color: var(--t-text-secondary);
+    font-size: var(--t-font-size-md);
+    cursor: pointer;
+}
+
+.lib-dialog__check input {
+    width: 1rem;
+    height: 1rem;
+    margin: 0;
+    accent-color: var(--t-motion-primary);
+}
+
+/* 自定义目录行：选择按钮 + 已选目录文本（master tesslo-dir-row） */
+.lib-dialog__dir-row {
+    display: flex;
+    align-items: center;
+    gap: var(--t-space);
+    flex-wrap: wrap;
+    margin-top: var(--t-space-sm);
+}
+
+/* 已选目录文本（master tesslo-dir-picked） */
+.lib-dialog__dir-picked {
+    flex: 1 1 12rem;
+    min-width: 0;
+    color: var(--t-text-secondary);
+    font-size: var(--t-font-size-sm);
+    word-break: break-all;
+}
+
+.lib-dialog__dir-button {
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+.lib-dialog__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--t-space);
+    padding: 0 var(--t-space-lg) var(--t-space-lg);
+}
+
+/* —— 通用图标 —— */
+.library-icon {
+    display: inline-block;
+    flex-shrink: 0;
+    width: 1rem;
+    height: 1rem;
+}
+
+/* —— 触屏 / 窄屏：卡片操作行加大目标（master launcher.css @720 同规则） —— */
+@media (hover: none), (pointer: coarse), (max-width: 720px) {
+    .project-card__tool {
+        min-height: 3rem;
+        font-size: var(--t-font-size-md);
+    }
+}
+
+/* —— 窄屏（master launcher.css @640：头部收紧、按钮紧凑、网格加密；
+       隐藏标题 / 选项竖排为本仓库增强，保留） —— */
+@media (max-width: 640px) {
+    .library__header {
+        padding: 0.25rem 0.5rem;
+    }
+
+    .library__title {
+        display: none;
+    }
+
+    .library__action {
+        padding: 0 0.625rem;
+        font-size: var(--t-font-size-sm);
+    }
+
+    .library__grid {
+        grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+        padding-inline: var(--t-space-md);
+    }
+
+    .lib-dialog__options {
+        flex-direction: column;
+    }
+}
+
+/* 减少动态效果：去掉卡片浮起与底部面板位移动画 */
+@media (prefers-reduced-motion: reduce) {
+    .project-card,
+    .project-card__hint,
+    .project-sheet-enter-active,
+    .project-sheet-leave-active,
+    .project-sheet-enter-active .project-sheet__panel,
+    .project-sheet-leave-active .project-sheet__panel {
+        transition: none;
+    }
+}

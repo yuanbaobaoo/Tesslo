@@ -75,7 +75,7 @@ apps/                 Tauri 应用根：Cargo.toml / Cargo.lock / tauri.conf.jso
 │     ├─ player/      播放视图
 │     ├─ engine/      引擎胶水：wasm 会话、帧解码、.sb3/.tess 编解码
 │     ├─ platform/    宿主桥（唯一允许 import Tauri 的目录）
-│     └─ styles/      全局样式
+│     └─ styles/      SCSS：令牌/组件层/分区样式（sass-embedded）
 ├─ ohos/              鸿蒙壳工程（ArkTS + hvigor；入库并手工维护，ArkTS
 │                     蓝牙桥等手写内容在此）
 ├─ gen/               tauri-build 生成物目录，只有随编译重建的 schemas/（不入库）
@@ -113,7 +113,8 @@ pnpm install        # 依赖
 pnpm lint           # oxfmt --check + oxlint
 pnpm format         # 写入格式化（oxfmt）
 pnpm typecheck      # tsc + vue-tsc 类型检查
-pnpm test           # typecheck → 单元测试 → core 测试 → apps 检查 → 运行时测试
+pnpm check:styles   # 样式门禁：颜色 / 令牌 / !important / 新增 .css
+pnpm test           # typecheck → 样式门禁 → 单元测试 → core 测试 → apps 检查 → 运行时测试
 pnpm build:ui       # 同步 wasm 与素材库 → 构建 Vue 前端
 pnpm dev:ui         # Vite 开发服务器（localhost:5173），浏览器里调前端
 pnpm test:core      # core：cargo fmt --check / clippy -D warnings / test
@@ -125,7 +126,7 @@ pnpm ohos:run       # dev 包真机装机运行与验证留档（经 ohos:sign +
 pnpm ohos:release   # 签名 HAP + 上架 .app（--app.product <名称>，默认 release；经 ohos:sign + ohos:build）
 ```
 
-17 条脚本全表、HAP 产物路径与安装步骤见 [构建与打包](docs/build.md)。
+18 条脚本全表、HAP 产物路径与安装步骤见 [构建与打包](docs/build.md)。
 
 ## 文档
 

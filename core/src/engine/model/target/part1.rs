@@ -28,12 +28,14 @@ impl Globals {
         self.variables.get_mut(id)
     }
 
-    /// 取可变列表。
+    /// 取可变列表；取到即视为要改动，置脏（帧协议据此决定增量输出）。
     ///
     /// @param id - 列表 ID。
     /// @returns 列表；不存在为 `None`。
     pub fn get_list_mut(&mut self, id: &str) -> Option<&mut ScratchList> {
-        self.lists.get_mut(id)
+        let list = self.lists.get_mut(id)?;
+        list.dirty = true;
+        Some(list)
     }
 
     /// 取列表。
@@ -89,6 +91,10 @@ pub struct PenState {
     pub transparency: f64,
     /// 笔迹粗细（1..1200）。
     pub size: f64,
+    /// Scratch 2 遗留的 shade（0..200 环绕），只供色度积木使用。
+    ///
+    /// 官方注释说明 shade 无法从 HSV 精确反推，因此必须单独保存。
+    pub shade: f64,
 }
 
 impl Default for PenState {
@@ -100,6 +106,7 @@ impl Default for PenState {
             brightness: 100.0,
             transparency: 0.0,
             size: 1.0,
+            shade: 50.0,
         }
     }
 }
@@ -159,6 +166,9 @@ pub struct ScratchList {
     pub name: String,
     /// 元素。
     pub value: Vec<Value>,
+    /// 自上次编码帧以来是否被改过（帧 v12：只有脏列表进增量帧；
+    /// 新建 / 加载 / 克隆时为 `true`，编码后由帧编码器清掉）。
+    pub dirty: bool,
 }
 
 /// 一个角色或舞台。
@@ -184,6 +194,10 @@ pub struct Target {
     pub current_costume: usize,
     /// 音量（0–100）。
     pub volume: f64,
+    /// 演奏速度（bpm）；官方存舞台目标上，随项目 JSON 序列化。
+    pub tempo: f64,
+    /// 音乐扩展当前乐器（0 基下标）；运行期状态，不进项目 JSON。
+    pub music_instrument: usize,
     /// 图层顺序。
     pub layer_order: usize,
     /// 是否克隆体。

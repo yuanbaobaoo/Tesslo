@@ -1,4 +1,4 @@
-# PR 门禁：格式检查 + oxlint + 全部测试。
+# PR 门禁：格式检查 + 样式门禁 + UI 构建 + 全部测试。
 # push master 不触发 CI：门禁在本地（pnpm test / pnpm lint，见 .agent/release-rule.md）。
 
 name: Test
@@ -27,6 +27,13 @@ jobs:
 
             - name: Lint (格式检查 + oxlint)
               run: pnpm lint
+
+            - name: 样式门禁（颜色 / 令牌 / !important / .css）
+              run: pnpm check:styles
+
+            # 只构建 UI 包：CI 不安装 Rust wasm target，不能走 build:ui。
+            - name: Build UI (Sass + vue-tsc)
+              run: pnpm --filter @tesslo/ui build
 
             - name: Typecheck and test
               run: pnpm test

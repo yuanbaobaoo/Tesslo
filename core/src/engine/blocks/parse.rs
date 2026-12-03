@@ -12,6 +12,16 @@ pub(crate) enum InputValue {
     Empty,
 }
 
+/// 自定义积木签名（`procedures_prototype` / `procedures_call` 的 mutation）。
+pub(crate) struct ProcedureMutation {
+    /// 过程码（含 `%s` / `%b` 占位）。
+    pub(crate) proccode: String,
+    /// 参数 ID。
+    pub(crate) argument_ids: Vec<String>,
+    /// 参数名。
+    pub(crate) argument_names: Vec<String>,
+}
+
 /// 一个积木的解析结果。
 pub(crate) struct ParsedBlock {
     /// opcode。
@@ -24,6 +34,8 @@ pub(crate) struct ParsedBlock {
     pub(crate) fields: HashMap<String, String>,
     /// 是否影子块。
     pub(crate) shadow: bool,
+    /// 自定义积木签名。
+    pub(crate) mutation: Option<ProcedureMutation>,
 }
 
 /// 解析 `project.json` 的 `blocks` 对象。
@@ -61,6 +73,7 @@ pub(crate) fn parse_blocks(root: &Value) -> HashMap<String, ParsedBlock> {
             .get("shadow")
             .and_then(Value::as_bool)
             .unwrap_or(false);
+        let mutation = object.get("mutation").and_then(parse_mutation);
         blocks.insert(
             id.clone(),
             ParsedBlock {
@@ -69,10 +82,44 @@ pub(crate) fn parse_blocks(root: &Value) -> HashMap<String, ParsedBlock> {
                 inputs,
                 fields,
                 shadow,
+                mutation,
             },
         );
     }
     blocks
+}
+
+/// 解析 mutation：官方 sb3 的 argument* 字段是字符串化的 JSON 数组。
+///
+/// @param raw - `mutation` 对象。
+/// @returns 签名；缺少 proccode 时为 `None`。
+pub(crate) fn parse_mutation(raw: &Value) -> Option<ProcedureMutation> {
+    let object = raw.as_object()?;
+    let proccode = object.get("proccode").and_then(Value::as_str)?;
+    Some(ProcedureMutation {
+        proccode: proccode.to_string(),
+        argument_ids: parse_string_array(object.get("argumentids")),
+        argument_names: parse_string_array(object.get("argumentnames")),
+    })
+}
+
+/// 字符串化 JSON 数组 → Vec；也接受直接数组（旧工程）。
+fn parse_string_array(raw: Option<&Value>) -> Vec<String> {
+    let Some(raw) = raw else {
+        return Vec::new();
+    };
+    if let Some(text) = raw.as_str() {
+        return serde_json::from_str::<Vec<String>>(text).unwrap_or_default();
+    }
+    raw.as_array()
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// 解析输入数组：`[1, [4, "10"]]` / `[2, "id"]` / `[3, "id", [10, ""]]`。

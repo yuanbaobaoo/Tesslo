@@ -4,8 +4,10 @@
 // 计算；这里只按序执行 drawImage。气泡与画笔仍是宿主侧资源（官方也由
 // GUI/画笔皮肤处理），不参与显示列表的几何决策。
 
-import type {Frame, RenderOp} from '@/engine';
+import type {Frame, RenderOp, StampPenCommand} from '@/engine';
 
+import {readTokenColor} from '../styles/token-color.ts';
+import {formatRgba} from './color.ts';
 import type {ProjectSkins, Skin} from './project-skins.ts';
 
 /**
@@ -48,12 +50,57 @@ export function traceRoundedRect(
 }
 
 /**
- * 把 0..1 的 RGBA 分量转成 CSS 颜色。
+ * 把一条图章命令按姿态画进 2D 画笔层上下文（帧 v12）。
+ *
+ * 与角色渲染（drawOp）同规则：旋转与「左右翻转」镜像按旋转风格处理， ghost 转透明度，brightness 走 filter；造型图片取自皮肤表（与角色渲染 同源，含 SVG
+ * 栅格化结果）。皮肤尚未就绪时跳过——与显示列表对缺失 皮肤的处理一致，等皮肤就绪后的下一帧重放命令即可补上。
+ *
+ * 画笔层每帧从透明画布重建，命令在历史里只存一份，图章在层上只出现 一次（不会随帧累积）。
+ *
+ * @param context - 画笔层 2D 上下文。
+ * @param command - 图章命令。
+ * @param skins - 皮肤表。
  */
-const cssColor = (color: readonly [number, number, number, number]): string => {
-    const [red, green, blue, alpha] = color;
-    return `rgba(${Math.round(red * 255)},${Math.round(green * 255)},${Math.round(blue * 255)},${alpha})`;
-};
+export function drawStampIntoPenLayer(
+    context: CanvasRenderingContext2D,
+    command: StampPenCommand,
+    skins: ProjectSkins
+): void {
+    const skin = skins.get(command.costumeMd5);
+    if (skin === undefined) {
+        return;
+    }
+    const scale = command.size / 100;
+    const flip = command.rotationStyle === 'left-right' && command.direction < 0 ? -1 : 1;
+    const angle =
+        command.rotationStyle === 'left-right' || command.rotationStyle === "don't rotate"
+            ? 0
+            : ((command.direction - 90) * Math.PI) / 180;
+    context.save();
+    context.translate(STAGE_WIDTH / 2 + command.x, STAGE_HEIGHT / 2 - command.y);
+    if (angle !== 0) {
+        context.rotate(angle);
+    }
+    context.scale(flip * scale, scale);
+    context.globalAlpha = Math.min(1, Math.max(0, 1 - command.ghost / 100));
+    if (command.brightness !== 0) {
+        const brightness = Math.min(100, Math.max(-100, command.brightness));
+        context.filter = `brightness(${100 + brightness}%)`;
+    }
+    const resolutionScale = 1 / skin.bitmapResolution;
+    context.drawImage(
+        skin.image,
+        0,
+        0,
+        skin.width,
+        skin.height,
+        -skin.rotationCenterX * resolutionScale,
+        -skin.rotationCenterY * resolutionScale,
+        skin.width * resolutionScale,
+        skin.height * resolutionScale
+    );
+    context.restore();
+}
 
 /**
  * 舞台渲染器。
@@ -149,7 +196,7 @@ export class CanvasRenderer {
             index = 1;
         }
         this.recordPenCommands(frame.commands);
-        this.paintPen(context, this.penHistory, false);
+        this.paintPen(context, this.penHistory, false, skins);
         for (; index < ops.length; index += 1) {
             const op = ops[index];
             if (op === undefined) {
@@ -377,14 +424,14 @@ export class CanvasRenderer {
         const centerY = STAGE_HEIGHT / 2 - y - 60;
         const left = Math.min(Math.max(4, centerX - width / 2), STAGE_WIDTH - width - 4);
         const top = Math.min(Math.max(4, centerY - height), STAGE_HEIGHT - height - 4);
-        context.fillStyle = '#ffffff';
-        context.strokeStyle = 'rgba(0,0,0,.15)';
+        context.fillStyle = readTokenColor('--t-ui-white');
+        context.strokeStyle = readTokenColor('--t-ui-black-transparent');
         context.lineWidth = 1;
         context.beginPath();
         traceRoundedRect(context, left, top, width, height, 8);
         context.fill();
         context.stroke();
-        context.fillStyle = '#575e75';
+        context.fillStyle = readTokenColor('--t-text-primary');
         context.textBaseline = 'top';
         lines.forEach((item, index) => {
             context.fillText(item, left + 8, top + 7 + index * 18);
@@ -393,7 +440,7 @@ export class CanvasRenderer {
     }
 
     /**
-     * 记录画笔命令（clear 直接清空历史）。
+     * 记录画笔命令（clear 直接清空历史；图章与笔迹同存一份，按调用顺序重放）。
      *
      * @param commands - 本拍命令。
      */
@@ -412,16 +459,18 @@ export class CanvasRenderer {
     }
 
     /**
-     * 把画笔历史重放到目标上下文。
+     * 把画笔历史重放到目标上下文（点 / 线按命令画，图章按姿态 drawImage）。
      *
      * @param context - 目标上下文。
      * @param commands - 命令。
      * @param clear - 是否先清空。
+     * @param skins - 皮肤表（图章按造型素材键取图）。
      */
     private paintPen(
         context: CanvasRenderingContext2D,
         commands: readonly Frame['commands'][number][],
-        clear: boolean
+        clear: boolean,
+        skins: ProjectSkins
     ): void {
         if (clear) {
             context.clearRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT);
@@ -430,11 +479,15 @@ export class CanvasRenderer {
             if (command.kind === 'clear') {
                 continue;
             }
+            if (command.kind === 'stamp') {
+                drawStampIntoPenLayer(context, command, skins);
+                continue;
+            }
             const x1 = STAGE_WIDTH / 2 + command.x1;
             const y1 = STAGE_HEIGHT / 2 - command.y1;
             const radius = Math.max(command.diameter / 2, 0.5);
-            context.fillStyle = cssColor(command.color);
-            context.strokeStyle = cssColor(command.color);
+            context.fillStyle = formatRgba(command.color);
+            context.strokeStyle = formatRgba(command.color);
             context.lineWidth = Math.max(command.diameter, 1);
             context.lineCap = 'round';
             if (command.kind === 'dot') {

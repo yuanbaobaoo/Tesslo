@@ -1,0 +1,475 @@
+/* 教程库弹层与步骤卡。
+   来源：styles.css 原第 1910–2370 行（迁移时保持原顺序）。 */
+@use 'mixins' as *;
+
+/* —— 教程库弹层（复刻 scratch-gui modal.css / library.css；上游
+   tutorials-library 组件在官方仓库不存在，故以 tag 内通用 library 弹层
+   结构 + modal.css 的头部/关闭按钮为基） —— */
+.tut-library__overlay {
+    position: fixed;
+    inset: 0;
+    z-index: var(--t-z-dialog);
+    overflow: auto;
+    background-color: var(--t-ui-modal-overlay);
+}
+
+.tut-library__modal {
+    display: flex;
+    flex-direction: column;
+    width: min(53rem, calc(100% - 2 * var(--t-page-padding)));
+    max-height: calc(100vh - 200px);
+    margin: 100px auto;
+    overflow: hidden;
+    border: 4px solid var(--t-ui-white-transparent);
+    border-radius: var(--t-radius-lg);
+    background: var(--t-ui-white);
+    color: var(--t-text-primary);
+    font-family: var(--t-font-family);
+    box-shadow: var(--t-shadow-dialog);
+}
+
+/* 头部：左 = 教程图标 + 标题，右 = 关闭（modal.css .header / close-button） */
+.tut-library__header {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    align-items: center;
+    height: 3rem;
+    flex-shrink: 0;
+    background-color: var(--t-looks-secondary);
+    color: var(--t-ui-white);
+    font-size: var(--t-font-size-lg);
+    font-weight: normal;
+    letter-spacing: 0.4px;
+    /* 紫底上用白色焦点环，与顶栏、弹层头栏保持一致 */
+    --t-shadow-focus-color: var(--t-menu-bar-focus-color);
+}
+
+.tut-library__title {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    padding: 1rem;
+}
+
+.tut-library__title-icon {
+    width: 20px;
+    height: 20px;
+    margin-right: 0.5rem;
+}
+
+.tut-library__close {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    margin-right: 0.75rem;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    border-radius: 50%;
+    background-color: var(--t-ui-white-transparent-15);
+    cursor: pointer;
+    @include transition-base(120ms);
+
+    &:hover {
+        background-color: var(--t-ui-white-transparent);
+    }
+
+    &:focus-visible {
+        @include focus-ring(2px);
+    }
+}
+
+/* 官方 close-button 的图形是「＋」，旋转 45° 呈「✕」 */
+.tut-library__close img {
+    width: 0.75rem;
+    height: 0.75rem;
+    transform: rotate(45deg);
+}
+
+/* 主体：教程卡片网格（library.css .library-scroll-grid 布局） */
+.tut-library__grid {
+    display: flex;
+    justify-content: flex-start;
+    align-content: flex-start;
+    align-items: flex-start;
+    flex-grow: 1;
+    flex-wrap: wrap;
+    overflow-y: auto;
+    padding: 0.5rem;
+    background: var(--t-ui-secondary);
+}
+
+/* 卡片视觉由 .card 组件层提供：12px 圆角、环影、hover 浮起 3px/180ms */
+.tut-library__card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin: var(--t-space);
+    padding: 0;
+    overflow: hidden;
+    color: var(--t-text-primary);
+    font-family: var(--t-font-family);
+    text-align: center;
+    cursor: pointer;
+
+    &:focus-visible {
+        @include focus-ring(2px);
+    }
+}
+
+.tut-library__card-image {
+    width: 200px;
+    max-width: 100%;
+    height: 100px;
+    object-fit: cover;
+    border-radius: var(--t-radius-card) var(--t-radius-card) 0 0;
+}
+
+.tut-library__card-name {
+    overflow: hidden;
+    width: 80%;
+    min-width: 0;
+    margin: 0.25rem 0;
+    font-weight: bold;
+    font-size: var(--t-font-size-md);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.tut-library__card-expand {
+    position: absolute;
+    right: 0.5rem;
+    bottom: 0.5rem;
+    width: 1rem;
+    height: 1rem;
+    opacity: 0.6;
+}
+
+.tut-library__card:hover .tut-library__card-expand {
+    opacity: 1;
+}
+
+/* —— 教程步骤卡（Cards；逐条对应 scratch-gui card.css，值取官方 CSS
+   变量：$extensions-primary #0FBD8C、$ui-tertiary #D9E3F2 等） —— */
+.tut-card-overlay {
+    position: fixed;
+    top: var(--t-menu-bar-height);
+    left: -25rem;
+    width: calc(100% + 50rem);
+    height: calc(100vh - var(--t-menu-bar-height) + 16rem);
+    overflow: visible;
+    pointer-events: none;
+    z-index: var(--t-z-popover);
+}
+
+/* 官方初始位置：x = 292 + 400（拖拽余量）px，y = innerHeight - 320 - 60 - 48px */
+.tut-card-container {
+    position: absolute;
+    left: 43.25rem;
+    top: calc(100vh - 22.75rem);
+    margin: 0.5rem 2rem;
+    min-width: 468px;
+    pointer-events: auto;
+    z-index: var(--t-z-popover);
+}
+
+.tut-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    overflow: hidden;
+    border: 1px solid var(--t-ui-tertiary);
+    border-radius: var(--t-radius-card);
+    background: var(--t-ui-white);
+    box-shadow: var(--t-shadow-dialog);
+    font-family: var(--t-font-family);
+}
+
+/* 头部：教程按钮 + 步骤圆点 + 展开/收起 + 关闭 */
+.tut-card__header {
+    display: flex;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    min-height: 3rem;
+    border-bottom: 1px solid var(--t-extensions-tertiary);
+    background: var(--t-extensions-primary);
+    color: var(--t-ui-white);
+    font-size: var(--t-font-size-sm);
+    font-weight: bold;
+    /* 绿底上用白色焦点环，避免默认蓝环对比不足 */
+    --t-shadow-focus-color: var(--t-menu-bar-focus-color);
+}
+
+.tut-card__header--hidden {
+    border-bottom: 0;
+}
+
+.tut-card__header-right {
+    display: flex;
+    flex-direction: row;
+}
+
+.tut-card__header img {
+    margin-bottom: 2px;
+}
+
+/* 头栏按钮：32px 高、8px 圆角、120ms；与弹层关闭按钮同一套焦点环 */
+.tut-card__all-button,
+.tut-card__shrink-expand,
+.tut-card__remove {
+    display: flex;
+    flex-direction: row;
+    justify-content: center;
+    align-items: center;
+    height: 2rem;
+    padding: 0 var(--t-space);
+    border: 0;
+    border-radius: var(--t-radius-lg);
+    background: transparent;
+    color: var(--t-ui-white);
+    font-family: inherit;
+    font-size: var(--t-font-size-sm);
+    font-weight: bold;
+    cursor: pointer;
+    @include transition-base(120ms);
+
+    &:hover {
+        background-color: var(--t-ui-black-transparent-10);
+    }
+
+    &:focus-visible {
+        @include focus-ring(2px);
+    }
+}
+
+.tut-card__help-icon {
+    height: 1.25rem;
+    margin-right: 0.25rem;
+}
+
+.tut-card__close-icon {
+    height: 1.25rem;
+    margin: 0.25rem 0;
+}
+
+.tut-card__steps-list {
+    display: flex;
+    flex-direction: row;
+    justify-content: center;
+    align-items: center;
+}
+
+.tut-card__pip,
+.tut-card__pip--active {
+    flex-shrink: 0;
+    width: 0.5rem;
+    height: 0.5rem;
+    margin: 0 0.25rem;
+    border-radius: 100%;
+}
+
+.tut-card__pip {
+    background: var(--t-ui-white-transparent);
+}
+
+.tut-card__pip--active {
+    background: var(--t-ui-white);
+    box-shadow: var(--t-shadow-ring);
+}
+
+/* 主体：步骤标题 + 步骤图 */
+.tut-card__body {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    width: 100%;
+    min-height: 256px;
+    background: var(--t-ui-white);
+    text-align: center;
+}
+
+.tut-card__step-title {
+    margin: 1rem;
+    color: var(--t-text-primary);
+    font-size: var(--t-font-size-md);
+    font-weight: bold;
+    text-align: center;
+}
+
+.tut-card__step-image {
+    max-width: 450px;
+    max-height: 200px;
+    margin: 0 0.5rem 0.5rem;
+    overflow: hidden;
+    border: 1px solid var(--t-ui-black-transparent-10);
+    border-radius: var(--t-radius-lg);
+    background: var(--t-ui-secondary);
+    object-fit: contain;
+}
+
+/* 「再试试这些！」推荐步骤（cards.css .decks/.deck） */
+.tut-card__decks {
+    display: flex;
+    flex-direction: row;
+    justify-content: space-around;
+    padding: 0 1rem 0.5rem;
+}
+
+/* 推荐卡片复用 .card 的 12px 圆角、环影与 hover 浮起 */
+.tut-card__deck {
+    display: flex;
+    flex-direction: column;
+    margin: 0 8px 8px;
+    overflow: hidden;
+    padding: 0;
+    cursor: pointer;
+
+    &:focus-visible {
+        @include focus-ring(2px);
+    }
+}
+
+.tut-card__deck-image {
+    width: 200px;
+    height: 100px;
+    object-fit: cover;
+}
+
+.tut-card__deck-name {
+    max-width: 200px;
+    margin: 0.75rem 0;
+    color: var(--t-looks-secondary);
+    font-size: var(--t-font-size-md);
+    font-weight: bold;
+    text-align: center;
+}
+
+.tut-card__see-all {
+    display: flex;
+    flex-direction: row;
+    justify-content: center;
+    width: 100%;
+    padding: 0.5rem;
+}
+
+/* 主操作按钮复用 .btn .btn--primary（2.5rem 高、8px 圆角、蓝主色） */
+.tut-card__see-all-button {
+    text-align: center;
+}
+
+/* 左右翻页：贴卡缘的「书脊」+ 圆形箭头按钮 */
+.tut-card__left-card {
+    position: absolute;
+    top: 5%;
+    width: 0.75rem;
+    height: 90%;
+    overflow: hidden;
+    border: 1px solid var(--t-ui-tertiary);
+    background: var(--t-ui-white);
+    opacity: 0.9;
+    z-index: var(--t-z-popover);
+    left: -0.75rem;
+    border-top-left-radius: 0.75rem;
+    border-bottom-left-radius: 0.75rem;
+    border-right: 0;
+}
+
+.tut-card__right-card {
+    position: absolute;
+    top: 5%;
+    width: 0.75rem;
+    height: 90%;
+    overflow: hidden;
+    border: 1px solid var(--t-ui-tertiary);
+    background: var(--t-ui-white);
+    opacity: 0.9;
+    z-index: var(--t-z-popover);
+    right: -0.75rem;
+    border-top-right-radius: 0.75rem;
+    border-bottom-right-radius: 0.75rem;
+    border-left: 0;
+}
+
+.tut-card__left-card::after,
+.tut-card__right-card::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 2.5rem;
+    background: var(--t-extensions-primary);
+}
+
+.tut-card__left-button {
+    position: absolute;
+    top: 50%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    width: 44px;
+    height: 44px;
+    margin-top: -15px;
+    padding: 0;
+    border: 0;
+    border-radius: 100%;
+    background: var(--t-extensions-primary);
+    box-shadow: var(--t-shadow-focus);
+    @include transition-base(180ms);
+
+    user-select: none;
+    cursor: pointer;
+    z-index: var(--t-z-popover);
+    left: -27px;
+
+    &:focus-visible {
+        @include focus-ring(2px);
+    }
+}
+
+.tut-card__right-button {
+    position: absolute;
+    top: 50%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    width: 44px;
+    height: 44px;
+    margin-top: -15px;
+    padding: 0;
+    border: 0;
+    border-radius: 100%;
+    background: var(--t-extensions-primary);
+    box-shadow: var(--t-shadow-focus);
+    @include transition-base(180ms);
+
+    user-select: none;
+    cursor: pointer;
+    z-index: var(--t-z-popover);
+    right: -27px;
+
+    &:focus-visible {
+        @include focus-ring(2px);
+    }
+}
+
+.tut-card__left-button:hover,
+.tut-card__right-button:hover {
+    transform: scale(1.125);
+    box-shadow: var(--t-shadow-focus-wide);
+}
+
+.tut-card__left-button img,
+.tut-card__right-button img {
+    width: 1.75rem;
+}

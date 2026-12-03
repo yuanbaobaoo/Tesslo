@@ -53,11 +53,14 @@ pub fn list_id(args: &Args) -> String {
 
 /// 对本地或全局列表执行可变操作（本地优先，与官方查找顺序一致）。
 ///
+/// 走 `get_list_mut` 入口：访问即置脏，帧 v12 据此把本拍改过的列表
+/// 发进增量帧。
+///
 /// @param target - 当前目标。
 /// @param id - 列表 ID。
 /// @param action - 拿到元素数组后的操作。
 pub fn with_list_mut(target: &mut Target, id: &str, action: impl FnOnce(&mut Vec<Value>)) {
-    if let Some(list) = target.lists.get_mut(id) {
+    if let Some(list) = target.get_list_mut(id) {
         action(&mut list.value);
         return;
     }

@@ -1,0 +1,77 @@
+/* 画板工具条、声音编辑器骨架、波形；源文件中连续区块。
+   来源：styles.css 原第 1477–1630 行（迁移时保持原顺序）。
+   声音编辑器的头部工具/效果/卡片样式在 SoundEditor.vue 的 scoped 块内。 */
+
+.scratch-paint-tools {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 0 0 48px;
+    padding: 6px 0;
+    align-items: center;
+    border-right: 1px solid var(--t-ui-black-transparent);
+    background: var(--t-ui-white);
+}
+
+.scratch-paint-tool {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border: 1px solid transparent;
+    border-radius: var(--t-radius);
+    background: transparent;
+    color: var(--t-text-primary);
+    font-size: var(--t-font-size-lg);
+    cursor: pointer;
+}
+
+.scratch-paint-tool:hover,
+.scratch-paint-tool--active {
+    border-color: var(--t-ui-black-transparent);
+    background: var(--t-ui-secondary);
+}
+
+/* 声音编辑器骨架：上（头部工具行）→ 中（波形）→ 下（播放键 + 效果行）。
+   内边距与行距对齐 master sound-editor.css（.editor-container 1rem、
+   .row + .row 1rem，组件行距在 SoundEditor.vue 的 .sound-row 处理）。 */
+.scratch-sound-editor {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    padding: 1rem;
+}
+
+/* 波形容器：master .waveform-container——上下 20px、圆角 5px、粉底细边；
+   高度由内层 SVG 的 600:160 宽高比决定（960px 宽 ≈ 256px 高，对齐真机）。 */
+.scratch-waveform {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 100%;
+    margin: 20px 0;
+    overflow: hidden;
+    border: 1px solid var(--t-ui-black-transparent);
+    border-radius: 5px;
+    background: var(--t-waveform-bg);
+}
+
+.scratch-waveform__bars {
+    position: relative;
+    width: 100%;
+}
+
+.scratch-sprite-info__pose {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+}
+
+.scratch-sprite-info__pose select {
+    flex: 1;
+    min-width: 0;
+}

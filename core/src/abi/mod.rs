@@ -44,6 +44,8 @@ struct State {
     blocks_layout: Vec<u8>,
     /// 当前等待回答的问题（UTF-8）。
     ask: Vec<u8>,
+    /// 最近一次列表项读取的文本（UTF-8）。
+    list_text: Vec<u8>,
 }
 
 /// ABI 版本号。
@@ -92,6 +94,9 @@ pub mod blocks;
 pub mod color;
 pub mod control;
 pub mod encode;
+pub mod l10n;
+pub mod list;
+pub mod music;
 pub mod paint;
 pub mod project;
 pub mod render;
@@ -102,3 +107,15 @@ pub mod tick;
 // 各导出模块共用的内存视图辅助（定义在 encode）。
 pub(crate) use color::host_color_probe;
 pub(crate) use encode::{encode_block_element, encode_op, push_u32, read_text, set_error};
+
+/// 读取 ABI 的语言参数：空指针/空串按 zh-cn 处理（向后兼容）。
+///
+/// # Safety
+/// `ptr` 非空时必须指向至少 `len` 字节的可读内存。
+unsafe fn read_locale(ptr: *const u8, len: usize) -> Result<crate::engine::blocks::Locale, i32> {
+    if ptr.is_null() || len == 0 {
+        return Ok(crate::engine::blocks::Locale::ZhCn);
+    }
+    let text = read_text(ptr, len)?;
+    Ok(crate::engine::blocks::Locale::parse(&text))
+}

@@ -5,6 +5,8 @@
 // u32 count
 // 每条：u32 kind(0 积木 / 1 文本 / 2 槽位 / 3 尾部连接 / 4 嘴部连接 / 5 开放 C 收尾)
 //       + f64 x / y / w / h + u32 fill + u32 textColor + f64 fontSize + str text
+//       + str scriptId + str blockId + str input + str inputKind
+//       + u32 inputType + str inputBlockId + str icon
 // ```
 
 /**
@@ -20,7 +22,8 @@ export interface BlockElement {
         | 'slot'
         | 'next-connector'
         | 'substack-connector'
-        | 'c-open-foot';
+        | 'c-open-foot'
+        | 'else-row';
     /**
      * 左上角 X。
      */
@@ -77,6 +80,10 @@ export interface BlockElement {
      * 槽位里子积木的 ID（报告器/菜单；字面量为空）。
      */
     readonly inputBlockId: string;
+    /**
+     * 积木左侧图标名（music/pen；仅积木本体元素带，其余为空）。
+     */
+    readonly icon: string;
 }
 
 /**
@@ -133,7 +140,8 @@ export const decodeBlockLayout = (bytes: Uint8Array): BlockElement[] => {
             'slot',
             'next-connector',
             'substack-connector',
-            'c-open-foot'
+            'c-open-foot',
+            'else-row'
         ] as const;
         elements.push({
             kind: kinds[code] ?? 'block',
@@ -150,7 +158,8 @@ export const decodeBlockLayout = (bytes: Uint8Array): BlockElement[] => {
             input: readString(),
             inputKind: readString() as 'literal' | 'menu' | 'reporter' | '',
             inputType: readU32(),
-            inputBlockId: readString()
+            inputBlockId: readString(),
+            icon: readString()
         });
     }
     return elements;

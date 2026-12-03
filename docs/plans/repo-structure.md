@@ -11,7 +11,7 @@
 
 | 路径                                                      | 职责                                                                                                                                                                                                         |
 | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `package.json` / `pnpm-workspace.yaml` / `pnpm-lock.yaml` | 仓库级脚本（17 条）与 devDependencies；pnpm 工作区成员只有 `apps/ui`                                                                                                                                         |
+| `package.json` / `pnpm-workspace.yaml` / `pnpm-lock.yaml` | 仓库级脚本（18 条）与 devDependencies；pnpm 工作区成员只有 `apps/ui`                                                                                                                                         |
 | `core/`                                                   | 唯一的 Rust 库 crate `tesslo-core`（约 1.59 万行）                                                                                                                                                           |
 | `core/src/engine/`                                        | 引擎：`model/`、`scheduler/`、`primitives/`、`value/`、`compiler/`、`audio/`、`blocks/` 与 `frame.rs`、`paint.rs`、`render.rs`、`svg.rs`                                                                     |
 | `core/src/host/`                                          | 宿主能力：`store/`（项目库）、`assets/`（素材寻址）、`link/`（外设）；依赖文件与网络，仅原生编译                                                                                                             |
@@ -71,7 +71,7 @@ apps/src（Rust 壳）         →   tesslo-core       （path 依赖）
 
 | 清单                   | 管什么                                                                           |
 | ---------------------- | -------------------------------------------------------------------------------- |
-| 根 `package.json`      | 17 条仓库级脚本 + devDependencies；发版版本源（规则见 `.agent/release-rule.md`） |
+| 根 `package.json`      | 18 条仓库级脚本 + devDependencies；发版版本源（规则见 `.agent/release-rule.md`） |
 | `apps/ui/package.json` | 前端包 `@tesslo/ui`：依赖与 `dev` / `build` / `typecheck` 三条脚本               |
 | `core/Cargo.toml`      | 库 crate `tesslo-core`：engine + host + abi + 两个 bin                           |
 | `apps/Cargo.toml`      | 壳 crate `tesslo-desktop`；`[patch.crates-io]` 锁定 Tauri 社区 fork              |

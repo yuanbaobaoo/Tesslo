@@ -3,13 +3,29 @@
 // 一拍一次 `tick(now)`；核心内部按自己的步长累积，宿主只需给单调时钟。
 // 运行状态通过回调交给 Vue 组件，播放器本身不依赖任何 UI 框架。
 
-import {CoreSession, type BlockElement, type Frame} from '@/engine';
+import {
+    DEFAULT_LOCALE,
+    CoreSession,
+    type BlockElement,
+    type Frame,
+    type ListSnapshot,
+    type Locale,
+    type MusicCommand
+} from '@/engine';
+
+import {readTokenColor} from '../styles/token-color.ts';
 
 import {AudioPlayer} from './audio.ts';
+import {shouldForwardKey} from './key-filter.ts';
 import type {AssetCache} from './assets.ts';
 import {CanvasRenderer, STAGE_HEIGHT, STAGE_WIDTH} from './canvas-renderer.ts';
 import {WebGLRenderer} from './webgl-renderer.ts';
 import {ProjectSkins, type ProjectJson} from './project-skins.ts';
+
+/**
+ * 缺省演奏速度（bpm），与 core `music::DEFAULT_TEMPO` 一致；还没有帧时的 tempo 展示值。
+ */
+const DEFAULT_TEMPO = 60;
 
 /**
  * 舞台上的一个目标（给列表用）。
@@ -92,6 +108,18 @@ export interface PlayerState {
      * 最后一条画笔命令摘要（诊断）。
      */
     readonly penLast: string;
+    /**
+     * 当前演奏速度（bpm，帧尾 tempo）；「演奏速度」监视器读这里。
+     */
+    readonly tempo: number;
+    /**
+     * 本帧是否为列表全量快照（true = 整体重建监视器列表缓存）；无帧时为 true。
+     */
+    readonly listsFull: boolean;
+    /**
+     * 本帧携带的列表快照（增量帧只含置脏列表，由消费方按 (targetId, listId) 合并）。
+     */
+    readonly lists: readonly ListSnapshot[];
     /**
      * 最近一次错误。
      */
@@ -240,13 +268,24 @@ export class Player {
     }
 
     /**
+     * 重设渲染器尺寸并重绘一帧（容器 CSS 尺寸变化后调用，如播放器全屏切换）。
+     */
+    public resize(): void {
+        this.renderer.resize();
+        this.drawOnce();
+    }
+
+    /**
      * 载入作品。
      *
      * @param projectJson - `project.json` 文本。
      * @param assets - 素材表。
      */
     public async load(projectJson: string, assets: AssetCache): Promise<void> {
-        const project = JSON.parse(projectJson) as ProjectJson;
+        // extensions 不在皮肤装配用的 ProjectJson 形状里，这里就地放宽读取。
+        const project = JSON.parse(projectJson) as ProjectJson & {
+            extensions?: readonly string[];
+        };
         this.assets = assets;
         const embedded = (window as unknown as {__TESSLO_WASM_B64__?: string}).__TESSLO_WASM_B64__;
         let moduleBytes: ArrayBuffer;
@@ -291,6 +330,11 @@ export class Player {
         }
         // 日期/时间积木按本地时区解释；核心不读系统时钟。
         this.session.setTimezone(-new Date().getTimezoneOffset());
+        // 官方在扩展构造时全量预载采样；这里改为工程启用音乐扩展时后台预取，
+        // 首个命令按需等待解码后立即起播。
+        if (project.extensions?.includes('music') === true) {
+            this.audio?.preloadMusic(await this.session.musicSamples());
+        }
         this.running = false;
         this.emit('');
         this.drawOnce();
@@ -418,6 +462,42 @@ export class Player {
     }
 
     /**
+     * 核心会话访问器（编辑器音乐下拉 / 钢琴预览读菜单与预览命令用）。
+     *
+     * @returns 当前会话；播放器未就绪为 null。
+     */
+    public getCoreSession(): CoreSession | null {
+        return this.session;
+    }
+
+    /**
+     * 最近一帧的运行线程（代码视图的运行高亮用）。
+     *
+     * @returns 线程列表（targetId + glowBlock）；未运行或已停止为空。
+     */
+    public glowThreads(): ReadonlyArray<{targetId: string; glowBlock: string}> {
+        const frame = this.frame;
+        // 停止后帧仍保留画面；高亮必须随停止一起消失，所以只在运行中给线程。
+        if (frame === null || !this.running) {
+            return [];
+        }
+        return frame.threads
+            .filter(thread => !thread.done && thread.glowBlock !== '')
+            .map(thread => ({targetId: thread.targetId, glowBlock: thread.glowBlock}));
+    }
+
+    /**
+     * 预览一条 music 命令（编辑器下拉 / 钢琴键盘试听，走与运行时同一播放路径）。
+     *
+     * @param command - Wasm `musicPreview` 产出的一条 music 命令。
+     */
+    public previewMusic(command: MusicCommand): void {
+        this.audio?.handleMusic(command);
+        // 解码/播放是异步的，稍后再把统计刷到 UI。
+        window.setTimeout(() => this.emit(''), 500);
+    }
+
+    /**
      * 设置变量值（监视器滑杆）。
      *
      * @param id - 变量 ID。
@@ -446,19 +526,23 @@ export class Player {
     }
 
     /**
-     * 生成舞台缩略图（PNG data URL）。
+     * 生成作品封面：320×240 JPEG，白底。
+     *
+     * 舞台画布本身可能透明，JPEG 无 alpha 通道，先铺白底再缩放绘制。
      */
     public thumbnail(): string | null {
         const canvas = this.canvas;
         const offscreen = document.createElement('canvas');
-        offscreen.width = 160;
-        offscreen.height = 120;
+        offscreen.width = 320;
+        offscreen.height = 240;
         const context = offscreen.getContext('2d');
         if (context === null) {
             return null;
         }
-        context.drawImage(canvas, 0, 0, 160, 120);
-        return offscreen.toDataURL('image/png');
+        context.fillStyle = readTokenColor('--t-ui-white') || 'white';
+        context.fillRect(0, 0, offscreen.width, offscreen.height);
+        context.drawImage(canvas, 0, 0, offscreen.width, offscreen.height);
+        return offscreen.toDataURL('image/jpeg', 0.78);
     }
 
     /**
@@ -659,14 +743,18 @@ export class Player {
      * 排布一个目标的积木。
      *
      * @param blocksJson - 目标 JSON 里的 `blocks` 对象。
+     * @param locale - 文案语言；缺省 zh-cn（既有调用点保持原行为）。
      * @returns 显示元素；核心未加载时为空。
      */
-    public layoutBlocks(blocksJson: string): readonly BlockElement[] {
+    public layoutBlocks(
+        blocksJson: string,
+        locale: Locale = DEFAULT_LOCALE
+    ): readonly BlockElement[] {
         if (this.session === null) {
             return [];
         }
         try {
-            return this.session.layoutBlocks(blocksJson);
+            return this.session.layoutBlocks(blocksJson, locale);
         } catch {
             return [];
         }
@@ -755,13 +843,20 @@ export class Player {
             this.penStrokes += frame.commands.length;
             const lastPen = frame.commands[frame.commands.length - 1];
             if (lastPen !== undefined) {
+                // 图章与点/线走同一命令段；摘要里区分 kind 便于诊断。
                 this.penLast =
                     lastPen.kind === 'clear'
                         ? 'clear'
-                        : `${lastPen.kind} d=${lastPen.diameter.toFixed(1)} c=${lastPen.color.join(',')} (${Math.round(lastPen.x1)},${Math.round(lastPen.y1)})`;
+                        : lastPen.kind === 'stamp'
+                          ? `stamp ${lastPen.costumeMd5} (${Math.round(lastPen.x)},${Math.round(lastPen.y)})`
+                          : `${lastPen.kind} d=${lastPen.diameter.toFixed(1)} c=${lastPen.color.join(',')} (${Math.round(lastPen.x1)},${Math.round(lastPen.y1)})`;
             }
             for (const command of frame.sounds) {
                 this.audio?.handle(command);
+            }
+            // music 段独立于声音段：走独立声部集合，「停止所有声音」不影响。
+            for (const command of frame.music) {
+                this.audio?.handleMusic(command);
             }
             this.renderer.draw(frame, this.skins, this.session.renderOps(), this.overrides());
             this.emit('');
@@ -836,6 +931,10 @@ export class Player {
         if (this.session === null) {
             return;
         }
+        // 只有 document / body / SVG 目标放行（master handleKeyDown 口径，PM-S13）。
+        if (!shouldForwardKey(event.target)) {
+            return;
+        }
         const key = keyName(event);
         if (key === null) {
             return;
@@ -887,6 +986,10 @@ export class Player {
             renderer: this.renderer.kind,
             penStrokes: this.penStrokes,
             penLast: this.penLast,
+            tempo: this.frame === null ? DEFAULT_TEMPO : this.frame.tempo,
+            // 列表段随帧透传：全量帧整体重建、增量帧按 (targetId, listId) 合并。
+            listsFull: this.frame === null ? true : this.frame.listsFull,
+            lists: this.frame === null ? [] : this.frame.lists,
             error
         });
     }

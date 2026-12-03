@@ -485,7 +485,7 @@ test('wasm 通路：重复执行是开放 C 形（无底栏），重复执行 10
         if (opcode === 'control_forever') {
             assert.ok(beam, '重复执行应有竖梁收尾元素');
             assert.equal(beam.w, BEAM_WIDTH, '竖梁收尾宽度应等于竖梁宽');
-            assert.equal(beam.y, 40, '竖梁收尾应从头部底下开始');
+            assert.equal(beam.y, 50, '竖梁收尾应从头部底下开始');
             assert.ok(
                 !elements.some(
                     element => element.kind === 'next-connector' && element.blockId === 'loop'
@@ -496,7 +496,7 @@ test('wasm 通路：重复执行是开放 C 形（无底栏），重复执行 10
             assert.equal(beam, undefined, '重复执行 10 次不应有竖梁收尾元素');
         }
         // 两种 C 形块的循环体子块定位一致。
-        const body = elements.find(element => element.kind === 'block' && element.y === 40);
+        const body = elements.find(element => element.kind === 'block' && element.y === 50);
         assert.ok(body, '循环体子块缺失');
         assert.equal(body.x, BEAM_WIDTH, '循环体子块应缩进竖梁宽');
     }
@@ -1090,4 +1090,630 @@ test('声音编辑 wasm：反向 → 编码 → 再解码首样本等于原末�
     assert.equal(decoded?.frames, 4);
     assert.ok(Math.abs((decoded?.samples[0] ?? 0) - -0.875) < 1e-4, '解码后首样本应等于原末样本');
     assert.ok(Math.abs((decoded?.samples[3] ?? 0) - 0.125) < 1e-4, '解码后末样本应等于原首样本');
+});
+
+test('音乐扩展 wasm：击打鼓的帧带 music 命令与 tempo（v11）', async () => {
+    const session = await CoreSession.create(readFileSync(wasmPath));
+    const project = JSON.stringify({
+        targets: [
+            {
+                isStage: true,
+                name: 'Stage',
+                id: 'stage',
+                tempo: 60,
+                blocks: {},
+                currentCostume: 0,
+                volume: 100,
+                layerOrder: 0
+            },
+            {
+                isStage: false,
+                name: 'Sprite1',
+                id: 'sprite1',
+                volume: 60,
+                currentCostume: 0,
+                layerOrder: 1,
+                blocks: {
+                    hat: {
+                        opcode: 'event_whenflagclicked',
+                        next: 'drum',
+                        parent: null,
+                        inputs: {},
+                        fields: {},
+                        topLevel: true
+                    },
+                    drum: {
+                        opcode: 'music_playDrumForBeats',
+                        next: 'note',
+                        parent: 'hat',
+                        inputs: {DRUM: [1, 'menu'], BEATS: [1, [4, '0.25']]},
+                        fields: {}
+                    },
+                    menu: {
+                        opcode: 'music_menu_DRUM',
+                        next: null,
+                        parent: 'drum',
+                        inputs: {},
+                        fields: {DRUM: ['1']},
+                        shadow: true
+                    },
+                    note: {
+                        opcode: 'music_playNoteForBeats',
+                        next: null,
+                        parent: 'drum',
+                        inputs: {NOTE: [1, 'nshadow'], BEATS: [1, [4, '0.25']]},
+                        fields: {}
+                    },
+                    nshadow: {
+                        opcode: 'note',
+                        next: null,
+                        parent: 'note',
+                        inputs: {},
+                        fields: {NOTE: [80]},
+                        shadow: true
+                    }
+                }
+            }
+        ],
+        extensions: ['music']
+    });
+    session.loadProject(project);
+    session.greenFlag();
+    // 首拍：只发一条鼓命令，音符还没轮到。
+    session.tick(0);
+    let frame = session.frame();
+    assert.equal(frame.version, FRAME_VERSION);
+    assert.equal(frame.tempo, 60, '帧尾应带 tempo');
+    assert.equal(frame.music.length, 1);
+    assert.deepEqual(frame.music[0], {
+        kind: 'drum',
+        targetId: 'sprite1',
+        sample: 'drums/1-snare',
+        volume: 0.6,
+        durationMs: 250
+    });
+    // 250ms 后鼓完成、音符首访：命令段换成音符。
+    session.tick(250);
+    frame = session.frame();
+    assert.equal(frame.music.length, 1);
+    assert.deepEqual(frame.music[0], {
+        kind: 'note',
+        targetId: 'sprite1',
+        sample: 'instruments/1-piano/72',
+        playbackRate: Math.pow(2, 8 / 12),
+        volume: 0.6,
+        durationMs: 250,
+        releaseMs: 500
+    });
+    // 再过 250ms 音符完成，脚本结束，音乐段清空。
+    session.tick(500);
+    frame = session.frame();
+    assert.deepEqual(frame.music, []);
+});
+
+test('音乐扩展 wasm：未启用时积木 no-op 且无 music 命令', async () => {
+    const session = await CoreSession.create(readFileSync(wasmPath));
+    const project = JSON.stringify({
+        targets: [
+            {
+                isStage: true,
+                name: 'Stage',
+                id: 'stage',
+                blocks: {},
+                currentCostume: 0,
+                volume: 100,
+                layerOrder: 0
+            },
+            {
+                isStage: false,
+                name: 'Sprite1',
+                id: 'sprite1',
+                currentCostume: 0,
+                layerOrder: 1,
+                blocks: {
+                    hat: {
+                        opcode: 'event_whenflagclicked',
+                        next: 'drum',
+                        parent: null,
+                        inputs: {},
+                        fields: {},
+                        topLevel: true
+                    },
+                    drum: {
+                        opcode: 'music_playDrumForBeats',
+                        next: null,
+                        parent: 'hat',
+                        inputs: {DRUM: [1, 'menu'], BEATS: [1, [4, '0.25']]},
+                        fields: {}
+                    },
+                    menu: {
+                        opcode: 'music_menu_DRUM',
+                        next: null,
+                        parent: 'drum',
+                        inputs: {},
+                        fields: {DRUM: ['1']},
+                        shadow: true
+                    }
+                }
+            }
+        ],
+        extensions: []
+    });
+    session.loadProject(project);
+    session.greenFlag();
+    session.tick(0);
+    const frame = session.frame();
+    assert.deepEqual(frame.music, []);
+    // 脚本一拍跑完（没有等待），tempo 用缺省 60。
+    assert.equal(frame.tempo, 60);
+    assert.ok(frame.threads.length === 0, '扩展未启用时不等待');
+});
+
+test('音乐扩展 wasm：菜单 18 鼓 / 21 乐器，标签取自 labels 单一事实源', async () => {
+    const session = await CoreSession.create(readFileSync(wasmPath));
+    const drums = await session.musicMenu(0);
+    assert.equal(drums.length, 18);
+    assert.deepEqual(drums[0], {value: '1', label: '(1) 小军鼓'});
+    assert.deepEqual(drums[17], {value: '18', label: '(18) 锯加鼓'});
+    const instruments = await session.musicMenu(1);
+    assert.equal(instruments.length, 21);
+    assert.deepEqual(instruments[0], {value: '1', label: '(1) 钢琴'});
+    assert.deepEqual(instruments[20], {value: '21', label: '(21) 合成柔音'});
+    // kind 非法返回空数组。
+    assert.deepEqual(await session.musicMenu(2), []);
+});
+
+test('音乐扩展 wasm：采样键清单共 61 个（预加载用）', async () => {
+    const session = await CoreSession.create(readFileSync(wasmPath));
+    const keys = await session.musicSamples();
+    assert.equal(keys.length, 61);
+    assert.equal(keys[0], 'drums/1-snare');
+    assert.ok(keys.includes('instruments/1-piano/60'));
+});
+
+test('音乐扩展 wasm：预览三种 kind 的采样键与倍速', async () => {
+    const session = await CoreSession.create(readFileSync(wasmPath));
+    session.loadProject(
+        JSON.stringify({
+            targets: [
+                {
+                    isStage: true,
+                    name: 'Stage',
+                    id: 'stage',
+                    tempo: 96,
+                    blocks: {},
+                    currentCostume: 0,
+                    volume: 100,
+                    layerOrder: 0
+                },
+                {
+                    isStage: false,
+                    name: 'Sprite1',
+                    id: 'sprite1',
+                    volume: 60,
+                    currentCostume: 0,
+                    layerOrder: 1,
+                    blocks: {}
+                }
+            ],
+            extensions: ['music']
+        })
+    );
+    // kind 0：当前乐器（缺省钢琴）奏 80 号，落在采样 72，倍速 2^(8/12)；
+    // 时长固定 250ms（master 预览的 0.25 是秒，不随 tempo=96 换算）。
+    const note = await session.musicPreview('sprite1', 0, 80);
+    assert.deepEqual(note, {
+        kind: 'note',
+        targetId: 'sprite1',
+        sample: 'instruments/1-piano/72',
+        playbackRate: Math.pow(2, 8 / 12),
+        volume: 0.6,
+        durationMs: 250,
+        releaseMs: 500
+    });
+    // kind 1：击 1 号鼓（越界 19 环绕回首项）。
+    const drum = await session.musicPreview('sprite1', 1, 1);
+    assert.deepEqual(drum, {
+        kind: 'drum',
+        targetId: 'sprite1',
+        sample: 'drums/1-snare',
+        volume: 0.6,
+        durationMs: 250
+    });
+    assert.deepEqual(await session.musicPreview('sprite1', 1, 19), {
+        kind: 'drum',
+        targetId: 'sprite1',
+        sample: 'drums/1-snare',
+        volume: 0.6,
+        durationMs: 250
+    });
+    // kind 2：6 号贝斯奏预览音 60，落在采样 48，倍速 2。
+    const bass = await session.musicPreview('sprite1', 2, 6);
+    assert.deepEqual(bass, {
+        kind: 'note',
+        targetId: 'sprite1',
+        sample: 'instruments/6-bass/48',
+        playbackRate: 2,
+        volume: 0.6,
+        durationMs: 250,
+        releaseMs: 250
+    });
+    // kind 非法：null。
+    assert.equal(await session.musicPreview('sprite1', 9, 1), null);
+});
+
+test('音乐扩展 wasm：未启用扩展时预览返回 null', async () => {
+    const session = await CoreSession.create(readFileSync(wasmPath));
+    session.loadProject(
+        JSON.stringify({
+            targets: [
+                {
+                    isStage: true,
+                    name: 'Stage',
+                    id: 'stage',
+                    blocks: {},
+                    currentCostume: 0,
+                    volume: 100,
+                    layerOrder: 0
+                },
+                {
+                    isStage: false,
+                    name: 'Sprite1',
+                    id: 'sprite1',
+                    currentCostume: 0,
+                    layerOrder: 1,
+                    blocks: {}
+                }
+            ],
+            extensions: []
+        })
+    );
+    assert.equal(await session.musicPreview('sprite1', 1, 1), null);
+});
+
+test('帧 v12 列表段：建列表 → 加两项 → 帧里带内容，增量只发脏列表', async () => {
+    const project = JSON.stringify({
+        extensions: [],
+        targets: [
+            {
+                isStage: true,
+                name: 'Stage',
+                id: 'stage',
+                variables: {},
+                lists: {g1: ['清单', []]},
+                blocks: {},
+                currentCostume: 0,
+                volume: 100,
+                layerOrder: 0
+            },
+            {
+                isStage: false,
+                name: 'Sprite1',
+                id: 'sprite1',
+                x: 0,
+                y: 0,
+                direction: 90,
+                size: 100,
+                visible: true,
+                currentCostume: 0,
+                volume: 100,
+                layerOrder: 1,
+                blocks: {
+                    hat: {
+                        opcode: 'event_whenflagclicked',
+                        next: 'add1',
+                        parent: null,
+                        inputs: {},
+                        fields: {},
+                        topLevel: true
+                    },
+                    add1: {
+                        opcode: 'data_addtolist',
+                        next: 'add2',
+                        parent: 'hat',
+                        inputs: {ITEM: [1, [10, '苹果']]},
+                        fields: {LIST: ['清单', 'g1']}
+                    },
+                    add2: {
+                        opcode: 'data_addtolist',
+                        next: null,
+                        parent: 'add1',
+                        inputs: {ITEM: [1, [10, '梨']]},
+                        fields: {LIST: ['清单', 'g1']}
+                    }
+                }
+            }
+        ]
+    });
+    const session = await CoreSession.create(readFileSync(wasmPath));
+    session.loadProject(project);
+    session.greenFlag();
+    session.tick(0);
+
+    // 绿旗后首帧是全量快照：包含（此时已加完两项的）列表。
+    const first = session.frame();
+    assert.equal(first.listsFull, true, '绿旗后首帧应全量');
+    const entry = first.lists.find(item => item.listId === 'g1');
+    assert.ok(entry, '全量帧应包含列表');
+    assert.equal(entry.targetId, 'stage');
+    assert.equal(entry.name, '清单');
+    assert.deepEqual(entry.items, ['苹果', '梨']);
+    assert.equal(entry.truncated, false);
+
+    // 无改动的下一拍：增量空段。
+    session.tick(16);
+    const second = session.frame();
+    assert.equal(second.listsFull, false);
+    assert.deepEqual(second.lists, []);
+
+    // 再点绿旗：全量快照恢复；官方语义下列表不被重置，脚本重跑会在
+    // 尾部再追加两项。
+    session.greenFlag();
+    session.tick(32);
+    const third = session.frame();
+    assert.equal(third.listsFull, true, '再次绿旗重新全量');
+    assert.deepEqual(third.lists.find(item => item.listId === 'g1')?.items, [
+        '苹果',
+        '梨',
+        '苹果',
+        '梨'
+    ]);
+});
+
+test('帧 v12 图章：pen_stamp 产出一条 stamp 画笔命令，pen_clear 清层', async () => {
+    const project = JSON.stringify({
+        extensions: ['pen'],
+        targets: [
+            {
+                isStage: true,
+                name: 'Stage',
+                id: 'stage',
+                variables: {},
+                lists: {},
+                blocks: {},
+                currentCostume: 0,
+                volume: 100,
+                layerOrder: 0
+            },
+            {
+                isStage: false,
+                name: 'Sprite1',
+                id: 'sprite1',
+                x: 10,
+                y: -20,
+                direction: -90,
+                size: 70,
+                rotationStyle: 'left-right',
+                visible: true,
+                currentCostume: 0,
+                volume: 100,
+                layerOrder: 1,
+                costumes: [{name: 'c1', md5ext: 'abc.svg', rotationCenterX: 0, rotationCenterY: 0}],
+                blocks: {
+                    hat: {
+                        opcode: 'event_whenflagclicked',
+                        next: 'stamp',
+                        parent: null,
+                        inputs: {},
+                        fields: {},
+                        topLevel: true
+                    },
+                    stamp: {
+                        opcode: 'pen_stamp',
+                        next: null,
+                        parent: 'hat',
+                        inputs: {},
+                        fields: {}
+                    }
+                }
+            }
+        ]
+    });
+    // 盖章要求宿主已接渲染器（官方 `_getPenLayerID` 语义）。
+    const session = await CoreSession.create(readFileSync(wasmPath), {renderer: true});
+    session.loadProject(project);
+    session.registerSkin('abc.svg', {
+        id: 3,
+        width: 100,
+        height: 100,
+        rotationX: 0,
+        rotationY: 0,
+        resolution: 1
+    });
+    session.greenFlag();
+    session.tick(0);
+
+    const first = session.frame();
+    const stamp = first.commands.find(command => command.kind === 'stamp');
+    assert.ok(stamp, '一拍内应当产出一条 stamp 命令');
+    assert.equal(stamp.kind, 'stamp');
+    if (stamp.kind === 'stamp') {
+        assert.equal(stamp.targetId, 'sprite1');
+        assert.equal(stamp.costumeMd5, 'abc.svg');
+        assert.equal(stamp.x, 10);
+        assert.equal(stamp.y, -20);
+        assert.equal(stamp.direction, -90);
+        assert.equal(stamp.size, 70);
+        assert.equal(stamp.rotationStyle, 'left-right');
+        assert.equal(stamp.ghost, 0);
+        assert.equal(stamp.brightness, 0);
+    }
+
+    // 下一拍不重复盖章。
+    session.tick(16);
+    assert.equal(
+        session.frame().commands.some(command => command.kind === 'stamp'),
+        false,
+        '下一拍不应重复盖章'
+    );
+
+    // 全部擦除：Clear 是普通画笔命令，宿主清整层后图章随之消失。
+    // 用第二个工程验证：stamp 后接 pen_clear。
+    const withClear = JSON.stringify({
+        extensions: ['pen'],
+        targets: [
+            {
+                isStage: true,
+                name: 'Stage',
+                id: 'stage',
+                variables: {},
+                lists: {},
+                blocks: {},
+                currentCostume: 0,
+                volume: 100,
+                layerOrder: 0
+            },
+            {
+                isStage: false,
+                name: 'Sprite1',
+                id: 'sprite1',
+                x: 0,
+                y: 0,
+                direction: 90,
+                size: 100,
+                visible: true,
+                currentCostume: 0,
+                volume: 100,
+                layerOrder: 1,
+                costumes: [{name: 'c1', md5ext: 'abc.svg', rotationCenterX: 0, rotationCenterY: 0}],
+                blocks: {
+                    hat: {
+                        opcode: 'event_whenflagclicked',
+                        next: 'stamp',
+                        parent: null,
+                        inputs: {},
+                        fields: {},
+                        topLevel: true
+                    },
+                    stamp: {
+                        opcode: 'pen_stamp',
+                        next: 'clear',
+                        parent: 'hat',
+                        inputs: {},
+                        fields: {}
+                    },
+                    clear: {
+                        opcode: 'pen_clear',
+                        next: null,
+                        parent: 'stamp',
+                        inputs: {},
+                        fields: {}
+                    }
+                }
+            }
+        ]
+    });
+    const session2 = await CoreSession.create(readFileSync(wasmPath), {renderer: true});
+    session2.loadProject(withClear);
+    session2.registerSkin('abc.svg', {
+        id: 4,
+        width: 100,
+        height: 100,
+        rotationX: 0,
+        rotationY: 0,
+        resolution: 1
+    });
+    session2.greenFlag();
+    session2.tick(0);
+    const commands = session2.frame().commands;
+    assert.deepEqual(
+        commands.map(command => command.kind),
+        ['stamp', 'clear'],
+        '同拍先盖章后擦除'
+    );
+    // 显示列表不再含图章项。
+    const ops = session2.renderOps();
+    assert.ok(ops.every(op => !op.targetId.startsWith('pen-stamp:')));
+});
+
+test('wasm 通路：音乐/画笔积木显示列表带左侧图标，核心积木不带', async () => {
+    // 与 master 一致：music_* / pen_* 每个积木（含隐藏 midi 变体）带 blockIconURI，
+    // 运动等核心积木不带；带图标块的文本从图标区（40 图标 + 1 分隔线 + 13 间距）之后开始。
+    const ICON_RESERVED = 54; // ICON_RESERVED（packages/blocks）
+    const PADDING = 12; // PADDING（packages/blocks）
+    const spriteBlocks = {
+        drum: {
+            opcode: 'music_playDrumForBeats',
+            next: null,
+            parent: null,
+            topLevel: true,
+            x: 0,
+            y: 0,
+            inputs: {DRUM: [1, 'drumMenu'], BEATS: [1, [4, '0.25']]},
+            fields: {}
+        },
+        drumMenu: {
+            opcode: 'music_menu_DRUM',
+            next: null,
+            parent: 'drum',
+            inputs: {},
+            fields: {DRUM: ['1', null]},
+            shadow: true
+        },
+        midi: {
+            opcode: 'music_midiPlayDrumForBeats',
+            next: null,
+            parent: null,
+            topLevel: true,
+            x: 0,
+            y: 60,
+            inputs: {DRUM: [1, 'midiMenu'], BEATS: [1, [4, '1']]},
+            fields: {}
+        },
+        midiMenu: {
+            opcode: 'music_menu_DRUM',
+            next: null,
+            parent: 'midi',
+            inputs: {},
+            fields: {DRUM: ['1', null]},
+            shadow: true
+        },
+        stamp: {
+            opcode: 'pen_stamp',
+            next: null,
+            parent: null,
+            topLevel: true,
+            x: 0,
+            y: 120,
+            inputs: {},
+            fields: {}
+        },
+        move: {
+            opcode: 'motion_movesteps',
+            next: null,
+            parent: null,
+            topLevel: true,
+            x: 0,
+            y: 180,
+            inputs: {STEPS: [1, [4, '10']]},
+            fields: {}
+        }
+    };
+    const session = await CoreSession.create(readFileSync(wasmPath));
+    const elements = session.layoutBlocks(JSON.stringify(spriteBlocks));
+    const bodyOf = (id: string) => {
+        const element = elements.find(item => item.kind === 'block' && item.blockId === id);
+        assert.ok(element, `${id} 的积木本体缺失`);
+        return element;
+    };
+    assert.equal(bodyOf('drum').icon, 'music', '击打块应带音乐图标');
+    assert.equal(bodyOf('midi').icon, 'music', '隐藏 midi 变体也应带音乐图标');
+    assert.equal(bodyOf('stamp').icon, 'pen', '图章块应带画笔图标');
+    assert.equal(bodyOf('move').icon, '', '移动块不应带图标');
+    // 文本/槽位元素不带图标。
+    assert.ok(
+        elements.filter(element => element.kind !== 'block').every(element => element.icon === ''),
+        '只有积木本体带图标'
+    );
+    // 带图标块的槽位从图标区之后开始：休止块同构的击打块槽位在
+    // PADDING + 图标区 + 「击打 」文本宽之后。
+    const slot = elements.find(element => element.kind === 'slot' && element.blockId === 'drum');
+    assert.ok(slot, '击打块槽位缺失');
+    const textWidth = (text: string): number =>
+        [...text].reduce((sum, ch) => sum + (/[\x20-\x7e]/.test(ch) ? 0.56 : 1) * 16, 0);
+    assert.equal(
+        slot.x,
+        PADDING + ICON_RESERVED + textWidth('击打 '),
+        '带图标块的槽位应从图标区之后开始'
+    );
 });

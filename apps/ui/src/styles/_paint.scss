@@ -1,0 +1,911 @@
+/* 造型画板（位图模式，对齐 scratch-paint paint-editor 29/28 图）：
+   头部两行、颜色面板、两列工具条、缩放钮、浮动选区、造型卡列表。
+   布局尺寸与颜色对照 scratch-paint 的 paint-editor.css / color-picker.css /
+   tool-select-base.css / sprite-selector-item.css；颜色一律走令牌。 */
+
+/* 官方 Latin 字体（scratch-render-fonts）：画板文本下拉与文本渲染使用。
+   CJK 三款官方走 CDN，本分支离线用系统字体兜底（下拉保留官方名称）。 */
+@font-face {
+    font-family: 'Sans Serif';
+    src: url('/fonts/NotoSans-Medium.ttf') format('truetype');
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'Serif';
+    src: url('/fonts/SourceSerifPro-Regular.otf') format('opentype');
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'Handwriting';
+    src: url('/fonts/handlee-regular.ttf') format('truetype');
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'Marker';
+    src: url('/fonts/Knewave.ttf') format('truetype');
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'Curly';
+    src: url('/fonts/Griffy-Regular.ttf') format('truetype');
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'Pixel';
+    src: url('/fonts/Grand9K-Pixel.ttf') format('truetype');
+    font-display: swap;
+}
+
+/* 造型页整体容器（master asset-panel.css .wrapper）：白底 + 1px 半透明黑边 +
+   右侧上下 0.5rem 圆角；左侧选择器列自带 #D9E3F2。 带类名的复选用来压过
+   _assets.scss 里同元素的旧底色（真机 27/30 编辑区为白）。 */
+.paint-editor-root,
+.paint-editor-root.scratch-asset-page {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    border: 1px solid var(--t-ui-black-transparent);
+    border-radius: 0 0.5rem 0.5rem 0;
+    background: var(--t-ui-white);
+}
+
+.paint-editor-container {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    padding: 0.75rem;
+}
+
+/* —— 编辑区顶部通栏（paint-editor.css editor-container-top：底部虚线 + padding-bottom 8px） —— */
+
+.paint-editor-top {
+    position: relative;
+    z-index: var(--t-z-sticky);
+    padding-bottom: 0.5rem;
+    border-bottom: 1px dashed var(--t-ui-pane-border);
+}
+
+.paint-header-row {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+    min-height: 2.25rem;
+}
+
+.paint-header-row + .paint-header-row {
+    margin-top: 0.25rem;
+}
+
+.paint-header__label {
+    color: var(--t-text-primary);
+    font-size: var(--t-font-size-sm);
+    font-weight: 700;
+}
+
+.paint-header__group {
+    display: flex;
+    gap: 0.375rem;
+    align-items: center;
+    padding-right: 0.5rem;
+    border-right: 1px dashed var(--t-ui-pane-border);
+}
+
+.paint-name-input {
+    width: 8rem;
+    height: 1.75rem;
+    padding: 0 0.375rem;
+    border: 1px solid var(--t-ui-pane-border);
+    border-radius: var(--t-radius);
+    color: var(--t-text-primary);
+    font: inherit;
+    font-size: var(--t-font-size-sm);
+    background: var(--t-ui-white);
+}
+
+.paint-name-input:focus {
+    border-color: var(--t-looks-secondary);
+    outline: none;
+}
+
+/* 撤销/重做：官方 fixed-tools 的连排按钮组 */
+.paint-button-group {
+    display: flex;
+    align-items: center;
+}
+
+.paint-group-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 2rem;
+    padding: 0.35rem;
+    border: 1px solid var(--t-ui-pane-border);
+    border-left: none;
+    background: var(--t-ui-white);
+    cursor: pointer;
+}
+
+.paint-group-button:first-of-type {
+    border-left: 1px solid var(--t-ui-pane-border);
+    border-radius: var(--t-radius) 0 0 var(--t-radius);
+}
+
+.paint-group-button:last-of-type {
+    border-radius: 0 var(--t-radius) var(--t-radius) 0;
+}
+
+.paint-group-button:disabled {
+    cursor: default;
+    opacity: 0.4;
+}
+
+.paint-group-button__icon {
+    display: block;
+    width: 1.25rem;
+    height: 1.25rem;
+    object-fit: contain;
+}
+
+/* —— 填充色块（官方 color-button：色块 + ▾） —— */
+
+.paint-color-button {
+    display: flex;
+    height: 2rem;
+    cursor: pointer;
+    background: none;
+    border: none;
+    padding: 0;
+}
+
+.paint-color-button__swatch {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 100%;
+    box-sizing: content-box;
+    border: 1px solid var(--t-ui-black-transparent-35);
+    border-radius: 4px 0 0 4px;
+}
+
+.paint-color-button__icon {
+    width: 1.75rem;
+    margin: auto;
+    z-index: 2;
+}
+
+.paint-color-button__caret {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 1rem;
+    height: 100%;
+    box-sizing: content-box;
+    border: 1px solid var(--t-ui-black-transparent-35);
+    border-left: none;
+    border-radius: 0 4px 4px 0;
+    color: var(--t-text-primary);
+    font-size: 0.75rem;
+    user-select: none;
+}
+
+/* —— 第二行右侧：当前工具的属性（官方 mode-tools） —— */
+
+.paint-mode-tools {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    min-height: 2.85rem;
+}
+
+.paint-mode-tools__icon {
+    width: 2rem;
+    height: 2rem;
+    object-fit: contain;
+}
+
+.paint-mode-tools__label {
+    color: var(--t-text-primary);
+    font-size: var(--t-font-size-sm);
+}
+
+.paint-size-input {
+    width: 3.5rem;
+    height: 1.75rem;
+    padding: 0 0.375rem;
+    border: 1px solid var(--t-ui-pane-border);
+    border-radius: 1rem;
+    color: var(--t-text-primary);
+    font: inherit;
+    font-size: var(--t-font-size-sm);
+    text-align: center;
+    background: var(--t-ui-white);
+}
+
+.paint-tool-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    border: 1px solid transparent;
+    border-radius: var(--t-radius);
+    background: none;
+    cursor: pointer;
+}
+
+.paint-tool-toggle--on {
+    border-color: var(--t-looks-secondary);
+    box-shadow: 0 0 0 3px var(--t-looks-transparent);
+}
+
+.paint-tool-toggle img {
+    width: 1.5rem;
+    height: 1.5rem;
+    object-fit: contain;
+}
+
+/* 文本字体下拉（官方 font-dropdown） */
+.paint-font-dropdown {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.paint-font-dropdown__button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 8.5rem;
+    height: 2rem;
+    padding: 0 0.5rem;
+    border: 1px solid var(--t-ui-pane-border);
+    border-radius: var(--t-radius);
+    background: var(--t-ui-white);
+    color: var(--t-text-primary);
+    font-size: 0.8rem;
+    cursor: pointer;
+
+    &::after {
+        content: '▾';
+        color: var(--t-text-primary);
+    }
+}
+
+.paint-font-dropdown__menu {
+    position: absolute;
+    top: 2.25rem;
+    left: 0;
+    z-index: var(--t-z-popover);
+    width: 8.5rem;
+}
+
+/* 「更多」图层下拉（官方 fixed-tools 窄屏分支：只收「最前/最后」两项，
+   前移/最前共用 shouldShowBringForward 口径，后移/最后共用 shouldShowSendBackward）。
+   菜单表面/行交互复用全局 .menu/.menu__item（行高 2.5rem ≥ --t-touch-target）。 */
+.paint-more-dropdown {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+/* 「最前/最后」双形态（master fixed-tools 的两段 MediaQuery）：
+   宽屏（≥1274px，master layout-constants.fullSizeEditorMinWidth）平铺，
+   窄屏收进「更多」。两套 DOM 常驻，仅由本媒体查询切换显隐。 */
+.paint-layer-order {
+    display: flex;
+    gap: 0.25rem;
+    align-items: center;
+}
+
+.paint-layer-order--wide {
+    display: none;
+}
+
+.paint-layer-order--narrow {
+    display: flex;
+}
+
+@media (min-width: 1274px) {
+    .paint-layer-order--wide {
+        display: flex;
+    }
+
+    .paint-layer-order--narrow {
+        display: none;
+    }
+}
+
+.paint-more-dropdown__button {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    height: 2rem;
+    padding: 0 0.625rem;
+    border: 1px solid var(--t-ui-pane-border);
+    border-radius: var(--t-radius);
+    background: var(--t-ui-white);
+    color: var(--t-text-primary);
+    font: inherit;
+    font-size: var(--t-font-size-sm);
+    cursor: pointer;
+}
+
+.paint-more-dropdown__caret {
+    color: var(--t-text-primary);
+    font-size: 0.75rem;
+    user-select: none;
+}
+
+.paint-more-dropdown__menu {
+    position: absolute;
+    top: 2.25rem;
+    left: 0;
+    z-index: var(--t-z-popover);
+    width: 9rem;
+}
+
+/* 选择工具的图标+文字按钮（官方 labeled-icon-button） */
+.paint-labeled-button {
+    display: inline-flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    align-items: center;
+    justify-content: center;
+    min-width: 2.85rem;
+    height: 2.85rem;
+    border: none;
+    border-radius: var(--t-radius);
+    background: none;
+    color: var(--t-text-primary);
+    font: inherit;
+    font-size: 0.625rem;
+    cursor: pointer;
+}
+
+.paint-labeled-button:hover {
+    background: var(--t-looks-transparent);
+}
+
+.paint-labeled-button:disabled {
+    cursor: default;
+    opacity: 0.4;
+}
+
+.paint-labeled-button img {
+    width: 1.25rem;
+    height: 1.25rem;
+    object-fit: contain;
+}
+
+/* —— 颜色面板（官方 color-picker 位图分支：HSV 三滑杆 + 透明/吸管） —— */
+
+.paint-color-popover {
+    position: absolute;
+    top: calc(100% + 0.25rem);
+    left: 3.5rem;
+    z-index: var(--t-z-popover);
+    width: 11.25rem;
+    padding: 0.25rem;
+    border: 1px solid var(--t-paint-picker-border);
+    border-radius: 4px;
+    background: var(--t-ui-white);
+    box-shadow: var(--t-shadow-popover);
+}
+
+.paint-color-row__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 0.5rem 0.5rem 0;
+    color: var(--t-text-primary);
+    font-size: 0.65rem;
+}
+
+.paint-color-row__label {
+    font-weight: 700;
+}
+
+.paint-color-row__readout {
+    width: 2.5rem;
+    padding: 0 0.25rem;
+    border: 1px solid var(--t-paint-picker-border);
+    border-radius: var(--t-radius);
+    color: var(--t-text-primary);
+    font: inherit;
+    font-size: 0.65rem;
+    text-align: right;
+    background: var(--t-ui-white);
+}
+
+/* 滑杆（官方 slider：150x22 胶囊 + 26px 圆把手） */
+.paint-slider {
+    position: relative;
+    width: 9.375rem;
+    height: 1.375rem;
+    margin: 0.5rem;
+    border-radius: 0.6875rem;
+    outline: none;
+    touch-action: none;
+}
+
+.paint-slider:last-of-type {
+    margin-bottom: 0.25rem;
+}
+
+.paint-slider__handle {
+    position: absolute;
+    top: -2px;
+    width: 1.625rem;
+    height: 1.625rem;
+    border-radius: 100%;
+    background-color: var(--t-ui-white);
+    box-shadow: 0 0 0 4px var(--t-ui-black-transparent-15);
+}
+
+.paint-slider__handle--dragging {
+    box-shadow: 0 0 0 6px var(--t-ui-black-transparent-15);
+}
+
+.paint-color-swatch-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 0.25rem 0.5rem 0.5rem;
+}
+
+.paint-color-swatches {
+    display: flex;
+}
+
+.paint-color-swatch {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    box-sizing: content-box;
+    border: 1px solid var(--t-paint-picker-border);
+    border-radius: 4px;
+    background: var(--t-ui-white);
+    cursor: pointer;
+    padding: 0;
+}
+
+.paint-color-swatch img {
+    width: 1.5rem;
+    height: 1.5rem;
+}
+
+.paint-color-swatch--active {
+    border-color: var(--t-looks-secondary);
+    box-shadow: 0 0 0 3px var(--t-looks-transparent);
+}
+
+.paint-color-swatch:disabled {
+    cursor: default;
+    opacity: 0.4;
+}
+
+/* —— 渐变工具区（master color-picker：四类型按钮 + 非 solid 的主/次色块与 swap） —— */
+
+.paint-gradient-types {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    margin: 0.5rem;
+    user-select: none;
+}
+
+.paint-gradient-type {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.25rem;
+    height: 1.25rem;
+    padding: 0;
+    border: none;
+    background: none;
+    cursor: pointer;
+}
+
+.paint-gradient-type img {
+    width: 1.25rem;
+    height: 1.25rem;
+    object-fit: contain;
+}
+
+/* 非当前类型半透明（master inactive-gradient 的观感）。 */
+.paint-gradient-type--inactive {
+    opacity: 0.45;
+}
+
+.paint-gradient-divider {
+    margin: 0.5rem;
+    border-top: 1px solid var(--t-paint-picker-border);
+}
+
+.paint-gradient-swatches {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    margin: 0.5rem;
+}
+
+.paint-gradient-swatch {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    box-sizing: content-box;
+    padding: 0;
+    border: 1px solid var(--t-paint-picker-border);
+    border-radius: 4px;
+    background: var(--t-ui-white);
+    cursor: pointer;
+}
+
+.paint-gradient-swatch--active {
+    border-color: var(--t-looks-secondary);
+    box-shadow: 0 0 0 3px var(--t-looks-transparent);
+}
+
+.paint-gradient-swatch__icon {
+    width: 1.75rem;
+    height: 1.75rem;
+    object-fit: contain;
+}
+
+.paint-gradient-swap {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.25rem;
+    height: 1.25rem;
+    padding: 0;
+    border: none;
+    background: none;
+    cursor: pointer;
+}
+
+.paint-gradient-swap img {
+    width: 1.25rem;
+    height: 1.25rem;
+    object-fit: contain;
+}
+
+/* 触屏：类型按钮与色块按触控目标 ≥ --t-touch-target，间距相应收紧。 */
+@media (pointer: coarse) {
+    .paint-gradient-types {
+        gap: 0.25rem;
+    }
+
+    .paint-gradient-type,
+    .paint-gradient-swatch,
+    .paint-gradient-swap {
+        width: var(--t-touch-target);
+        height: var(--t-touch-target);
+    }
+
+    .paint-gradient-type img {
+        width: 1.5rem;
+        height: 1.5rem;
+    }
+}
+
+/* —— top-align-row：工具条（mode-selector）+ 画布区（controls-container） —— */
+
+.paint-top-align-row {
+    display: flex;
+    flex: 1;
+    flex-direction: row;
+    min-height: 0;
+    padding-top: 1.25rem;
+    min-width: 524px;
+}
+
+.paint-mode-selector {
+    display: flex;
+    max-width: 7.5rem;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    align-content: flex-start;
+    justify-content: space-between;
+}
+
+.paint-tool {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border: none;
+    border-radius: var(--t-radius);
+    background: none;
+    cursor: pointer;
+    transition: 0.2s;
+    padding: 0.25rem;
+}
+
+.paint-tool--active {
+    background-color: var(--t-looks-secondary);
+}
+
+.paint-tool__icon {
+    display: block;
+    width: 2rem;
+    height: 2rem;
+    object-fit: contain;
+}
+
+/* 官方：选中工具图标反白 */
+.paint-tool--active .paint-tool__icon {
+    filter: brightness(0) invert(1);
+}
+
+/* 画布区（paint-editor.css controls-container：flex-grow + 左右 margin 8px）。 */
+.paint-controls-container {
+    display: flex;
+    flex-flow: column;
+    flex-grow: 1;
+    min-width: 0;
+    min-height: 0;
+    margin-left: 0.5rem;
+    margin-right: 0.5rem;
+}
+
+/* 画布容器（canvas-container：1px #E8EDF1 浅灰蓝边框 + 0.25rem 圆角；真机 27 内部
+   白底，透明棋盘只出现在画板元素上）。 */
+.paint-canvas-container {
+    display: flex;
+    flex-grow: 1;
+    min-height: 0;
+    border: 1px solid var(--t-paint-canvas-border);
+    border-radius: 0.25rem;
+    background: var(--t-ui-white);
+}
+
+.paint-stage {
+    position: relative;
+    display: block;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    padding: 0.5rem;
+    outline: none;
+}
+
+/* 放大 >100% 时的滚动条（master scrollable-canvas：8px rgba(190,190,190,.8) 圆角）。 */
+.paint-stage::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+    border-radius: 4px;
+}
+
+.paint-stage::-webkit-scrollbar-thumb {
+    background: var(--t-paint-scrollbar);
+    border-radius: 4px;
+}
+
+.paint-stage::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.paint-canvas-stack {
+    position: relative;
+    flex: 0 0 auto;
+    touch-action: none;
+}
+
+/* 棋盘格直接铺在画布元素上：透明像素透出格子；
+   放大用像素化渲染（官方位图缩放是马赛克）。 */
+.paint-stage__canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 1px solid var(--t-paint-canvas-border);
+    background:
+        linear-gradient(45deg, var(--t-paint-checker) 25%, transparent 25%) 0 0 / 24px 24px,
+        linear-gradient(45deg, transparent 75%, var(--t-paint-checker) 75%) 0 0 / 24px 24px,
+        linear-gradient(45deg, transparent 75%, var(--t-paint-checker) 75%) -12px 12px / 24px 24px,
+        linear-gradient(45deg, var(--t-paint-checker) 25%, var(--t-ui-white) 25%) -12px 12px / 24px
+            24px;
+    cursor: crosshair;
+    image-rendering: pixelated;
+}
+
+.paint-stage__overlay {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+/* 造型中心（PM-K17）：紫圈标记 + 拖动时的十字线 */
+.paint-center-marker {
+    position: absolute;
+    width: 0.75rem;
+    height: 0.75rem;
+    border: 1.5px solid var(--t-looks-secondary);
+    border-radius: 100%;
+    background: var(--t-ui-white-transparent);
+    cursor: move;
+    transform: translate(-50%, -50%);
+    padding: 0;
+}
+
+.paint-center-marker--dragging {
+    box-shadow: 0 0 0 3px var(--t-looks-transparent);
+}
+
+.paint-center-cross {
+    position: absolute;
+    pointer-events: none;
+}
+
+.paint-center-cross--horizontal {
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: 1px;
+    background: var(--t-looks-transparent);
+}
+
+.paint-center-cross--vertical {
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 1px;
+    background: var(--t-looks-transparent);
+}
+
+.paint-text-input {
+    position: absolute;
+    z-index: var(--t-z-popover);
+    min-width: 6rem;
+    padding: 0 0.25rem;
+    border: 1px dashed var(--t-ui-black-transparent);
+    color: var(--t-text-primary);
+    background: var(--t-ui-white-90);
+    outline: none;
+}
+
+.paint-file-input {
+    display: none;
+}
+
+/* 画布下方控制行（canvas-controls：36px 高、上边距 4px、两端对齐）：
+   左「转换为位图/矢量图」（bitmap-button），右缩放按钮组（button-group）。 */
+.paint-canvas-controls {
+    display: flex;
+    height: 36px;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 0.25rem;
+}
+
+.paint-bitmap-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    border-radius: 5px;
+    background-color: var(--t-looks-secondary);
+    cursor: pointer;
+    padding: 0.5rem;
+    line-height: 1.5rem;
+    color: var(--t-ui-white);
+    font-size: 0.75rem;
+    font-weight: bold;
+}
+
+.paint-bitmap-button:hover {
+    background-color: var(--t-looks-secondary-dark);
+}
+
+.paint-bitmap-button__icon {
+    margin-right: 0.5rem;
+}
+
+.paint-bitmap-button__text {
+    width: 100%;
+}
+
+.paint-stage__status {
+    margin: 0.125rem 0.25rem 0;
+    color: var(--t-text-secondary);
+    font-size: var(--t-font-size-sm);
+}
+
+/* 素材选择器（造型/声音库弹层）的计数与音符占位，随画板段落原位保留。 */
+.picker__count {
+    color: var(--t-text-secondary);
+    font-size: var(--t-font-size-sm);
+    white-space: nowrap;
+}
+
+.picker__sound {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    aspect-ratio: 1;
+    border-radius: var(--t-radius-lg);
+    background: var(--t-ui-secondary);
+    font-size: var(--t-icon-size-lg);
+    color: var(--t-looks-secondary);
+}
+
+/* 窄屏（master $full-size-paint = 1249px）：工具条单列、controls 左右 margin 4px、
+   编辑区容器水平 padding 收窄。 */
+@media only screen and (max-width: 1249px) {
+    .paint-editor-container {
+        padding: 0.75rem 0.25rem;
+    }
+
+    .paint-mode-selector {
+        flex-direction: column;
+        justify-content: flex-start;
+        max-width: none;
+    }
+
+    .paint-controls-container {
+        margin-right: 0.25rem;
+        margin-left: 0.25rem;
+    }
+
+    .paint-color-popover {
+        left: 0.5rem;
+    }
+}
+
+/* 变形子模式按钮（点/柄/框选；文本开关，高亮沿用工具按钮的紫色描边口径） */
+.paint-submode-button {
+    height: 2rem;
+    padding: 0 0.625rem;
+    border: 1px solid var(--t-ui-pane-border);
+    border-radius: var(--t-radius);
+    color: var(--t-text-primary);
+    font: inherit;
+    font-size: var(--t-font-size-sm);
+    background: var(--t-ui-white);
+    cursor: pointer;
+}
+
+.paint-submode-button--on {
+    border-color: var(--t-looks-secondary);
+    box-shadow: 0 0 0 3px var(--t-looks-transparent);
+}
+
+/* 吸管放大镜（master loupe.css：圆形取样窗 + 黑描边，跟随指针） */
+.paint-loupe {
+    position: absolute;
+    z-index: var(--t-z-popover);
+    width: 7.5rem;
+    height: 7.5rem;
+    border: 1px solid var(--t-ui-black);
+    border-radius: 100%;
+    pointer-events: none;
+    overflow: hidden;
+}
+
+.paint-loupe__canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+}

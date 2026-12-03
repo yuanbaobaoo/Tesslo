@@ -97,6 +97,7 @@ impl Runtime {
         self.flags.redraw_requested = false;
         self.flags.pen_commands.clear();
         self.flags.sound_commands.clear();
+        self.flags.music_commands.clear();
         for thread in &mut self.threads {
             thread.yielded = false;
         }

@@ -12,6 +12,9 @@ use serde::Serialize;
 use tauri::{Manager, State};
 use tesslo_core::host::link::{BleAdapter, FakeAdapter, OhosBleAdapter, Peripheral};
 
+mod external;
+mod git;
+mod picker;
 mod projects;
 
 /// 壳与页面之间的协议版本；页面侧握手时校验。
@@ -151,9 +154,14 @@ pub fn run() {
             host_info,
             link_discover,
             link_connect,
+            picker::pick_dir,
+            picker::save_file,
+            external::open_external,
             projects::storage_root,
             projects::project_list,
             projects::project_create,
+            projects::project_relink,
+            projects::project_register_existing,
             projects::project_read,
             projects::project_save,
             projects::project_asset,
@@ -165,11 +173,31 @@ pub fn run() {
             projects::project_set_favorite,
             projects::project_set_liked,
             projects::project_record_view,
-            projects::project_snapshots,
-            projects::project_snapshot_read,
-            projects::project_export_sb3,
-            projects::project_export_html,
-            projects::project_meta
+            projects::project_save_download,
+            projects::project_export_begin,
+            projects::project_export_chunk,
+            projects::project_export_commit,
+            projects::project_export_discard,
+            projects::project_meta,
+            projects::project_git_info,
+            projects::project_git_mark,
+            projects::project_git_mark_state,
+            projects::project_file_stat,
+            projects::project_location,
+            git::project_git_available,
+            git::project_git_status,
+            git::project_git_log,
+            git::project_git_diff_stat,
+            git::project_git_diff_project,
+            git::project_git_branches,
+            git::project_git_add_commit,
+            git::project_git_checkout,
+            git::project_git_pull,
+            git::project_git_push,
+            git::project_git_merge,
+            git::project_git_conflict_stages,
+            git::project_git_merge_resolve,
+            git::project_git_merge_abort
         ])
         .run(tauri::generate_context!())
         .expect("Tesslo 壳启动失败");

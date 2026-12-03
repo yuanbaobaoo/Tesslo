@@ -8,6 +8,7 @@
 //! - `src/lib/audio/effects/fade-effect.js`：淡入/淡出的线性包络。
 //! - `src/lib/audio/effects/robot-effect.js`：50 Hz 环形调制器
 //!   （二极管整形 + 高通 + 压缩器）。
+//! - `src/lib/audio/effects/mute-effect.js`：静音的 0.001 s 线性进出过渡。
 //!
 //! 与官方的差别：官方把效果接到 OfflineAudioContext 的节点图上渲染，
 //! 这里直接在采样上计算同一份数学；压缩器的检测按逐样本处理（官方
@@ -34,6 +35,8 @@ pub enum SoundEffect {
     Slower,
     /// 机器人。
     Robot,
+    /// 静音（选区置零，两端 0.001 s 线性过渡）。
+    Mute,
 }
 
 /// faster/slower 的音高比：升/降一个大三度（官方 `pitchRatio` = 2^(4/12)）。
@@ -50,6 +53,9 @@ const ROBOT_FREQUENCY: f64 = 50.0;
 
 /// 机器人高通频率（官方 biquadFilter.frequency，Hz）。
 const ROBOT_HIGHPASS_HZ: f64 = 1000.0;
+
+/// 静音两端的线性过渡时长（官方 MuteEffect 的 `rampLength`，秒）。
+const MUTE_RAMP_SECONDS: f64 = 0.001;
 
 /// 对声音应用效果。
 ///
@@ -107,6 +113,7 @@ pub fn apply_effect(
             output = resample_region(&output, channels, start, end, rate);
         }
         SoundEffect::Robot => apply_robot(&mut output, channels, start, end, sample_rate),
+        SoundEffect::Mute => apply_mute(&mut output, channels, start, end, sample_rate),
     }
     AudioBuffer {
         sample_rate: buffer.sample_rate,
@@ -178,6 +185,39 @@ fn apply_volume_effect(
         channels,
         ramp_start,
         (end + ramp_frames).min(samples.len() / channels),
+        |sample, index, _| (sample as f64 * gain_at(index + ramp_start)) as f32,
+    );
+}
+
+/// 静音：选区置零，两端按官方 MuteEffect 做 0.001 s 线性过渡。
+///
+/// 下降沿放在选区前的 `max(0, start - ramp)`，上升沿放在选区后的
+/// `end + ramp`（越过缓冲末尾时截断）；过渡段之外的采样保持原样。
+fn apply_mute(samples: &mut [f32], channels: usize, start: usize, end: usize, sample_rate: u32) {
+    let ramp_frames = (MUTE_RAMP_SECONDS * sample_rate as f64) as usize;
+    let ramp_start = start.saturating_sub(ramp_frames);
+    let total_frames = samples.len() / channels;
+    let gain_at = |frame: usize| -> f64 {
+        let ramp_end = (end + ramp_frames).min(total_frames);
+        if frame < ramp_start || frame >= ramp_end {
+            return 1.0;
+        }
+        if frame < start {
+            // 下降沿：从 1 线性降到 0（start == ramp_start 时该段为空）。
+            let progress = (frame - ramp_start) as f64 / (start - ramp_start).max(1) as f64;
+            return 1.0 - progress;
+        }
+        if frame < end {
+            return 0.0;
+        }
+        // 上升沿：从 0 线性回到 1。
+        (frame - end) as f64 / ramp_frames.max(1) as f64
+    };
+    apply_region(
+        samples,
+        channels,
+        ramp_start,
+        (end + ramp_frames).min(total_frames),
         |sample, index, _| (sample as f64 * gain_at(index + ramp_start)) as f32,
     );
 }
@@ -463,5 +503,46 @@ mod tests {
         let output = apply_effect(&buffer, SoundEffect::FadeIn, 0.5, 1.0);
         assert_eq!(&output.samples[..100], &[0.5; 100], "选区前段应原样");
         assert!(output.samples[100].abs() < 1e-6, "选区首样本应从 0 开始");
+    }
+
+    #[test]
+    fn mute_zeroes_region_with_short_ramps_and_keeps_outside() {
+        // 0.1 s（4800 帧）缓冲，选区取中段 [1200, 3600)。
+        let buffer = mono(&vec![0.5; 4_800]);
+        let output = apply_effect(&buffer, SoundEffect::Mute, 0.25, 0.75);
+        assert_eq!(output.samples.len(), 4_800, "静音不改变时长");
+        // 1 ms 过渡只有 48 帧：过渡段之前的开头保持原幅度。
+        assert_eq!(output.samples[1_151], 0.5, "下降沿之前的采样应原样");
+        // 下降沿（[1152, 1200)）线性递减，中点大约是原幅度的一半。
+        let ramp_down = output.samples[1_176];
+        assert!(
+            ramp_down > 0.05 && ramp_down < 0.45,
+            "下降沿应线性过渡：{ramp_down}"
+        );
+        // 选区内全部置零。
+        assert!(
+            output.samples[1_200..3_600]
+                .iter()
+                .all(|sample| sample.abs() < 1e-6),
+            "选区内采样应为 0"
+        );
+        // 上升沿（[3600, 3648)）线性回升；尾部保持原幅度。
+        let ramp_up = output.samples[3_624];
+        assert!(
+            ramp_up > 0.05 && ramp_up < 0.45,
+            "上升沿应线性过渡：{ramp_up}"
+        );
+        assert_eq!(output.samples[4_799], 0.5, "上升沿之后的采样应原样");
+    }
+
+    #[test]
+    fn mute_without_selection_zeroes_the_whole_buffer() {
+        // 整段静音时两端过渡被缓冲边界截断，所有样本都应为 0。
+        let buffer = mono(&vec![0.5; 4_800]);
+        let output = apply_effect(&buffer, SoundEffect::Mute, 0.0, 1.0);
+        assert!(
+            output.samples.iter().all(|sample| sample.abs() < 1e-6),
+            "整段静音应把所有采样置零"
+        );
     }
 }

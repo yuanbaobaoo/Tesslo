@@ -79,7 +79,7 @@ impl SkinRegistry {
 /// 一条绘制指令。
 #[derive(Clone, Debug, PartialEq)]
 pub struct RenderOp {
-    /// 目标 ID（命中测试与点击帽子用）。
+    /// 目标 ID（命中测试与点击帽子用）；画笔层内容（含图章）不进显示列表。
     pub target_id: String,
     /// 皮肤 ID。
     pub skin: u32,
@@ -107,6 +107,9 @@ pub struct Renderer;
 
 impl Renderer {
     /// 生成一帧显示列表：舞台在前，角色按执行顺序从后往前。
+    ///
+    /// 画笔层（笔迹与图章）由宿主按帧里的画笔命令维护，不进显示列表
+    /// （帧 v12 起，图章也走画笔命令段的 `Stamp`）。
     ///
     /// @param runtime - 运行时。
     /// @param skins - 皮肤表。
@@ -248,9 +251,18 @@ fn current_skin<'a>(target: &Target, skins: &'a SkinRegistry) -> Option<&'a Skin
 /// @param target - 目标。
 /// @returns 弧度。
 fn render_angle(target: &Target) -> f64 {
-    match target.rotation_style.as_str() {
+    angle_for(&target.rotation_style, target.direction)
+}
+
+/// 按旋转风格与方向计算绘制角。
+///
+/// @param rotation_style - 官方旋转风格字符串。
+/// @param direction - 方向（度）。
+/// @returns 弧度。
+fn angle_for(rotation_style: &str, direction: f64) -> f64 {
+    match rotation_style {
         ROTATION_LEFT_RIGHT | ROTATION_NONE => 0.0,
-        _ => (target.direction - 90.0).to_radians(),
+        _ => (direction - 90.0).to_radians(),
     }
 }
 
@@ -259,7 +271,16 @@ fn render_angle(target: &Target) -> f64 {
 /// @param target - 目标。
 /// @returns 1 或 -1。
 fn flip_x(target: &Target) -> f64 {
-    if target.rotation_style == ROTATION_LEFT_RIGHT && target.direction < 0.0 {
+    flip_for(&target.rotation_style, target.direction)
+}
+
+/// 按旋转风格与方向计算水平翻转。
+///
+/// @param rotation_style - 官方旋转风格字符串。
+/// @param direction - 方向（度）。
+/// @returns 1 或 -1。
+fn flip_for(rotation_style: &str, direction: f64) -> f64 {
+    if rotation_style == ROTATION_LEFT_RIGHT && direction < 0.0 {
         -1.0
     } else {
         1.0
@@ -296,158 +317,4 @@ fn resolution_of(skin: &SkinInfo) -> f64 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::engine::model::project::Project;
-    use crate::engine::scheduler::OnePassClock;
-
-    /// 两角色 + 舞台的测试工程。
-    const PROJECT: &str = r#"{
-      "targets": [
-        {"isStage": true, "name": "Stage", "id": "stage", "blocks": {},
-         "currentCostume": 0, "volume": 100, "layerOrder": 0,
-         "costumes": [{"name": "bg", "md5ext": "bg.svg", "rotationCenterX": 240,
-                        "rotationCenterY": 180, "bitmapResolution": 1}]},
-        {"isStage": false, "name": "Back", "id": "back",
-         "x": 0, "y": 0, "direction": 90, "size": 100, "visible": true,
-         "currentCostume": 0, "volume": 100, "layerOrder": 1,
-         "costumes": [{"name": "a", "md5ext": "a.svg", "rotationCenterX": 50,
-                        "rotationCenterY": 50, "bitmapResolution": 1}],
-         "blocks": {}},
-        {"isStage": false, "name": "Front", "id": "front",
-         "x": 100, "y": 0, "direction": 90, "size": 100, "visible": true,
-         "currentCostume": 0, "volume": 100, "layerOrder": 2,
-         "costumes": [{"name": "a", "md5ext": "a.svg", "rotationCenterX": 50,
-                        "rotationCenterY": 50, "bitmapResolution": 1}],
-         "blocks": {}}
-      ]
-    }"#;
-
-    /// 构造皮肤表。
-    fn skins() -> SkinRegistry {
-        let mut registry = SkinRegistry::default();
-        registry.register(
-            "bg.svg",
-            SkinInfo {
-                id: 2,
-                width: 480.0,
-                height: 360.0,
-                rotation_x: 240.0,
-                rotation_y: 180.0,
-                resolution: 1.0,
-            },
-        );
-        registry.register(
-            "a.svg",
-            SkinInfo {
-                id: 1,
-                width: 100.0,
-                height: 100.0,
-                rotation_x: 50.0,
-                rotation_y: 50.0,
-                resolution: 1.0,
-            },
-        );
-        registry
-    }
-
-    /// 构造运行时。
-    fn runtime() -> Runtime {
-        let project = Project::from_json_str(PROJECT).expect("项目应当可解析");
-        let mut runtime = Runtime::new(project, true, Box::new(OnePassClock::default()));
-        runtime.green_flag();
-        runtime.tick();
-        runtime
-    }
-
-    #[test]
-    fn ops_are_stage_first_then_exec_order() {
-        let runtime = runtime();
-        let ops = Renderer::build(&runtime, &skins());
-        assert_eq!(ops.len(), 3);
-        assert!(ops[0].is_stage);
-        assert_eq!(ops[0].skin, 2);
-        assert_eq!(ops[1].target_id, "back");
-        assert_eq!(ops[2].target_id, "front");
-    }
-
-    #[test]
-    fn sprite_transform_follows_rotation_style() {
-        let mut runtime = runtime();
-        if let Some(front) = runtime
-            .targets
-            .iter_mut()
-            .find(|target| target.id == "front")
-        {
-            front.direction = 0.0;
-        }
-        let ops = Renderer::build(&runtime, &skins());
-        let front = ops.iter().find(|op| op.target_id == "front").expect("角色");
-        assert!((front.angle + std::f64::consts::FRAC_PI_2).abs() < 1e-9);
-        assert_eq!(front.scale_x, 1.0);
-
-        if let Some(front) = runtime
-            .targets
-            .iter_mut()
-            .find(|target| target.id == "front")
-        {
-            front.rotation_style = ROTATION_LEFT_RIGHT.to_string();
-            front.direction = -90.0;
-        }
-        let ops = Renderer::build(&runtime, &skins());
-        let front = ops.iter().find(|op| op.target_id == "front").expect("角色");
-        assert_eq!(front.angle, 0.0);
-        assert_eq!(front.scale_x, -1.0);
-    }
-
-    #[test]
-    fn ghost_and_brightness_reach_the_op() {
-        let mut runtime = runtime();
-        if let Some(front) = runtime
-            .targets
-            .iter_mut()
-            .find(|target| target.id == "front")
-        {
-            front.effects.insert("ghost".to_string(), 25.0);
-            front.effects.insert("brightness".to_string(), 40.0);
-        }
-        let ops = Renderer::build(&runtime, &skins());
-        let front = ops.iter().find(|op| op.target_id == "front").expect("角色");
-        assert!((front.alpha - 0.75).abs() < 1e-9);
-        assert_eq!(front.brightness, 40.0);
-    }
-
-    #[test]
-    fn hidden_and_unregistered_are_skipped() {
-        let mut runtime = runtime();
-        if let Some(front) = runtime
-            .targets
-            .iter_mut()
-            .find(|target| target.id == "front")
-        {
-            front.visible = false;
-        }
-        let ops = Renderer::build(&runtime, &skins());
-        assert!(!ops.iter().any(|op| op.target_id == "front"));
-        let empty = SkinRegistry::default();
-        assert!(Renderer::build(&runtime, &empty).is_empty());
-    }
-
-    #[test]
-    fn hit_test_prefers_frontmost_sprite_and_falls_back_to_stage() {
-        let runtime = runtime();
-        let registry = skins();
-        assert_eq!(
-            Renderer::hit_test(&runtime, &registry, 100.0, 0.0),
-            Some("front".to_string())
-        );
-        assert_eq!(
-            Renderer::hit_test(&runtime, &registry, 0.0, 0.0),
-            Some("back".to_string())
-        );
-        assert_eq!(
-            Renderer::hit_test(&runtime, &registry, 400.0, 300.0),
-            Some("stage".to_string())
-        );
-    }
-}
+mod tests;

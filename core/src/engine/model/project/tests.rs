@@ -70,3 +70,50 @@ fn rejects_duplicate_target_ids() {
     let error = Project::from_json_str(json).expect_err("应当失败");
     assert!(matches!(error, LoadError::DuplicateTarget(id) if id == "same"));
 }
+
+#[test]
+fn numeric_field_values_become_strings() {
+    // 官方音符影子块把字段值序列化成数字（`"NOTE": [60]`）；
+    // 数字 / 布尔也要按 `to_string_value` 读成 "60" / "true"，
+    // 不能被 `as_str` 读成空串。
+    let json = r#"{
+      "targets": [
+        {"isStage": true, "name": "Stage", "id": "stage", "blocks": {},
+         "currentCostume": 0, "volume": 100, "layerOrder": 0},
+        {"isStage": false, "name": "Sprite1", "id": "sprite1", "blocks": {
+          "note": {"opcode": "note", "next": null, "inputs": {},
+                   "fields": {"NOTE": [60], "FLAG": [true]}, "shadow": true}
+        }}
+      ]
+    }"#;
+    let project = Project::from_json_str(json).expect("应当解析成功");
+    let target = project.target("sprite1").expect("角色");
+    let block = target.blocks.get("note").expect("积木");
+    assert_eq!(
+        block.fields.get("NOTE").map(|field| field.value.as_str()),
+        Some("60"),
+        "数字字段值应转成字符串"
+    );
+    assert_eq!(
+        block.fields.get("FLAG").map(|field| field.value.as_str()),
+        Some("true")
+    );
+}
+
+#[test]
+fn stage_tempo_defaults_and_loads() {
+    // 缺省 60；官方把 tempo 存在舞台目标上。
+    let project = Project::from_json_str(MINIMAL).expect("应当解析成功");
+    let stage = project.target("stage").expect("舞台");
+    assert!((stage.tempo - crate::engine::music::DEFAULT_TEMPO).abs() < 1e-9);
+
+    let json = r#"{
+      "targets": [
+        {"isStage": true, "name": "Stage", "id": "stage", "tempo": 90,
+         "blocks": {}, "currentCostume": 0, "volume": 100, "layerOrder": 0}
+      ]
+    }"#;
+    let project = Project::from_json_str(json).expect("应当解析成功");
+    let stage = project.target("stage").expect("舞台");
+    assert!((stage.tempo - 90.0).abs() < 1e-9);
+}

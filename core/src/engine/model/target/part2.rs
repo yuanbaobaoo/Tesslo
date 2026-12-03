@@ -21,6 +21,8 @@ impl Target {
             visible: true,
             current_costume: 0,
             volume: 100.0,
+            tempo: crate::engine::music::DEFAULT_TEMPO,
+            music_instrument: 0,
             layer_order: 0,
             is_clone: false,
             draggable: false,
@@ -291,14 +293,16 @@ impl Target {
         self.lists.get(id)
     }
 
-    /// 按 ID 取可变列表。
+    /// 按 ID 取可变列表；取到即视为要改动，置脏（帧协议据此决定增量输出）。
     ///
     /// 本地没有时返回 `None`；全局列表的修改走 `Globals`，由调用方区分。
     ///
     /// @param id - 列表 ID。
     /// @returns 列表；不存在为 `None`。
     pub fn get_list_mut(&mut self, id: &str) -> Option<&mut ScratchList> {
-        self.lists.get_mut(id)
+        let list = self.lists.get_mut(id)?;
+        list.dirty = true;
+        Some(list)
     }
 
     /// 按 ID 写变量：先本地，再全局。
@@ -332,6 +336,9 @@ impl Target {
         clone.visible = self.visible;
         clone.current_costume = self.current_costume;
         clone.volume = self.volume;
+        // 官方克隆体继承当前乐器与 tempo（tempo 全局同步，乐器逐目标）。
+        clone.tempo = self.tempo;
+        clone.music_instrument = self.music_instrument;
         clone.layer_order = self.layer_order;
         clone.say = self.say.clone();
         clone.is_clone = true;
@@ -368,6 +375,8 @@ impl Target {
                     ScratchList {
                         name: list.name.clone(),
                         value: list.value.clone(),
+                        // 克隆体是新目标：宿主还没见过它的列表，必须进下一帧。
+                        dirty: true,
                     },
                 )
             })
@@ -404,5 +413,23 @@ mod tests {
         let mut stage = Target::new("stage", "Stage", true);
         stage.set_xy(10.0, 10.0);
         assert_eq!(stage.x, 0.0);
+    }
+
+    #[test]
+    fn cloned_local_lists_start_dirty() {
+        let mut sprite = Target::new("s", "Sprite1", false);
+        sprite.lists.insert(
+            "l1".to_string(),
+            ScratchList {
+                name: "表".to_string(),
+                value: vec![],
+                dirty: false,
+            },
+        );
+        let clone = sprite.clone_for("clone-1".to_string());
+        assert!(
+            clone.lists["l1"].dirty,
+            "克隆体是新目标，宿主还没见过它的列表"
+        );
     }
 }

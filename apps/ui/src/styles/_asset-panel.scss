@@ -1,0 +1,294 @@
+/* 造型/背景/声音共用素材卡列（master AssetPanel 的 Selector 部分：
+   asset-panel/selector.css + sprite-selector-item.css 按值移植）。
+   布局：150px 列（≤1249px 80px）、5rem 紧凑卡、列表底部 70px 留白、
+   底部渐隐 + 新建按钮区。颜色一律走令牌。 */
+
+.asset-selector {
+    display: flex;
+    flex-direction: column;
+    width: 150px;
+    min-height: 0;
+    position: relative;
+    background: var(--t-ui-tertiary);
+}
+
+/* 列表滚动区：高度 0 + flex-grow 撑开才能滚；:after 给最后一张卡留滚动余量。 */
+.asset-selector__list-area {
+    height: 0;
+    display: flex;
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-direction: column;
+    overflow-y: auto;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    line-height: normal;
+}
+
+.asset-selector__list-area::after {
+    content: '';
+    display: block;
+    height: 70px;
+    width: 100%;
+    flex-shrink: 0;
+    order: 99999999;
+}
+
+/* 紧凑卡（sprite-selector-item：5rem×5rem，序号/缩略图/名称/第二行小字）。 */
+.asset-selector__card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    width: 5rem;
+    height: 5rem;
+    margin: 0.5rem auto;
+    border: 2px solid var(--t-ui-black-transparent);
+    border-radius: var(--t-space);
+    color: var(--t-text-primary);
+    font-size: 0.8rem;
+    text-align: center;
+    cursor: pointer;
+    user-select: none;
+    background: transparent;
+}
+
+.asset-selector__card:hover {
+    border-color: var(--t-looks-secondary);
+    background: var(--t-ui-white);
+}
+
+.asset-selector__card--active {
+    border-color: var(--t-looks-secondary);
+    box-shadow: 0 0 0 4px var(--t-looks-transparent);
+    background: var(--t-ui-white);
+}
+
+/* 拖拽排序占位（master .list-item.placeholder：白底 15% 透明） */
+.asset-selector__card--placeholder {
+    background: var(--t-ui-white);
+    filter: opacity(15%) brightness(0%);
+}
+
+.asset-selector__number {
+    position: absolute;
+    top: 0.15rem;
+    left: 0.15rem;
+    z-index: 2;
+    font-size: 0.625rem;
+    font-weight: bold;
+}
+
+/* 缩略图区：吃掉信息条之外的剩余高度，图居中。 */
+.asset-selector__image {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    flex-grow: 1;
+    min-height: 0;
+    padding: 0.125rem 0;
+    transform: translateZ(0);
+}
+
+.asset-selector__thumb {
+    max-width: 32px;
+    max-height: 32px;
+    user-select: none;
+    pointer-events: none;
+}
+
+.asset-selector__card--active .asset-selector__thumb,
+.asset-selector__card:hover .asset-selector__thumb {
+    filter: drop-shadow(0 0 2px var(--t-ui-black-transparent));
+}
+
+.asset-selector__thumb--empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    color: var(--t-text-secondary);
+    font-size: var(--t-font-size-xl);
+}
+
+/* 信息条：名称 + 第二行小字；选中态紫底白字（master sprite-info）。 */
+.asset-selector__info {
+    display: block;
+    padding: 0.25rem;
+    border-bottom-left-radius: 0.25rem;
+    border-bottom-right-radius: 0.25rem;
+    color: var(--t-text-primary);
+    font-size: 0.625rem;
+    user-select: none;
+}
+
+.asset-selector__card--active .asset-selector__info {
+    background: var(--t-looks-secondary);
+    color: var(--t-ui-white);
+}
+
+.asset-selector__name,
+.asset-selector__details {
+    display: block;
+    overflow: hidden;
+    min-width: 0;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.asset-selector__details {
+    margin-top: 0.125rem;
+    font-size: 0.5rem;
+}
+
+/* 删除角标（master delete-button：右上 -.625rem 偏移）。 */
+.asset-selector__delete {
+    position: absolute;
+    top: -0.625rem;
+    right: -0.625rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border: none;
+    border-radius: 50%;
+    background: var(--t-looks-secondary);
+    box-shadow: 0 0 0 2px var(--t-looks-transparent);
+    cursor: pointer;
+    padding: 0;
+}
+
+.asset-selector__delete img {
+    width: 1rem;
+    height: 1rem;
+    object-fit: contain;
+}
+
+.asset-selector__empty {
+    margin: 0.5rem 0.25rem;
+    color: var(--t-text-secondary);
+    font-size: var(--t-font-size-sm);
+    text-align: center;
+}
+
+/* 新建按钮区：absolute 底部、上下 0.75rem；::before 画 100px 渐隐。 */
+.asset-selector__add-wrap {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-around;
+    padding: 0.75rem 0;
+    text-align: center;
+    background: none;
+}
+
+.asset-selector__add-wrap::before {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: -1;
+    height: 100px;
+    width: 100%;
+    background: linear-gradient(var(--t-paint-fade-from), var(--t-paint-fade-to));
+    pointer-events: none;
+}
+
+/* 新建主按钮（action-menu 形态：2.75rem 圆 + 光环）。 */
+.asset-selector__add-main {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border: none;
+    border-radius: 100%;
+    background: var(--t-looks-secondary);
+    box-shadow: 0 0 0 4px var(--t-looks-transparent);
+    cursor: pointer;
+    transition:
+        transform 0.2s,
+        box-shadow 0.2s;
+    padding: 0;
+}
+
+.asset-selector__add-main:hover {
+    background: var(--t-extensions-primary);
+    transform: scale(1.1);
+    box-shadow: 0 0 0 6px var(--t-looks-transparent);
+}
+
+.asset-selector__add-main__icon {
+    width: 1.75rem;
+    height: 1.75rem;
+    object-fit: contain;
+}
+
+.asset-selector__add-menu {
+    position: absolute;
+    bottom: 3.75rem;
+    left: 50%;
+    z-index: var(--t-z-popover);
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 8.75rem;
+    padding: 0.5rem;
+    border-radius: var(--t-radius-lg);
+    background: var(--t-looks-secondary-dark);
+    box-shadow: var(--t-shadow-pop);
+    transform: translateX(-50%);
+}
+
+/* 弹层菜单行：官方 action-menu 的图标 + 白字按钮形态，悬停换 extensions-primary。 */
+.asset-selector__add-item {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    padding: 0.375rem 0.5rem;
+    border: none;
+    border-radius: var(--t-radius);
+    background: none;
+    color: var(--t-ui-white);
+    font: inherit;
+    font-size: var(--t-font-size-sm);
+    text-align: left;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.asset-selector__add-item:hover {
+    background: var(--t-extensions-primary);
+}
+
+.asset-selector__add-item:disabled {
+    cursor: default;
+    opacity: 0.5;
+}
+
+.asset-selector__add-item__icon {
+    width: 1.25rem;
+    height: 1.25rem;
+    object-fit: contain;
+}
+
+/* ≤1249px（master $full-size-paint）：列 80px、卡宽 4rem。 */
+@media only screen and (max-width: 1249px) {
+    .asset-selector {
+        width: 80px;
+    }
+
+    .asset-selector__card {
+        width: 4rem;
+    }
+}

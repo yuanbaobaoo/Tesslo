@@ -94,6 +94,53 @@ mod tests {
     }
 
     #[test]
+    fn list_mutations_mark_dirty_and_reads_do_not() {
+        let mut target = Target::new("s", "Sprite1", false);
+        target.lists.insert(
+            "l1".to_string(),
+            crate::engine::model::target::ScratchList {
+                name: "表".to_string(),
+                value: vec![Value::str("a")],
+                dirty: false,
+            },
+        );
+        target.globals.borrow_mut().lists.insert(
+            "g1".to_string(),
+            crate::engine::model::target::ScratchList {
+                name: "全局表".to_string(),
+                value: vec![],
+                dirty: false,
+            },
+        );
+        // 读类积木不置脏。
+        let _ = list_item(&args(vec![("LIST_ID", Value::str("l1"))]), &target);
+        let _ = list_length(&args(vec![("LIST_ID", Value::str("l1"))]), &target);
+        let _ = list_contents(&args(vec![("LIST_ID", Value::str("l1"))]), &target);
+        assert!(!target.lists["l1"].dirty, "读列表不应置脏");
+        assert!(!target.globals.borrow().lists["g1"].dirty);
+
+        // 改动本地列表置脏。
+        list_add(
+            &args(vec![
+                ("LIST_ID", Value::str("l1")),
+                ("ITEM", Value::str("b")),
+            ]),
+            &mut target,
+        );
+        assert!(target.lists["l1"].dirty, "改动列表应置脏");
+
+        // 改动全局列表置脏（RefCell 共享表）。
+        list_add(
+            &args(vec![
+                ("LIST_ID", Value::str("g1")),
+                ("ITEM", Value::str("x")),
+            ]),
+            &mut target,
+        );
+        assert!(target.globals.borrow().lists["g1"].dirty);
+    }
+
+    #[test]
     fn change_variable_adds_numerically() {
         let mut target = Target::new("s", "Sprite1", false);
         target.variables.insert(
@@ -197,6 +244,7 @@ mod tests {
             crate::engine::model::target::ScratchList {
                 name: "列表".to_string(),
                 value: vec![Value::str("a"), Value::str("b")],
+                dirty: false,
             },
         );
         list_insert(

@@ -38,7 +38,11 @@ export const SoundEffectKind = {
     /**
      * 机器人。
      */
-    robot: 7
+    robot: 7,
+    /**
+     * 静音。
+     */
+    mute: 8
 } as const;
 
 /**

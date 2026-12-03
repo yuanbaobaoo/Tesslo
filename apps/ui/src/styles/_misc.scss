@@ -1,0 +1,15 @@
+/* 应用骨架与兜底：.shell 空态容器、.sidebar__error 文案。
+   来源：styles.css 原第 27–38 行（迁移时保持原顺序）。 */
+
+.shell {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    min-height: 100dvh;
+}
+
+.sidebar__error {
+    margin: var(--t-space) 0 0;
+    color: var(--t-error-primary);
+    font-size: var(--t-font-size-sm);
+}

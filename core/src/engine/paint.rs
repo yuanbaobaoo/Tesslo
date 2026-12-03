@@ -249,6 +249,153 @@ impl PaintCanvas {
         }
     }
 
+    /// 水平镜像整张画布（位图模式「水平翻转」）。
+    pub fn flip_x(&mut self) {
+        let half = (self.width / 2) as usize;
+        let width = self.width as usize;
+        for py in 0..self.height {
+            let row = py as usize * width * 4;
+            let (left_half, right_half) = self.pixels[row..row + width * 4].split_at_mut(half * 4);
+            for px in 0..half {
+                let left = px * 4;
+                // 右半镜像列：从行末往前数。
+                let right = right_half.len() - (px + 1) * 4;
+                left_half[left..left + 4].swap_with_slice(&mut right_half[right..right + 4]);
+            }
+        }
+    }
+
+    /// 垂直镜像整张画布（位图模式「垂直翻转」）。
+    pub fn flip_y(&mut self) {
+        let row = self.width as usize * 4;
+        let mut buffer = vec![0u8; row];
+        for py in 0..self.height / 2 {
+            let top = (py as usize) * row;
+            let bottom = ((self.height - 1 - py) as usize) * row;
+            buffer.copy_from_slice(&self.pixels[top..top + row]);
+            self.pixels.copy_within(bottom..bottom + row, top);
+            self.pixels[bottom..bottom + row].copy_from_slice(&buffer[..row]);
+        }
+    }
+
+    /// 描边矩形（位图模式「轮廓」矩形；边宽为像素，坐标可越界自动裁剪）。
+    pub fn rect_outline(
+        &mut self,
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+        stroke: f32,
+        color: Rgba,
+    ) {
+        let stroke = stroke.max(1.0);
+        let min_x = x.min(x + width);
+        let max_x = x.max(x + width);
+        let min_y = y.min(y + height);
+        let max_y = y.max(y + height);
+        // 四条边各自按实心矩形填充，避免「先填后清」破坏底层内容。
+        self.rect(min_x, min_y, max_x - min_x, stroke, color);
+        self.rect(min_x, max_y - stroke, max_x - min_x, stroke, color);
+        self.rect(
+            min_x,
+            min_y + stroke,
+            stroke,
+            (max_y - min_y - 2.0 * stroke).max(0.0),
+            color,
+        );
+        self.rect(
+            max_x - stroke,
+            min_y + stroke,
+            stroke,
+            (max_y - min_y - 2.0 * stroke).max(0.0),
+            color,
+        );
+    }
+
+    /// 描边椭圆（位图模式「轮廓」圆；内边界按描边宽度收缩）。
+    pub fn ellipse_outline(
+        &mut self,
+        cx: f32,
+        cy: f32,
+        rx: f32,
+        ry: f32,
+        stroke: f32,
+        color: Rgba,
+    ) {
+        if rx <= 0.0 || ry <= 0.0 {
+            return;
+        }
+        let stroke = stroke.max(1.0);
+        let inner_rx = (rx - stroke).max(0.0);
+        let inner_ry = (ry - stroke).max(0.0);
+        let min_x = (cx - rx).floor() as i32;
+        let max_x = (cx + rx).ceil() as i32;
+        let min_y = (cy - ry).floor() as i32;
+        let max_y = (cy + ry).ceil() as i32;
+        for py in min_y..=max_y {
+            for px in min_x..=max_x {
+                let dx = px as f32 + 0.5 - cx;
+                let dy = py as f32 + 0.5 - cy;
+                let outer = (dx * dx) / (rx * rx) + (dy * dy) / (ry * ry);
+                if outer > 1.0 {
+                    continue;
+                }
+                // 内椭圆退化成点时整圈都是描边。
+                let inner = if inner_rx <= 0.0 || inner_ry <= 0.0 {
+                    f32::INFINITY
+                } else {
+                    (dx * dx) / (inner_rx * inner_rx) + (dy * dy) / (inner_ry * inner_ry)
+                };
+                if inner >= 1.0 {
+                    self.blend(px, py, color);
+                }
+            }
+        }
+    }
+
+    /// 把一块 RGBA 像素按 source-over 贴到画布（粘贴/浮动选区落定）。
+    ///
+    /// `pixels` 长度必须等于 `width*height*4`；越界部分裁剪。
+    ///
+    /// @returns 是否成功（长度不匹配返回 false）。
+    pub fn paste_region(&mut self, x: i32, y: i32, width: i32, height: i32, pixels: &[u8]) -> bool {
+        if width <= 0 || height <= 0 || pixels.len() != (width * height) as usize * 4 {
+            return false;
+        }
+        let x0 = x.clamp(0, self.width as i32);
+        let y0 = y.clamp(0, self.height as i32);
+        let x1 = (x + width).clamp(0, self.width as i32);
+        let y1 = (y + height).clamp(0, self.height as i32);
+        for py in y0..y1 {
+            for px in x0..x1 {
+                let offset = (((py - y) * width + (px - x)) * 4) as usize;
+                let mut color = [0u8; 4];
+                color.copy_from_slice(&pixels[offset..offset + 4]);
+                self.blend(px, py, color);
+            }
+        }
+        true
+    }
+
+    /// 取一块区域的 RGBA 像素副本（选区复制；越界部分按透明返回）。
+    pub fn region_pixels(&self, x: i32, y: i32, width: i32, height: i32) -> Vec<u8> {
+        let mut output = vec![0u8; (width.max(0) * height.max(0)) as usize * 4];
+        if width <= 0 || height <= 0 {
+            return output;
+        }
+        for py in y..y + height {
+            for px in x..x + width {
+                if px < 0 || py < 0 || px >= self.width as i32 || py >= self.height as i32 {
+                    continue;
+                }
+                let index = (((py - y) * width + (px - x)) * 4) as usize;
+                let source = ((py as u32 * self.width + px as u32) * 4) as usize;
+                output[index..index + 4].copy_from_slice(&self.pixels[source..source + 4]);
+            }
+        }
+        output
+    }
+
     /// 油漆桶：把与起点同色的连通区域填成目标色。
     pub fn flood_fill(&mut self, x: u32, y: u32, color: Rgba) {
         if x >= self.width || y >= self.height {
@@ -394,5 +541,105 @@ mod tests {
         assert_eq!(canvas.pixel(1, 1), [0, 0, 0, 0]);
         assert_eq!(canvas.pixel(0, 0), [255, 0, 0, 255]);
         assert_eq!(canvas.pixel(3, 1), [255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn flip_x_mirrors_columns() {
+        let mut canvas = PaintCanvas::new(4, 1);
+        canvas.rect(0.0, 0.0, 1.0, 1.0, [255, 0, 0, 255]);
+        canvas.rect(1.0, 0.0, 1.0, 1.0, [0, 255, 0, 255]);
+        canvas.flip_x();
+        // 镜像后 x=2 取原 x=1（绿），x=3 取原 x=0（红）。
+        assert_eq!(canvas.pixel(0, 0), [0, 0, 0, 0], "左右镜像");
+        assert_eq!(canvas.pixel(2, 0), [0, 255, 0, 255]);
+        assert_eq!(canvas.pixel(3, 0), [255, 0, 0, 255]);
+        // 偶数宽翻转两次应还原。
+        canvas.flip_x();
+        assert_eq!(canvas.pixel(0, 0), [255, 0, 0, 255]);
+        assert_eq!(canvas.pixel(1, 0), [0, 255, 0, 255]);
+    }
+
+    #[test]
+    fn flip_x_odd_width_keeps_center() {
+        let mut canvas = PaintCanvas::new(3, 1);
+        canvas.rect(1.0, 0.0, 1.0, 1.0, [0, 0, 255, 255]);
+        canvas.flip_x();
+        assert_eq!(canvas.pixel(1, 0), [0, 0, 255, 255], "奇数宽中列不动");
+    }
+
+    #[test]
+    fn flip_y_mirrors_rows() {
+        let mut canvas = PaintCanvas::new(1, 4);
+        canvas.rect(0.0, 0.0, 1.0, 1.0, [255, 0, 0, 255]);
+        canvas.rect(0.0, 3.0, 1.0, 1.0, [0, 255, 0, 255]);
+        canvas.flip_y();
+        assert_eq!(canvas.pixel(0, 0), [0, 255, 0, 255], "上下镜像");
+        assert_eq!(canvas.pixel(0, 3), [255, 0, 0, 255]);
+        assert_eq!(canvas.pixel(0, 1), [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn rect_outline_draws_border_and_keeps_inner() {
+        let mut canvas = PaintCanvas::new(8, 8);
+        canvas.rect_outline(1.0, 1.0, 6.0, 6.0, 2.0, [255, 0, 0, 255]);
+        assert_eq!(canvas.pixel(1, 1), [255, 0, 0, 255], "左上角在描边上");
+        assert_eq!(canvas.pixel(6, 6), [255, 0, 0, 255], "右下角在描边上");
+        // 内部 (3,3) 到 (4,4) 仍透明：描边不覆盖内部，也不清空已有内容。
+        assert_eq!(canvas.pixel(3, 3), [0, 0, 0, 0]);
+        assert_eq!(canvas.pixel(4, 4), [0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn rect_outline_keeps_background_inside() {
+        let mut canvas = PaintCanvas::new(6, 6);
+        canvas.rect(0.0, 0.0, 6.0, 6.0, [0, 255, 0, 255]);
+        canvas.rect_outline(1.0, 1.0, 4.0, 4.0, 1.0, [255, 0, 0, 255]);
+        assert_eq!(canvas.pixel(3, 3), [0, 255, 0, 255], "描边不破坏内部背景");
+        assert_eq!(canvas.pixel(1, 1), [255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn ellipse_outline_draws_ring() {
+        let mut canvas = PaintCanvas::new(16, 16);
+        canvas.ellipse_outline(8.0, 8.0, 6.0, 6.0, 2.0, [255, 0, 255, 255]);
+        assert_eq!(canvas.pixel(8, 3), [255, 0, 255, 255], "顶部圆环上有像素");
+        assert_eq!(canvas.pixel(8, 8), [0, 0, 0, 0], "圆心是空的");
+        // 退化：内半径收缩到 0 时整圆都是描边。
+        let mut solid = PaintCanvas::new(8, 8);
+        solid.ellipse_outline(4.0, 4.0, 2.0, 2.0, 3.0, [0, 255, 0, 255]);
+        assert_eq!(solid.pixel(4, 4), [0, 255, 0, 255]);
+    }
+
+    #[test]
+    fn paste_region_blends_and_clips() {
+        let mut canvas = PaintCanvas::new(4, 2);
+        canvas.rect(0.0, 0.0, 4.0, 2.0, [0, 0, 255, 255]);
+        let patch = [255u8, 0, 0, 255, 255, 0, 0, 128, 255, 0, 0, 0];
+        // 3x1 补丁贴在 (3,0)：最右一列越界被裁掉。
+        assert!(canvas.paste_region(3, 0, 3, 1, &patch));
+        assert_eq!(canvas.pixel(3, 0), [255, 0, 0, 255], "不透明像素覆盖");
+        assert_eq!(canvas.pixel(0, 0), [0, 0, 255, 255], "其余保持蓝色");
+        // 长度不匹配直接拒绝。
+        assert!(!canvas.paste_region(0, 0, 2, 2, &patch));
+        // 半透明像素按 source-over 混合。
+        let mut soft = PaintCanvas::new(1, 1);
+        assert!(soft.paste_region(0, 0, 1, 1, &[255, 255, 255, 128]));
+        let pixel = soft.pixel(0, 0);
+        assert!(pixel[3] > 120 && pixel[3] < 135, "半透明贴图 alpha 混合");
+    }
+
+    #[test]
+    fn region_pixels_clips_to_canvas() {
+        let mut canvas = PaintCanvas::new(4, 4);
+        canvas.rect(0.0, 0.0, 2.0, 2.0, [255, 0, 0, 255]);
+        let region = canvas.region_pixels(-1, -1, 4, 4);
+        assert_eq!(region.len(), 4 * 4 * 4);
+        // (0,0) 在区域坐标 (1,1)。
+        let index = (4 + 1) * 4;
+        assert_eq!(&region[index..index + 4], &[255, 0, 0, 255]);
+        // 区域坐标 (0,0) 对应画布外，应为透明。
+        assert_eq!(&region[0..4], &[0, 0, 0, 0]);
+        // 空区域返回空。
+        assert_eq!(canvas.region_pixels(0, 0, 0, 5).len(), 0);
     }
 }

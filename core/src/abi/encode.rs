@@ -56,6 +56,7 @@ pub(crate) fn encode_block_element(out: &mut Vec<u8>, element: &Element) {
         ElementKind::NextConnector => 3,
         ElementKind::SubstackConnector => 4,
         ElementKind::COpenFoot => 5,
+        ElementKind::ElseRow => 6,
     };
     push_u32(out, kind);
     push_f64(out, element.x);
@@ -72,6 +73,9 @@ pub(crate) fn encode_block_element(out: &mut Vec<u8>, element: &Element) {
     push_str(out, &element.input_kind);
     push_u32(out, element.input_type);
     push_str(out, &element.input_block_id);
+    // 积木左侧图标名（music/pen）；追加在末尾，无图标的元素为空串，
+    // 解码端按同一顺序读回。
+    push_str(out, &element.icon);
 }
 
 /// 编码一条绘制指令。

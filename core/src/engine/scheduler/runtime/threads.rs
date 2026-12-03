@@ -175,15 +175,32 @@ impl Runtime {
     }
 
     /// 绿旗：清空线程、重置计时器，并为"当绿旗被点击"脚本建立线程。
+    ///
+    /// 帧协议 v12：绿旗后的首帧是全量列表快照（所有列表置脏 +
+    /// `lists_full`），宿主据此重建监视器数据。
     pub fn green_flag(&mut self) {
         self.stop_all();
         self.flags.timer_start_ms = self.now_ms;
         self.flags.pen_commands.clear();
         self.flags.sound_commands.clear();
+        self.flags.music_commands.clear();
+        self.flags.lists_full = true;
         self.last_positions.clear();
         for target in &self.targets {
             self.last_positions
                 .insert(target.id.clone(), (target.x, target.y));
+        }
+        // 全局列表共享一份，置脏一次即可；本地列表逐目标置脏。
+        if let Some(stage) = self.targets.iter().find(|target| target.is_stage) {
+            let mut globals = stage.globals.borrow_mut();
+            for list in globals.lists.values_mut() {
+                list.dirty = true;
+            }
+        }
+        for target in &mut self.targets {
+            for list in target.lists.values_mut() {
+                list.dirty = true;
+            }
         }
         // 与官方一致：帽子按执行顺序的**反向**启动（层序靠前的先跑）。
         self.start_hats("event_whenflagclicked", None);

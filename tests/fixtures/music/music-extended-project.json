@@ -1,0 +1,225 @@
+{
+    "targets": [
+        {
+            "isStage": true,
+            "name": "Stage",
+            "variables": {},
+            "lists": {},
+            "broadcasts": {},
+            "blocks": {},
+            "comments": {},
+            "currentCostume": 0,
+            "costumes": [],
+            "sounds": [],
+            "volume": 100,
+            "layerOrder": 0,
+            "tempo": 60,
+            "videoTransparency": 50,
+            "videoState": "off",
+            "textToSpeechLanguage": null
+        },
+        {
+            "isStage": false,
+            "name": "Sprite1",
+            "variables": {},
+            "lists": {},
+            "broadcasts": {},
+            "comments": {},
+            "currentCostume": 0,
+            "costumes": [],
+            "sounds": [],
+            "volume": 50,
+            "layerOrder": 1,
+            "visible": true,
+            "x": 0,
+            "y": 0,
+            "size": 100,
+            "direction": 90,
+            "draggable": false,
+            "rotationStyle": "all around",
+            "blocks": {
+                "hat": {
+                    "opcode": "event_whenflagclicked",
+                    "next": "drum1",
+                    "parent": null,
+                    "inputs": {},
+                    "fields": {},
+                    "topLevel": true,
+                    "shadow": false,
+                    "x": 20,
+                    "y": 20
+                },
+                "drum1": {
+                    "opcode": "music_playDrumForBeats",
+                    "next": "rest",
+                    "parent": "hat",
+                    "inputs": {
+                        "DRUM": [1, "drumMenu1"],
+                        "BEATS": [1, [4, "0.25"]]
+                    },
+                    "fields": {},
+                    "topLevel": false,
+                    "shadow": false
+                },
+                "drumMenu1": {
+                    "opcode": "music_menu_DRUM",
+                    "next": null,
+                    "parent": "drum1",
+                    "inputs": {},
+                    "fields": {
+                        "DRUM": ["1"]
+                    },
+                    "topLevel": false,
+                    "shadow": true
+                },
+                "rest": {
+                    "opcode": "music_restForBeats",
+                    "next": "note1",
+                    "parent": "drum1",
+                    "inputs": {
+                        "BEATS": [1, [4, "0.5"]]
+                    },
+                    "fields": {},
+                    "topLevel": false,
+                    "shadow": false
+                },
+                "note1": {
+                    "opcode": "music_playNoteForBeats",
+                    "next": "inst",
+                    "parent": "rest",
+                    "inputs": {
+                        "NOTE": [1, "noteShadow"],
+                        "BEATS": [1, [4, "0.5"]]
+                    },
+                    "fields": {},
+                    "topLevel": false,
+                    "shadow": false
+                },
+                "noteShadow": {
+                    "opcode": "note",
+                    "next": null,
+                    "parent": "note1",
+                    "inputs": {},
+                    "fields": {
+                        "NOTE": [60]
+                    },
+                    "topLevel": false,
+                    "shadow": true
+                },
+                "inst": {
+                    "opcode": "music_setInstrument",
+                    "next": "tempoSet",
+                    "parent": "note1",
+                    "inputs": {
+                        "INSTRUMENT": [1, "instMenu"]
+                    },
+                    "fields": {},
+                    "topLevel": false,
+                    "shadow": false
+                },
+                "instMenu": {
+                    "opcode": "music_menu_INSTRUMENT",
+                    "next": null,
+                    "parent": "inst",
+                    "inputs": {},
+                    "fields": {
+                        "INSTRUMENT": ["6"]
+                    },
+                    "topLevel": false,
+                    "shadow": true
+                },
+                "tempoSet": {
+                    "opcode": "music_setTempo",
+                    "next": "drum2",
+                    "parent": "inst",
+                    "inputs": {
+                        "TEMPO": [1, [4, "120"]]
+                    },
+                    "fields": {},
+                    "topLevel": false,
+                    "shadow": false
+                },
+                "drum2": {
+                    "opcode": "music_playDrumForBeats",
+                    "next": "tempoChange",
+                    "parent": "tempoSet",
+                    "inputs": {
+                        "DRUM": [1, "drumMenu2"],
+                        "BEATS": [1, [4, "0.5"]]
+                    },
+                    "fields": {},
+                    "topLevel": false,
+                    "shadow": false
+                },
+                "drumMenu2": {
+                    "opcode": "music_menu_DRUM",
+                    "next": null,
+                    "parent": "drum2",
+                    "inputs": {},
+                    "fields": {
+                        "DRUM": ["2"]
+                    },
+                    "topLevel": false,
+                    "shadow": true
+                },
+                "tempoChange": {
+                    "opcode": "music_changeTempo",
+                    "next": "midiDrum",
+                    "parent": "drum2",
+                    "inputs": {
+                        "TEMPO": [1, [4, "-30"]]
+                    },
+                    "fields": {},
+                    "topLevel": false,
+                    "shadow": false
+                },
+                "midiDrum": {
+                    "opcode": "music_midiPlayDrumForBeats",
+                    "next": null,
+                    "parent": "tempoChange",
+                    "inputs": {
+                        "DRUM": [1, [4, "34"]],
+                        "BEATS": [1, [4, "0.25"]]
+                    },
+                    "fields": {},
+                    "topLevel": false,
+                    "shadow": false
+                },
+                "midiSetInst": {
+                    "opcode": "music_midiSetInstrument",
+                    "next": null,
+                    "parent": null,
+                    "inputs": {
+                        "INSTRUMENT": [1, [4, "8"]]
+                    },
+                    "fields": {},
+                    "topLevel": true,
+                    "shadow": false,
+                    "x": 20,
+                    "y": 320
+                }
+            }
+        }
+    ],
+    "monitors": [
+        {
+            "id": "music_getTempo",
+            "mode": "default",
+            "opcode": "music_getTempo",
+            "params": {},
+            "spriteName": null,
+            "value": 60,
+            "width": 0,
+            "height": 0,
+            "x": 5,
+            "y": 5,
+            "visible": true
+        }
+    ],
+    "extensions": ["music"],
+    "meta": {
+        "semver": "3.0.0",
+        "vm": "0.2.0",
+        "agent": "Tesslo M2-C5 手写夹具（基于官方音乐示例 project.json 补充）"
+    }
+}

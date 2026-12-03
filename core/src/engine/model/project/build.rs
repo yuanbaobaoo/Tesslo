@@ -32,6 +32,7 @@ pub(crate) fn build_target(
     target.current_costume = dto.current_costume;
     target.volume = dto.volume;
     target.layer_order = dto.layer_order;
+    target.tempo = dto.tempo;
     // 舞台的变量就是全局变量，已在上面抽走，不再放进目标本地表。
     if !is_stage {
         parse_variables(&dto.variables, &mut target.variables);
@@ -84,7 +85,15 @@ pub(crate) fn parse_lists(
             .and_then(JsonValue::as_array)
             .map(|values| values.iter().map(json_to_value).collect())
             .unwrap_or_default();
-        out.insert(id.clone(), ScratchList { name, value });
+        out.insert(
+            id.clone(),
+            ScratchList {
+                name,
+                value,
+                // 加载即脏：工程加载后的首帧是全量快照，列表随帧交给宿主。
+                dirty: true,
+            },
+        );
     }
 }
 
@@ -102,11 +111,14 @@ pub(crate) fn build_blocks(raw: IndexMap<String, BlockDto>) -> BlockContainer {
         let mut fields: HashMap<String, Field> = HashMap::new();
         for (name, value) in &dto.fields {
             if let Some(items) = value.as_array() {
+                // 官方把字段值序列化成 `[value, id?]`，value 多为字符串，但
+                // 音符影子块（`"NOTE": [60]`）存的是数字；统一走 `to_string_value`
+                // 避免 `as_str` 把数字字段读成空串（音符 0）。
                 let field_value = items
                     .first()
-                    .and_then(JsonValue::as_str)
-                    .unwrap_or_default()
-                    .to_string();
+                    .map(json_to_value)
+                    .map(|value| value.to_string_value())
+                    .unwrap_or_default();
                 let field_id = items.get(1).and_then(JsonValue::as_str).map(str::to_string);
                 fields.insert(
                     name.clone(),
@@ -287,6 +299,11 @@ pub(crate) fn default_size() -> f64 {
 
 pub(crate) fn default_volume() -> f64 {
     100.0
+}
+
+/// 舞台 tempo 缺省值（官方 `DEFAULT_TEMPO`，60 bpm）。
+pub(crate) fn default_tempo() -> f64 {
+    crate::engine::music::DEFAULT_TEMPO
 }
 
 pub(crate) fn default_true() -> bool {

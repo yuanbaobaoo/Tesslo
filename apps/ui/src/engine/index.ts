@@ -6,6 +6,12 @@
 export {decodeBlockLayout, BlockLayoutError, type BlockElement} from './wasm/blocks.ts';
 export {decodeRenderList, RenderListError, type RenderOp} from './wasm/render.ts';
 export {
+    DEFAULT_LOCALE,
+    type CategoryName,
+    type FieldMenuOption,
+    type Locale
+} from './wasm/locale.ts';
+export {
     decodeFrame,
     FRAME_MAGIC,
     FRAME_VERSION,
@@ -13,10 +19,27 @@ export {
     type Frame,
     type FrameTarget,
     type FrameThread,
+    type ListSnapshot,
+    type MusicCommand,
+    type MusicDrumCommand,
+    type MusicNoteCommand,
     type PenCommand,
+    type ClearPenCommand,
+    type DotPenCommand,
+    type LinePenCommand,
+    type StampPenCommand,
     type PenState,
+    type RotationStyle,
     type SoundCommand
 } from './wasm/frame.ts';
-export {CoreError, CoreSession, type CoreExports, type SkinRegistration} from './wasm/session.ts';
+export {
+    CoreError,
+    CoreSession,
+    getActiveCoreSession,
+    type CoreExports,
+    type ListItemValue,
+    type MusicMenuOption,
+    type SkinRegistration
+} from './wasm/session.ts';
 
 export * from './formats/index.ts';

@@ -1,0 +1,88 @@
+/* 编辑器窄屏断点（源文件位置在角色区之后）。
+   来源：styles.css 原第 1254–1301 行（迁移时保持原顺序）。
+   720/520 为 master workbench-nav.css 的断点（附录 C MC-13 按令牌移植）；
+   1200/900 是本仓库的编辑器布局增强断点（master 无对应规则，保留）。 */
+
+@media (max-width: 1200px) {
+    .scratch-editor__main {
+        grid-template-columns: 3.5rem 11.5rem minmax(0, 1fr);
+    }
+
+    .scratch-stage-column {
+        width: 25rem;
+        flex-basis: 25rem;
+        padding: 0 0.5rem 0.5rem;
+    }
+
+    .scratch-stage {
+        width: 23rem;
+        height: 17.25rem;
+    }
+
+    .scratch-sprite-info__grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 900px) {
+    .scratch-body {
+        flex-direction: column;
+        overflow-y: auto;
+    }
+
+    .scratch-editor {
+        min-height: 30rem;
+    }
+
+    .scratch-stage-column {
+        width: 100%;
+        flex-basis: auto;
+        border-left: 0;
+    }
+
+    .scratch-stage {
+        width: min(100%, 29.5rem);
+        height: auto;
+        aspect-ratio: 4 / 3;
+    }
+}
+
+/* 顶栏收紧（master workbench-nav.css @720：标题限宽、按钮紧凑） */
+@media (max-width: 720px) {
+    .editor-nav__title {
+        max-width: 24vw;
+    }
+
+    .editor-nav__item {
+        padding: 0 0.625rem;
+        font-size: var(--t-font-size-sm);
+    }
+}
+
+/* 极窄屏：隐藏作品名避免挤压动作按钮（master workbench-nav.css @520） */
+@media (max-width: 520px) {
+    .editor-nav__title {
+        display: none;
+    }
+}
+
+/* 对话框底部按钮窄屏铺满（master ui/dialog.css @640：按钮列反向竖排 + 全宽） */
+@media (max-width: 640px) {
+    .dialog__footer,
+    .lib-dialog__actions {
+        flex-direction: column-reverse;
+    }
+
+    .dialog__footer .btn,
+    .lib-dialog__actions .btn {
+        width: 100%;
+    }
+}
+
+/* 顶栏下拉文字隐藏（master menu-bar.css / settings-menu.css @1024：
+   教程/文件等下拉只留图标；我们的对应项是「设置」下拉的文字） */
+@media (max-width: 1024px) {
+    .editor-nav__label {
+        display: none;
+    }
+}

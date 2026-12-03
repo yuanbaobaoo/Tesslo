@@ -4,8 +4,21 @@
 // 上层 2D 覆盖画布。SVG/PNG 造型在首次使用时上传纹理。
 import type {Frame, RenderOp} from '@/engine';
 
+import {readTokenColor} from '../styles/token-color.ts';
+import {
+    STAGE_HEIGHT,
+    STAGE_WIDTH,
+    drawStampIntoPenLayer,
+    traceRoundedRect
+} from './canvas-renderer.ts';
+import {formatRgba} from './color.ts';
 import type {ProjectSkins, Skin} from './project-skins.ts';
-import {STAGE_HEIGHT, STAGE_WIDTH, traceRoundedRect} from './canvas-renderer.ts';
+import {TEXTURE_REUSE_KEEP, textureReusePlan, type TextureSource} from './texture-cache.ts';
+
+/**
+ * 画笔历史上限（与 Canvas2D 渲染器一致，超限裁最旧）。
+ */
+const PEN_HISTORY_MAX = 20_000;
 
 /**
  * 3×3 列主序矩阵。
@@ -94,14 +107,6 @@ const compile = (gl: WebGLRenderingContext, type: number, source: string): WebGL
 };
 
 /**
- * 把 0xRRGGBBAA 转成 CSS 颜色（画笔用）。
- */
-const cssColor = (color: readonly [number, number, number, number]): string => {
-    const [red, green, blue, alpha] = color;
-    return `rgba(${Math.round(red * 255)},${Math.round(green * 255)},${Math.round(blue * 255)},${alpha})`;
-};
-
-/**
  * WebGL 舞台渲染器。
  */
 export class WebGLRenderer {
@@ -134,6 +139,10 @@ export class WebGLRenderer {
      */
     private readonly textures = new Map<string, WebGLTexture>();
     /**
+     * 各缓存纹理的上传源图片（同 md5ext 原地覆盖素材后按图片身份失效缓存）。
+     */
+    private readonly textureSources = new Map<string, TextureSource>();
+    /**
      * 画笔层。
      */
     private readonly penCanvas: HTMLCanvasElement;
@@ -149,6 +158,14 @@ export class WebGLRenderer {
      * 覆盖层上下文。
      */
     private readonly overlayContext: CanvasRenderingContext2D;
+    /**
+     * 累计画笔命令（resize 重建画笔层后按历史重放，笔迹与图章不丢）。
+     */
+    private penHistory: Array<Frame['commands'][number]> = [];
+    /**
+     * 最近一帧的皮肤表（重放图章时按造型素材键取图）。
+     */
+    private lastSkins: ProjectSkins | null = null;
     /**
      * 设备像素比。
      */
@@ -214,7 +231,7 @@ export class WebGLRenderer {
     }
 
     /**
-     * 按设备像素比重建画布与画笔层。
+     * 按设备像素比重建画布与画笔层；重建后按历史重放画笔命令。
      */
     public resize(): void {
         this.ratio = Math.min(window.devicePixelRatio || 1, 3);
@@ -230,6 +247,14 @@ export class WebGLRenderer {
         overlayContext.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
         this.penContext.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
         this.gl.viewport(0, 0, width, height);
+        // 帧命令是消费式的，重建画笔层会把已消费的笔迹/图章一并清掉；
+        // 与 Canvas2D 后端一样按历史重放一次补回来。
+        const skins = this.lastSkins;
+        if (skins !== null) {
+            for (const command of this.penHistory) {
+                this.paintPenCommand(command, skins);
+            }
+        }
     }
 
     /**
@@ -248,6 +273,7 @@ export class WebGLRenderer {
      * 清空画笔层。
      */
     public clearPen(): void {
+        this.penHistory = [];
         this.penContext.clearRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT);
     }
 
@@ -268,7 +294,8 @@ export class WebGLRenderer {
         const gl = this.gl;
         gl.clearColor(0, 0, 0, 0);
         gl.clear(gl.COLOR_BUFFER_BIT);
-        this.applyPenCommands(frame.commands);
+        this.lastSkins = skins;
+        this.applyPenCommands(frame.commands, skins);
         gl.useProgram(this.program);
         gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
         const position = gl.getAttribLocation(this.program, 'a_position');
@@ -390,8 +417,17 @@ export class WebGLRenderer {
      */
     private textureOf(skin: Skin): WebGLTexture {
         const existing = this.textures.get(skin.md5ext);
-        if (existing !== undefined) {
+        if (
+            existing !== undefined &&
+            textureReusePlan(this.textureSources.get(skin.md5ext), skin.image) ===
+                TEXTURE_REUSE_KEEP
+        ) {
             return existing;
+        }
+        // 画板对同 md5ext 原地覆盖素材时皮肤表会换新图片对象：旧纹理必须删除重传，
+        // 否则舞台永远显示旧位图并按新皮肤几何拉伸（原内容放大裁切、新图元不可见）。
+        if (existing !== undefined) {
+            this.gl.deleteTexture(existing);
         }
         const gl = this.gl;
         const texture = gl.createTexture();
@@ -402,6 +438,7 @@ export class WebGLRenderer {
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, skin.image);
         this.textures.set(skin.md5ext, texture);
+        this.textureSources.set(skin.md5ext, skin.image);
         return texture;
     }
 
@@ -471,14 +508,14 @@ export class WebGLRenderer {
         const centerY = STAGE_HEIGHT / 2 - y - 60;
         const left = Math.min(Math.max(4, centerX - width / 2), STAGE_WIDTH - width - 4);
         const top = Math.min(Math.max(4, centerY - height), STAGE_HEIGHT - height - 4);
-        context.fillStyle = '#ffffff';
-        context.strokeStyle = 'rgba(0,0,0,.15)';
+        context.fillStyle = readTokenColor('--t-ui-white');
+        context.strokeStyle = readTokenColor('--t-ui-black-transparent');
         context.lineWidth = 1;
         context.beginPath();
         traceRoundedRect(context, left, top, width, height, 8);
         context.fill();
         context.stroke();
-        context.fillStyle = '#575e75';
+        context.fillStyle = readTokenColor('--t-text-primary');
         context.textBaseline = 'top';
         lines.forEach((item, index) => {
             context.fillText(item, left + 8, top + 7 + index * 18);
@@ -487,32 +524,60 @@ export class WebGLRenderer {
     }
 
     /**
-     * 画笔命令 → 2D 画笔层。
+     * 画笔命令 → 2D 画笔层（图章按姿态 drawImage，走与 Canvas2D 同一实现）； 同时按调用顺序累计历史，供 resize 重建画笔层后重放。
+     *
+     * @param commands - 本拍命令。
+     * @param skins - 皮肤表（图章按造型素材键取图）。
      */
-    private applyPenCommands(commands: Frame['commands']): void {
+    private applyPenCommands(commands: Frame['commands'], skins: ProjectSkins): void {
         const context = this.penContext;
         for (const command of commands) {
             if (command.kind === 'clear') {
+                this.penHistory = [];
                 context.clearRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT);
                 continue;
             }
-            const x1 = STAGE_WIDTH / 2 + command.x1;
-            const y1 = STAGE_HEIGHT / 2 - command.y1;
-            const radius = Math.max(command.diameter / 2, 0.5);
-            context.fillStyle = cssColor(command.color);
-            context.strokeStyle = cssColor(command.color);
-            context.lineWidth = Math.max(command.diameter, 1);
-            context.lineCap = 'round';
-            if (command.kind === 'dot') {
-                context.beginPath();
-                context.arc(x1, y1, radius, 0, Math.PI * 2);
-                context.fill();
-                continue;
-            }
-            context.beginPath();
-            context.moveTo(x1, y1);
-            context.lineTo(STAGE_WIDTH / 2 + command.x2, STAGE_HEIGHT / 2 - command.y2);
-            context.stroke();
+            this.penHistory.push(command);
+            this.paintPenCommand(command, skins);
         }
+        // 上限保护，避免长跑无限增长（与 Canvas2D 渲染器同款）。
+        if (this.penHistory.length > PEN_HISTORY_MAX) {
+            this.penHistory = this.penHistory.slice(-PEN_HISTORY_MAX);
+        }
+    }
+
+    /**
+     * 画单条画笔命令（点 / 线 / 图章；历史重放与实时绘制共用）。
+     *
+     * @param command - 画笔命令。
+     * @param skins - 皮肤表（图章按造型素材键取图）。
+     */
+    private paintPenCommand(command: Frame['commands'][number], skins: ProjectSkins): void {
+        const context = this.penContext;
+        if (command.kind === 'stamp') {
+            drawStampIntoPenLayer(context, command, skins);
+            return;
+        }
+        // 历史里不会有 clear（收到即清空历史）；类型上仍要排除。
+        if (command.kind === 'clear') {
+            return;
+        }
+        const x1 = STAGE_WIDTH / 2 + command.x1;
+        const y1 = STAGE_HEIGHT / 2 - command.y1;
+        const radius = Math.max(command.diameter / 2, 0.5);
+        context.fillStyle = formatRgba(command.color);
+        context.strokeStyle = formatRgba(command.color);
+        context.lineWidth = Math.max(command.diameter, 1);
+        context.lineCap = 'round';
+        if (command.kind === 'dot') {
+            context.beginPath();
+            context.arc(x1, y1, radius, 0, Math.PI * 2);
+            context.fill();
+            return;
+        }
+        context.beginPath();
+        context.moveTo(x1, y1);
+        context.lineTo(STAGE_WIDTH / 2 + command.x2, STAGE_HEIGHT / 2 - command.y2);
+        context.stroke();
     }
 }

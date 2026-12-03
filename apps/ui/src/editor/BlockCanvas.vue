@@ -1,17 +1,80 @@
 <script setup lang="ts">
-// 积木工作区：渲染 Rust 布局结果，并支持拖动整段脚本。
+// 积木工作区：渲染 Rust 布局结果，支持拖动整段脚本、缩放、右键/长按菜单与注释便签。
 //
-// 拖拽只改脚本顶层块的 `(x, y)`；吸附/插入到其它堆叠在后续迭代加。
-import {computed, ref} from 'vue';
+// 拖拽只改脚本顶层块的 `(x, y)`；缩放只影响显示，不进工程 JSON（与 Scratch 一致）。
+import {computed, nextTick, onMounted, ref} from 'vue';
+
+import {useI18n} from '@/i18n';
 
 import type {BlockElement} from '@/engine';
 
-import {blockPath, type BlockShape} from './block-shape';
+import type {AnchorRect} from './fields/anchor';
+
+import {useTouchMode} from './touch/touch-mode.ts';
+import {
+    DELETE_ZONE_NEAR_PX,
+    deleteZoneRect,
+    isInDeleteZone,
+    resolveThresholds,
+    type InteractionThresholds
+} from './touch/thresholds.ts';
+
+import {
+    ZOOM_BASE,
+    ZOOM_WHEEL_STEP,
+    ZOOM_SPEED,
+    GRID_SIZE,
+    COMMENT_MINIMIZED_WIDTH,
+    clientToWorkspace,
+    nextZoom,
+    type BlankContextPayload,
+    type BlockContextPayload,
+    type CommentItem
+} from './workspace-model';
+
+import {
+    blockFillFallback,
+    blockFillStyle,
+    blockPrimaryOf,
+    blockQuaternaryStyle,
+    blockStrokeStyle,
+    cssColor,
+    blockTextColorStyle
+} from './block-color';
+import {activeColorMode} from './preferences.ts';
+import {
+    blockIconSrc,
+    blockPath,
+    slotArrowPoints,
+    slotRadius,
+    BLOCK_BEAM_WIDTH,
+    BLOCK_ICON_SEPARATOR_WIDTH,
+    BLOCK_ICON_SIZE,
+    BLOCK_ROW_HEIGHT,
+    type BlockShape
+} from './block-shape';
+
+// 翻译函数（注释与缩放按钮的无障碍文案随语言切换）
+const {t} = useI18n();
+
+// 触屏开关与对应阈值表（触屏宽松 / 鼠标基线；数值集中见 touch/thresholds.ts）
+const {touchEnabled} = useTouchMode();
+// 当前生效的交互阈值（随开关切换响应式更新）
+const thresholds = computed<InteractionThresholds>(() => resolveThresholds(touchEnabled.value));
+/**
+ * 注释顶栏高度（屏幕 px，CSS 固定值，随缩放不换算；见 _canvas.scss）。
+ */
+const COMMENT_BAR_PX = 24;
+/**
+ * 注释文本区底部留白（屏幕 px）。
+ */
+const COMMENT_BOTTOM_PAD_PX = 8;
 
 const props = defineProps<{
     elements: readonly BlockElement[];
     selectedBlockId?: string;
     hatBlockIds?: ReadonlySet<string>;
+    comments?: readonly CommentItem[];
 }>();
 
 const emit = defineEmits<{
@@ -26,9 +89,31 @@ const emit = defineEmits<{
             text: string;
             inputType: number;
             childBlockId: string;
+            rect: AnchorRect;
+            accent: string;
         }
     ];
     'clear-selection': [];
+    'blank-context': [payload: BlankContextPayload];
+    'block-context': [payload: BlockContextPayload];
+    /**
+     * 拖回调色板删除：顶层脚本或槽位子块 ID。
+     */
+    'drag-delete': [blockId: string];
+    /**
+     * 槽位子块拖出到工作区：子块 ID、落点与槽位回退的字面量类型。
+     */
+    'detach-block': [blockId: string, x: number, y: number, restoreType: number];
+    /**
+     * 报告器松手嵌入槽位：目标积木、输入名、子块 ID 与影子默认类型。
+     */
+    'embed-slot': [ownerBlockId: string, input: string, childBlockId: string, shadowType: number];
+    'comment-text': [id: string, text: string];
+    'comment-move': [id: string, x: number, y: number];
+    'comment-resize': [id: string, width: number, height: number];
+    'comment-minimize': [id: string, minimized: boolean];
+    'comment-delete': [id: string];
+    'comment-context': [payload: {id: string; screenX: number; screenY: number}];
 }>();
 
 /**
@@ -55,23 +140,65 @@ const drag = ref<{
     dx: number;
     dy: number;
     target: ConnectorTarget | null;
+    /**
+     * 拖拽头是否报告器/布尔（只进槽位，不进堆叠口）。
+     */
+    isReporter: boolean;
+    /**
+     * 槽位子块拖出：来源槽位与回退字面量类型；普通拖拽为 null。
+     */
+    fromSlot: {blockId: string; input: string; inputType: number} | null;
+    /**
+     * 槽位子块拖出时一起移动的积木 ID 集合。
+     */
+    childIds: ReadonlySet<string>;
+    /**
+     * 报告器悬停的可嵌入槽位（替换发光 + 松手嵌入；inputType 作影子默认值）。
+     */
+    slotTarget: {blockId: string; input: string; inputType: number} | null;
 } | null>(null);
 // SVG 根节点（坐标换算用）
 const svg = ref<SVGSVGElement | null>(null);
-// 滚动容器（空白处拖动平移用）
+// 滚动容器（空白处拖动平移、滚轮缩放用）
 const container = ref<HTMLDivElement | null>(null);
+// 工作区根节点（菜单关闭后焦点回到这里）
+const root = ref<HTMLDivElement | null>(null);
 // 平移状态；null 表示没在平移
 const pan = ref<{startX: number; startY: number; left: number; top: number} | null>(null);
-
-/**
- * 0xRRGGBBAA → CSS 颜色。
- */
-const cssColor = (value: number): string => {
-    const r = (value >>> 24) & 0xff;
-    const g = (value >>> 16) & 0xff;
-    const b = (value >>> 8) & 0xff;
-    return `#${[r, g, b].map(channel => channel.toString(16).padStart(2, '0')).join('')}`;
-};
+// 当前缩放级别；只在组件内保存，不进工程 JSON
+const scale = ref(ZOOM_BASE);
+// 长按计时器与起点；null 表示没有待决的长按
+const longPress = ref<{timer: number; clientX: number; clientY: number} | null>(null);
+// 长按待决时按住的积木 ID（触屏按压态反馈）；null 表示无
+const pressedBlockId = ref<string | null>(null);
+// 删除区是否高亮（触屏拖拽中指针进入热区外扩范围）
+const deleteZoneHot = ref(false);
+// 活动指针表（双指捏合/平移用；键为 pointerId）；抬起/取消时移除
+const activePointers = new Map<number, {x: number; y: number}>();
+// 捏合状态（两指距离与中点屏幕坐标）；null 表示没在捏合
+const pinch = ref<{dist: number; midX: number; midY: number} | null>(null);
+// 注释拖拽状态；null 表示没在拖注释
+const commentDrag = ref<{
+    id: string;
+    pointerId: number;
+    originX: number;
+    originY: number;
+    startX: number;
+    startY: number;
+    dx: number;
+    dy: number;
+} | null>(null);
+// 注释缩放状态；null 表示没在缩放（预览尺寸用工作区单位）
+const commentResize = ref<{
+    id: string;
+    pointerId: number;
+    startWidth: number;
+    startHeight: number;
+    startX: number;
+    startY: number;
+    width: number;
+    height: number;
+} | null>(null);
 
 /**
  * 画布范围（留 24 边距，最小 480×360）。
@@ -103,19 +230,127 @@ const viewBox = computed(
 );
 
 /**
- * 拖拽时给匹配脚本的所有元素加位移。
+ * 内容层（SVG + 注释层）的尺寸：随缩放同步放大缩小。
+ */
+const contentStyle = computed(() => ({
+    width: `${Math.round(bounds.value.width * scale.value)}px`,
+    height: `${Math.round(bounds.value.height * scale.value)}px`
+}));
+
+/**
+ * 视口滚动位置（点阵锚定与平移补偿的依据）。
+ */
+const scrollPos = ref({left: 0, top: 0});
+/**
+ * 视口内衬（.block-canvas__viewport 的 padding，运行时读取避免与 CSS 双写）。
+ */
+const viewportPad = ref({x: 8, y: 8});
+
+/**
+ * 同步视口滚动位置与内衬（挂载、滚动、缩放后调用，点阵锚定据此重算）。
+ */
+function syncViewportScroll(): void {
+    const element = container.value;
+    if (element === null) {
+        return;
+    }
+    scrollPos.value = {left: element.scrollLeft, top: element.scrollTop};
+    const style = window.getComputedStyle(element);
+    viewportPad.value = {
+        x: Number.parseFloat(style.paddingLeft) || 0,
+        y: Number.parseFloat(style.paddingTop) || 0
+    };
+}
+
+/**
+ * 点阵背景：间距随缩放（40 内在网格 × 缩放级别），偏移锚定工作区原点。 master workspace_grid_drawer 的网格画在工作区坐标系里、随滚动平移；这里背景挂在根节点上，
+ * 用「视口内衬 − 滚动量 − 内容原点偏移」按间距取余补偿， 使点阵与积木一起移动。
+ */
+const gridSizeStyle = computed(() => {
+    const gap = Math.max(1, Math.round(GRID_SIZE * scale.value));
+    const originX = viewportPad.value.x - scrollPos.value.left - bounds.value.x * scale.value;
+    const originY = viewportPad.value.y - scrollPos.value.top - bounds.value.y * scale.value;
+    const offsetX = ((originX % gap) + gap) % gap;
+    const offsetY = ((originY % gap) + gap) % gap;
+    return {
+        backgroundSize: `${gap}px ${gap}px`,
+        backgroundPosition: `${offsetX}px ${offsetY}px`
+    };
+});
+
+/**
+ * 缩放钮的可用态：到上/下限后禁用；100% 时重置禁用。
+ */
+const canZoomIn = computed(() => nextZoom(scale.value, 1) > scale.value + 1e-9);
+const canZoomOut = computed(() => nextZoom(scale.value, -1) < scale.value - 1e-9);
+const canZoomReset = computed(() => Math.abs(scale.value - ZOOM_BASE) > 1e-9);
+
+/**
+ * 删除区是否显示：仅触屏模式下拖拽工作区积木时出现（N2-A）。
+ */
+const deleteZoneVisible = computed(() => touchEnabled.value && drag.value !== null);
+
+/**
+ * 拖拽时给跟随指针的元素加位移：普通拖拽按脚本，槽位子块拖拽按子树集合。
  */
 const rendered = computed<readonly BlockElement[]>(() => {
     const state = drag.value;
     if (state === null) {
         return props.elements;
     }
-    return props.elements.map(element =>
-        element.scriptId === state.scriptId
-            ? {...element, x: element.x + state.dx, y: element.y + state.dy}
-            : element
-    );
+    return props.elements.map(element => {
+        const follows =
+            state.fromSlot === null
+                ? element.scriptId === state.scriptId
+                : state.childIds.has(element.blockId);
+        return follows ? {...element, x: element.x + state.dx, y: element.y + state.dy} : element;
+    });
 });
+
+/**
+ * 注释视图：拖拽中的加位移，缩放中的改尺寸，其余原样。
+ */
+const renderedComments = computed<readonly CommentItem[]>(() => {
+    const moving = commentDrag.value;
+    const sizing = commentResize.value;
+    return (props.comments ?? []).map(entry => {
+        if (moving !== null && entry.id === moving.id) {
+            return {...entry, x: entry.x + moving.dx, y: entry.y + moving.dy};
+        }
+        if (sizing !== null && entry.id === sizing.id) {
+            return {...entry, width: sizing.width, height: sizing.height};
+        }
+        return entry;
+    });
+});
+
+/**
+ * 注释便签的定位样式：工作区坐标 × 缩放，再减去内容外接框原点； 折叠态只保留顶栏高度。
+ *
+ * @param entry - 注释视图。
+ * @returns 绝对定位样式。
+ */
+function commentBoxStyle(entry: CommentItem): Record<string, string> {
+    const style: Record<string, string> = {
+        left: `${Math.round((entry.x - bounds.value.x) * scale.value)}px`,
+        top: `${Math.round((entry.y - bounds.value.y) * scale.value)}px`,
+        width: `${Math.round((entry.minimized ? COMMENT_MINIMIZED_WIDTH : entry.width) * scale.value)}px`
+    };
+    if (entry.minimized !== true) {
+        style.height = `${Math.round(entry.height * scale.value)}px`;
+    }
+    return style;
+}
+
+/**
+ * 取本页图标（public/icons 下的官方 SVG）。
+ *
+ * @param name - 图标文件名。
+ * @returns 图标 URL。
+ */
+function iconUrl(name: string): string {
+    return new URL(`icons/${name}`, document.baseURI).href;
+}
 
 /**
  * 找离指针最近的连接点（排除正在拖的脚本自身）。
@@ -125,9 +360,10 @@ const rendered = computed<readonly BlockElement[]>(() => {
  * @param scriptId - 正在拖的脚本。
  * @returns 连接点；阈值内没有为 null。
  */
-const nearestConnector = (x: number, y: number, scriptId: string): ConnectorTarget | null => {
+function nearestConnector(x: number, y: number, scriptId: string): ConnectorTarget | null {
     let best: ConnectorTarget | null = null;
-    let bestDistance = 36;
+    // 吸附半径取当前阈值表（触屏 60 / 鼠标 36 工作区单位，见 touch/thresholds.ts）
+    let bestDistance = thresholds.value.SNAP_RADIUS;
     for (const element of props.elements) {
         if (element.scriptId === scriptId) {
             continue;
@@ -147,31 +383,95 @@ const nearestConnector = (x: number, y: number, scriptId: string): ConnectorTarg
         }
     }
     return best;
-};
+}
 
 /**
  * 积木本体元素（含开放 C 形的竖梁收尾）。
  */
-const isBlockBody = (element: BlockElement): boolean =>
-    element.kind === 'block' || element.kind === 'c-open-foot';
+function isBlockBody(element: BlockElement): boolean {
+    return element.kind === 'block' || element.kind === 'c-open-foot';
+}
 
 /**
- * 当前选中积木的外框。
+ * 拖拽头部块的外接框（插入标记剪影用）；未拖拽时为 0。
  */
-const selectedBounds = computed(() => {
-    const id = props.selectedBlockId;
-    if (id === undefined || id === '') {
+const dragHeadSize = computed(() => {
+    const state = drag.value;
+    if (state === null) {
+        return {w: 0, h: BLOCK_ROW_HEIGHT};
+    }
+    const head = props.elements.find(
+        element => element.kind === 'block' && element.blockId === state.blockId
+    );
+    return {w: head?.w ?? 0, h: head?.h ?? BLOCK_ROW_HEIGHT};
+});
+
+/**
+ * 拖拽悬停槽位的元素（报告器替换发光用）。
+ */
+const slotTargetElement = computed<BlockElement | null>(() => {
+    const state = drag.value;
+    if (state === null || state.slotTarget === null) {
         return null;
     }
-    const blocks = props.elements.filter(element => isBlockBody(element) && element.blockId === id);
-    if (blocks.length === 0) {
+    return (
+        props.elements.find(
+            element =>
+                element.kind === 'slot' &&
+                element.blockId === state.slotTarget?.blockId &&
+                element.input === state.slotTarget?.input
+        ) ?? null
+    );
+});
+
+/**
+ * 拖拽吸附的指示图形：stack/replacement 发光底 + 黑色 20% 插入剪影 （master colours.ts 的
+ * stackGlow/replacementGlow/insertionMarker）；报告器悬停槽位时在槽位上给替换发光。
+ */
+const dropIndicator = computed<{
+    glow: {x: number; y: number; w: number; h: number; replacement: boolean};
+    marker: {x: number; y: number; w: number; h: number};
+} | null>(() => {
+    const state = drag.value;
+    if (state === null) {
         return null;
     }
-    const minX = Math.min(...blocks.map(element => element.x));
-    const minY = Math.min(...blocks.map(element => element.y));
-    const maxX = Math.max(...blocks.map(element => element.x + element.w));
-    const maxY = Math.max(...blocks.map(element => element.y + element.h));
-    return {x: minX - 3, y: minY - 3, width: maxX - minX + 6, height: maxY - minY + 6};
+    // 报告器拖到槽位上方：白色发光包住槽位，剪影落在同一位置。
+    const slot = slotTargetElement.value;
+    if (slot !== null) {
+        return {
+            glow: {x: slot.x - 2, y: slot.y - 2, w: slot.w + 4, h: slot.h + 4, replacement: true},
+            marker: {x: slot.x, y: slot.y, w: slot.w, h: slot.h}
+        };
+    }
+    const target = state.target;
+    if (target === null) {
+        return null;
+    }
+    if (target.role === 'before') {
+        // 替换目标块：白色发光包住目标块，剪影落在同一位置。
+        return {
+            glow: {
+                x: target.x - 2,
+                y: target.y - 2,
+                w: target.width + 4,
+                h: BLOCK_ROW_HEIGHT + 4,
+                replacement: true
+            },
+            marker: {x: target.x, y: target.y, w: target.width, h: BLOCK_ROW_HEIGHT}
+        };
+    }
+    // 追加/嵌套：黄色发光包住落下位置，剪影用拖拽脚本的头部块宽。
+    return {
+        glow: {
+            x: target.x - 4,
+            y: target.y - 4,
+            w: dragHeadSize.value.w + 8,
+            h: BLOCK_ROW_HEIGHT + 8,
+            replacement: false
+        },
+        marker: {x: target.x, y: target.y, w: dragHeadSize.value.w, h: BLOCK_ROW_HEIGHT}
+    };
 });
 
 /**
@@ -182,7 +482,7 @@ const selectedBounds = computed(() => {
  * @param scriptId - 正在拖的脚本。
  * @returns 目标；没有为 null。
  */
-const blockBefore = (x: number, y: number, scriptId: string): ConnectorTarget | null => {
+function blockBefore(x: number, y: number, scriptId: string): ConnectorTarget | null {
     for (const element of [...props.elements].reverse()) {
         if (element.kind !== 'block' || element.scriptId === scriptId || element.scriptId === '') {
             continue;
@@ -203,12 +503,15 @@ const blockBefore = (x: number, y: number, scriptId: string): ConnectorTarget | 
         }
     }
     return null;
-};
+}
 
 /**
- * 屏幕坐标 → 工作区坐标。
+ * 屏幕坐标 → 工作区坐标（含缩放）。
+ *
+ * @param event - 带客户端坐标的事件。
+ * @returns 工作区坐标。
  */
-const pointOf = (event: PointerEvent): {x: number; y: number} => {
+function pointOf(event: {clientX: number; clientY: number}): {x: number; y: number} {
     const element = svg.value;
     const matrix = element?.getScreenCTM();
     if (element === null || matrix == null) {
@@ -219,13 +522,13 @@ const pointOf = (event: PointerEvent): {x: number; y: number} => {
     point.y = event.clientY;
     const local = point.matrixTransform(matrix.inverse());
     return {x: local.x, y: local.y};
-};
+}
 
 /**
  * 命中一个积木元素。
  */
-const hitTest = (x: number, y: number): BlockElement | undefined =>
-    [...props.elements]
+function hitTest(x: number, y: number): BlockElement | undefined {
+    return [...props.elements]
         .reverse()
         .find(
             element =>
@@ -236,35 +539,431 @@ const hitTest = (x: number, y: number): BlockElement | undefined =>
                 y >= element.y &&
                 y <= element.y + element.h
         );
+}
 
 /**
- * 按下：开始拖动整段脚本。
+ * 命中一个输入槽。
  */
-const onPointerDown = (event: PointerEvent): void => {
-    const point = pointOf(event);
-    // 槽位优先：点输入直接进入编辑，不触发拖拽。
-    const slot = [...props.elements]
+function slotTest(x: number, y: number): BlockElement | undefined {
+    return [...props.elements]
         .reverse()
         .find(
             element =>
                 element.kind === 'slot' &&
-                point.x >= element.x &&
-                point.x <= element.x + element.w &&
-                point.y >= element.y &&
-                point.y <= element.y + element.h
+                x >= element.x &&
+                x <= element.x + element.w &&
+                y >= element.y &&
+                y <= element.y + element.h
         );
+}
+
+/**
+ * 槽位的视口矩形（字段编辑器锚点）：显示列表坐标 × 缩放映射回屏幕。
+ *
+ * @param element - 槽位元素。
+ * @returns 视口矩形。
+ */
+function slotRectOf(element: BlockElement): AnchorRect {
+    const box = svg.value?.getBoundingClientRect();
+    if (box === undefined) {
+        return {left: 0, top: 0, width: 0, height: 0};
+    }
+    return {
+        left: box.left + (element.x - bounds.value.x) * scale.value,
+        top: box.top + (element.y - bounds.value.y) * scale.value,
+        width: element.w * scale.value,
+        height: element.h * scale.value
+    };
+}
+
+/**
+ * 从显示列表收集一个积木及其输入子树的 ID（槽位 inputBlockId 逐层展开）。
+ *
+ * @param rootId - 起始积木 ID。
+ * @returns 子树 ID 集合（含起始积木）。
+ */
+function childSubtreeIds(rootId: string): ReadonlySet<string> {
+    const ids = new Set<string>([rootId]);
+    let changed = true;
+    while (changed) {
+        changed = false;
+        for (const element of props.elements) {
+            if (
+                element.kind === 'slot' &&
+                ids.has(element.blockId) &&
+                element.inputBlockId !== '' &&
+                !ids.has(element.inputBlockId)
+            ) {
+                ids.add(element.inputBlockId);
+                changed = true;
+            }
+        }
+    }
+    return ids;
+}
+
+/**
+ * 判断一个积木元素是否是报告器/布尔（高度小于行高，M3-D 口径）。
+ *
+ * @param element - 积木元素。
+ * @returns 报告器形状返回 true。
+ */
+function isReporterElement(element: BlockElement): boolean {
+    return element.kind === 'block' && element.h > 0 && element.h < BLOCK_ROW_HEIGHT;
+}
+
+/**
+ * 指针是否悬停在调色板上（拖回调色板删除的判定）。
+ *
+ * @param clientX - 视口 X。
+ * @param clientY - 视口 Y。
+ * @returns 调色板上返回 true。
+ */
+function paletteHoverAt(clientX: number, clientY: number): boolean {
+    const hit = document.elementFromPoint(clientX, clientY);
+    return hit !== null && hit.closest('.scratch-palette') !== null;
+}
+
+/**
+ * 槽位是否接受报告器嵌入：只进数值/文本字面量槽（颜色槽 9 与菜单槽不收）。
+ *
+ * @param element - 槽位元素。
+ * @returns 可嵌入返回 true。
+ */
+function isEmbeddableSlot(element: BlockElement): boolean {
+    return element.kind === 'slot' && element.inputKind === 'literal' && element.inputType !== 9;
+}
+
+/**
+ * 命中积木或积木上的槽位：右键/长按菜单把槽位归到所属积木。
+ */
+function contextHitAt(x: number, y: number): {element: BlockElement; viaSlot: boolean} | undefined {
+    const hit = hitTest(x, y);
+    if (hit !== undefined) {
+        return {element: hit, viaSlot: false};
+    }
+    const slot = slotTest(x, y);
+    if (slot === undefined) {
+        return undefined;
+    }
+    const owner = [...props.elements]
+        .reverse()
+        .find(element => isBlockBody(element) && element.blockId === slot.blockId);
+    return owner === undefined ? undefined : {element: owner, viaSlot: true};
+}
+
+/**
+ * 按 Blockly 语义应用一步缩放，并以工作区点为锚修正滚动（指针处内容不动）。
+ *
+ * @param anchor - 锚点（工作区坐标）。
+ * @param amount - 缩放步数。
+ */
+function zoomAt(anchor: {x: number; y: number}, amount: number): void {
+    const next = nextZoom(scale.value, amount);
+    const delta = next - scale.value;
+    if (Math.abs(delta) < 1e-9) {
+        return;
+    }
+    scale.value = next;
+    // 等内容尺寸写入 DOM 后再改滚动，才能把锚点钉在原来的屏幕位置。
+    void nextTick(() => {
+        const element = container.value;
+        if (element === null) {
+            return;
+        }
+        element.scrollLeft += (anchor.x - bounds.value.x) * delta;
+        element.scrollTop += (anchor.y - bounds.value.y) * delta;
+        // 滚动量变了，点阵锚定同步重算（滚动事件兜底，这里即时刷新避免闪一帧）。
+        syncViewportScroll();
+    });
+}
+
+/**
+ * 以视口中心为锚缩放（+/− 圆钮走这里，对齐 Blockly zoomCenter）。
+ *
+ * @param amount - 缩放步数。
+ */
+function zoomAtCenter(amount: number): void {
+    const element = container.value;
+    if (element === null) {
+        return;
+    }
+    const padding = Number.parseFloat(window.getComputedStyle(element).paddingLeft) || 0;
+    // 内容层原点 = 内边距；从滚动位置反推视口中心的工作区坐标。
+    const centerX =
+        (element.scrollLeft + element.clientWidth / 2 - padding - bounds.value.x * scale.value) /
+        scale.value;
+    const centerY =
+        (element.scrollTop + element.clientHeight / 2 - padding - bounds.value.y * scale.value) /
+        scale.value;
+    zoomAt({x: centerX, y: centerY}, amount);
+}
+
+/**
+ * 重置到 100% 并把内容居中（对齐 Blockly resetZoom + scrollCenter）。
+ */
+function zoomReset(): void {
+    if (!canZoomReset.value) {
+        return;
+    }
+    scale.value = ZOOM_BASE;
+    void nextTick(() => {
+        const element = container.value;
+        if (element === null) {
+            return;
+        }
+        element.scrollLeft = Math.max(0, (element.scrollWidth - element.clientWidth) / 2);
+        element.scrollTop = Math.max(0, (element.scrollHeight - element.clientHeight) / 2);
+        // 同上：居中后立即重算点阵锚定。
+        syncViewportScroll();
+    });
+}
+
+/**
+ * 放大钮。
+ */
+function handleZoomIn(): void {
+    zoomAtCenter(1);
+}
+
+/**
+ * 缩小钮。
+ */
+function handleZoomOut(): void {
+    zoomAtCenter(-1);
+}
+
+/**
+ * 重置钮。
+ */
+function handleZoomReset(): void {
+    zoomReset();
+}
+
+/**
+ * 滚轮缩放：Ctrl/Cmd + 滚轮（触控板捏合同型）以指针为中心；普通滚轮保留容器滚动。
+ *
+ * @param event - 滚轮事件。
+ */
+function onWheel(event: WheelEvent): void {
+    if (event.ctrlKey !== true && event.metaKey !== true) {
+        return;
+    }
+    const target = event.target as HTMLElement | null;
+    if (target !== null && target.closest('.block-canvas__comment') !== null) {
+        // 注释内滚轮滚动文本，不缩放（对齐 master 注释气泡的 wheel 处理）。
+        return;
+    }
+    event.preventDefault();
+    // 行/页滚轮单位换算成像素（Blockly 同策略）。
+    const multiplier = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 400 : 1;
+    const amount = (-event.deltaY * multiplier) / ZOOM_WHEEL_STEP;
+    zoomAt(pointOf(event), amount);
+}
+
+/**
+ * 取消待决长按（连同按压态反馈）。
+ */
+function cancelLongPress(): void {
+    const pending = longPress.value;
+    if (pending !== null) {
+        window.clearTimeout(pending.timer);
+        longPress.value = null;
+    }
+    pressedBlockId.value = null;
+}
+
+/**
+ * 呼出右键/长按菜单：命中积木发积木菜单事件，否则发空白菜单事件。
+ *
+ * @param point - 工作区坐标。
+ * @param screenX - 屏幕坐标 X。
+ * @param screenY - 屏幕坐标 Y。
+ */
+function emitContextMenu(point: {x: number; y: number}, screenX: number, screenY: number): void {
+    const hit = contextHitAt(point.x, point.y);
+    if (hit === undefined) {
+        emit('blank-context', {x: point.x, y: point.y, screenX, screenY});
+        return;
+    }
+    emit('block-context', {
+        blockId: hit.element.blockId,
+        scriptId: hit.element.scriptId,
+        x: point.x,
+        y: point.y,
+        blockX: hit.element.x,
+        blockY: hit.element.y,
+        blockW: hit.element.w,
+        blockH: hit.element.h,
+        screenX,
+        screenY
+    });
+}
+
+/**
+ * 长按到点：取消拖拽/平移并呼出菜单。
+ */
+function fireLongPress(): void {
+    const pending = longPress.value;
+    longPress.value = null;
+    pressedBlockId.value = null;
+    if (pending === null) {
+        return;
+    }
+    // 长按成立：本次手势不再触发拖拽/平移/点选。
+    pan.value = null;
+    drag.value = null;
+    const point = pointOf(pending);
+    emitContextMenu(point, pending.clientX, pending.clientY);
+}
+
+/**
+ * 拖拽元素的样式：拖拽中给投影，长按待决给按压态（亮度压暗，与 .scratch-block:active 同语言）；其余无额外样式。
+ *
+ * @param element - 积木元素。
+ * @returns 样式对象或 undefined。
+ */
+function elementStyle(element: BlockElement): Record<string, string> | undefined {
+    if (drag.value !== null && element.scriptId === drag.value.scriptId) {
+        return {filter: 'var(--t-shadow-drag)'};
+    }
+    if (pressedBlockId.value !== null && element.blockId === pressedBlockId.value) {
+        return {filter: 'brightness(0.8)'};
+    }
+    return undefined;
+}
+
+/**
+ * 删除区高亮态刷新：拖拽移动时按指针与热区（含提前量）的位置关系更新。
+ *
+ * @param clientX - 视口 X。
+ * @param clientY - 视口 Y。
+ */
+function updateDeleteZoneHot(clientX: number, clientY: number): void {
+    const element = container.value;
+    if (element === null || deleteZoneVisible.value !== true) {
+        deleteZoneHot.value = false;
+        return;
+    }
+    const zone = deleteZoneRect(element.getBoundingClientRect());
+    deleteZoneHot.value = isInDeleteZone(clientX, clientY, zone, DELETE_ZONE_NEAR_PX);
+}
+
+/**
+ * 双指落下即进入捏合：放弃进行中的单指手势（积木留在原位，不提交编辑）， 以两指初始中点与距离作为捏合基准。
+ */
+function beginPinch(): void {
+    cancelLongPress();
+    drag.value = null;
+    pan.value = null;
+    const points = [...activePointers.values()];
+    const first = points[0];
+    const second = points[1];
+    if (first === undefined || second === undefined) {
+        return;
+    }
+    pinch.value = {
+        dist: Math.max(1, Math.hypot(first.x - second.x, first.y - second.y)),
+        midX: (first.x + second.x) / 2,
+        midY: (first.y + second.y) / 2
+    };
+}
+
+/**
+ * 捏合移动：以两指中点为锚缩放（距离比折算成 Blockly 缩放步数，范围与 缩放按钮一致），中点位移同时转成画布滚动（双指平移）。
+ */
+function onPinchMove(): void {
+    const state = pinch.value;
+    const points = [...activePointers.values()];
+    const first = points[0];
+    const second = points[1];
+    if (state === null || first === undefined || second === undefined) {
+        return;
+    }
+    const dist = Math.max(1, Math.hypot(first.x - second.x, first.y - second.y));
+    const midX = (first.x + second.x) / 2;
+    const midY = (first.y + second.y) / 2;
+    zoomAt(
+        pointOf({clientX: midX, clientY: midY}),
+        Math.log(dist / state.dist) / Math.log(ZOOM_SPEED)
+    );
+    const element = container.value;
+    if (element !== null) {
+        element.scrollLeft -= midX - state.midX;
+        element.scrollTop -= midY - state.midY;
+    }
+    pinch.value = {dist, midX, midY};
+}
+
+/**
+ * 按下：开始拖动整段脚本 / 平移，并布下长按计时器。
+ */
+function onPointerDown(event: PointerEvent): void {
+    // 右键交给 contextmenu 处理，不进入拖拽。
+    if (event.button !== 0) {
+        return;
+    }
+    // 指针登记（双指手势用）；第二指落下且触屏开启 → 捏合并放弃单指手势。
+    activePointers.set(event.pointerId, {x: event.clientX, y: event.clientY});
+    if (touchEnabled.value && activePointers.size >= 2) {
+        beginPinch();
+        return;
+    }
+    const point = pointOf(event);
+    // 槽位优先：点输入进入编辑；槽位里的报告器按下 = 开始拖出该子块。
+    const slot = slotTest(point.x, point.y);
     if (slot !== undefined) {
+        if (slot.inputKind === 'reporter' && slot.inputBlockId !== '') {
+            const head = props.elements.find(
+                element => element.kind === 'block' && element.blockId === slot.inputBlockId
+            );
+            drag.value = {
+                scriptId: slot.scriptId,
+                originX: head?.x ?? slot.x,
+                originY: head?.y ?? slot.y,
+                blockId: slot.inputBlockId,
+                hitX: slot.x,
+                hitY: slot.y,
+                startX: point.x,
+                startY: point.y,
+                dx: 0,
+                dy: 0,
+                target: null,
+                isReporter: true,
+                fromSlot: {blockId: slot.blockId, input: slot.input, inputType: slot.inputType},
+                childIds: childSubtreeIds(slot.inputBlockId),
+                slotTarget: null
+            };
+            if (svg.value !== null) {
+                capturePointer(svg.value, event.pointerId);
+            }
+            event.preventDefault();
+            return;
+        }
         emit('select-slot', {
             blockId: slot.blockId,
             input: slot.input,
             kind: slot.inputKind,
             text: slot.text,
             inputType: slot.inputType,
-            childBlockId: slot.inputBlockId
+            childBlockId: slot.inputBlockId,
+            rect: slotRectOf(slot),
+            accent: cssColor(blockPrimaryOf(slot.fill))
         });
         return;
     }
+    // 长按未移动过容差则呼出菜单（右键/长按对齐 master D-W02；时长/容差见阈值表）。
+    cancelLongPress();
+    longPress.value = {
+        timer: window.setTimeout(fireLongPress, thresholds.value.LONG_PRESS_MS),
+        clientX: event.clientX,
+        clientY: event.clientY
+    };
     const hit = hitTest(point.x, point.y);
+    // 触屏：长按待决期间给被按积木按压态反馈
+    if (touchEnabled.value && hit !== undefined) {
+        pressedBlockId.value = hit.blockId;
+    }
     if (hit === undefined) {
         // 空白处拖动 = 平移画布（触摸设备没有滚轮）。
         emit('clear-selection');
@@ -276,7 +975,9 @@ const onPointerDown = (event: PointerEvent): void => {
                 left: element.scrollLeft,
                 top: element.scrollTop
             };
-            svg.value?.setPointerCapture(event.pointerId);
+            if (svg.value !== null) {
+                capturePointer(svg.value, event.pointerId);
+            }
             event.preventDefault();
         }
         return;
@@ -297,16 +998,41 @@ const onPointerDown = (event: PointerEvent): void => {
         startY: point.y,
         dx: 0,
         dy: 0,
-        target: null
+        target: null,
+        // 报告器拖拽只找槽位；堆叠块只找连接点（Scratch 语义互斥）。
+        isReporter: isReporterElement(hit),
+        fromSlot: null,
+        childIds: new Set<string>(),
+        slotTarget: null
     };
-    svg.value?.setPointerCapture(event.pointerId);
+    if (svg.value !== null) {
+        capturePointer(svg.value, event.pointerId);
+    }
     event.preventDefault();
-};
+}
 
 /**
- * 移动：更新预览位移。
+ * 移动：更新预览位移；长按期间位移过大则取消长按。
  */
-const onPointerMove = (event: PointerEvent): void => {
+function onPointerMove(event: PointerEvent): void {
+    // 更新指针登记（捏合用）
+    const tracked = activePointers.get(event.pointerId);
+    if (tracked !== undefined) {
+        tracked.x = event.clientX;
+        tracked.y = event.clientY;
+    }
+    // 捏合进行中：只处理双指手势
+    if (pinch.value !== null) {
+        onPinchMove();
+        return;
+    }
+    const pending = longPress.value;
+    if (pending !== null) {
+        const moved = Math.hypot(event.clientX - pending.clientX, event.clientY - pending.clientY);
+        if (moved > thresholds.value.LONG_PRESS_MAX_PX) {
+            cancelLongPress();
+        }
+    }
     const panning = pan.value;
     if (panning !== null) {
         const element = container.value;
@@ -320,21 +1046,43 @@ const onPointerMove = (event: PointerEvent): void => {
     if (state === null) {
         return;
     }
+    updateDeleteZoneHot(event.clientX, event.clientY);
     const point = pointOf(event);
     state.dx = point.x - state.startX;
     state.dy = point.y - state.startY;
+    // 报告器拖拽只找可嵌入槽位；堆叠块拖拽只找连接点/替换目标。
+    if (state.isReporter) {
+        const slot = slotTest(point.x, point.y);
+        state.slotTarget =
+            slot !== undefined && isEmbeddableSlot(slot)
+                ? {blockId: slot.blockId, input: slot.input, inputType: slot.inputType}
+                : null;
+        state.target = null;
+        return;
+    }
     state.target =
         nearestConnector(point.x, point.y, state.scriptId) ??
         blockBefore(point.x, point.y, state.scriptId);
-};
+}
 
 /**
- * 抬起：位移足够时提交。
+ * 抬起：位移足够时提交；阈值按屏幕像素换算（随缩放不变）。
  */
-const onPointerUp = (event: PointerEvent): void => {
+function onPointerUp(event: PointerEvent): void {
+    activePointers.delete(event.pointerId);
+    // 捏合收尾：任一指抬起即结束双指手势，剩余指针不再进入拖拽判定。
+    if (pinch.value !== null) {
+        if (activePointers.size < 2) {
+            pinch.value = null;
+        }
+        return;
+    }
+    cancelLongPress();
     if (pan.value !== null) {
         pan.value = null;
-        svg.value?.releasePointerCapture(event.pointerId);
+        if (svg.value !== null) {
+            releasePointer(svg.value, event.pointerId);
+        }
         return;
     }
     const state = drag.value;
@@ -342,12 +1090,62 @@ const onPointerUp = (event: PointerEvent): void => {
         return;
     }
     drag.value = null;
-    svg.value?.releasePointerCapture(event.pointerId);
+    deleteZoneHot.value = false;
+    if (svg.value !== null) {
+        releasePointer(svg.value, event.pointerId);
+    }
+    // 触屏删除区：拖入右上角热区松手 = 删除（与拖回调色板同一删除函数）。
+    if (touchEnabled.value) {
+        const element = container.value;
+        if (
+            element !== null &&
+            isInDeleteZone(
+                event.clientX,
+                event.clientY,
+                deleteZoneRect(element.getBoundingClientRect())
+            )
+        ) {
+            emit('drag-delete', state.fromSlot === null ? state.scriptId : state.blockId);
+            return;
+        }
+    }
+    // 拖回调色板：master 行为是删除（顶层脚本或槽位子块）。
+    if (paletteHoverAt(event.clientX, event.clientY)) {
+        emit('drag-delete', state.fromSlot === null ? state.scriptId : state.blockId);
+        return;
+    }
+    // 报告器松手在槽位上：嵌入该槽位（从槽位换槽也走这里），影子默认值用槽位类型。
+    if (state.slotTarget !== null) {
+        emit(
+            'embed-slot',
+            state.slotTarget.blockId,
+            state.slotTarget.input,
+            state.blockId,
+            state.slotTarget.inputType
+        );
+        return;
+    }
+    // 槽位子块拖到工作区：成为独立积木，来源槽位回退字面量；原地点击不拆出。
+    if (state.fromSlot !== null) {
+        const movedFromSlot = Math.max(Math.abs(state.dx), Math.abs(state.dy)) * scale.value;
+        if (movedFromSlot >= thresholds.value.CLICK_MAX_PX) {
+            emit(
+                'detach-block',
+                state.blockId,
+                Math.max(0, Math.round(state.originX + state.dx)),
+                Math.max(0, Math.round(state.originY + state.dy)),
+                state.fromSlot.inputType === 4 ? 4 : 10
+            );
+        }
+        return;
+    }
     if (state.target !== null) {
         emit('insert-script', state.scriptId, state.target.blockId, state.target.role);
         return;
     }
-    if (Math.abs(state.dx) < 3 && Math.abs(state.dy) < 3) {
+    // 点击 vs 拖拽：工作区位移 × 缩放小于点击阈值（屏幕像素）按点击处理。
+    const movedPx = Math.max(Math.abs(state.dx), Math.abs(state.dy)) * scale.value;
+    if (movedPx < thresholds.value.CLICK_MAX_PX) {
         emit('select-block', state.blockId, state.scriptId, state.hitX, state.hitY);
         return;
     }
@@ -357,7 +1155,270 @@ const onPointerUp = (event: PointerEvent): void => {
         Math.round(state.originX + state.dx),
         Math.round(state.originY + state.dy)
     );
-};
+}
+
+/**
+ * 右键：呼出积木/空白菜单（屏蔽系统菜单）。
+ */
+function onContextMenu(event: MouseEvent): void {
+    event.preventDefault();
+    cancelLongPress();
+    const point = pointOf(event);
+    emitContextMenu(point, event.clientX, event.clientY);
+}
+
+/**
+ * 注释头栏按下：开始拖动注释（不触发积木拖拽/平移）。
+ *
+ * @param event - 指针事件。
+ * @param entry - 注释视图。
+ */
+function startCommentDrag(event: PointerEvent, entry: CommentItem): void {
+    event.preventDefault();
+    cancelLongPress();
+    const bar = event.currentTarget as HTMLElement;
+    commentDrag.value = {
+        id: entry.id,
+        pointerId: event.pointerId,
+        originX: entry.x,
+        originY: entry.y,
+        startX: event.clientX,
+        startY: event.clientY,
+        dx: 0,
+        dy: 0
+    };
+    capturePointer(bar, event.pointerId);
+}
+
+/**
+ * 注释头栏移动：更新预览位移。
+ */
+function onCommentDragMove(event: PointerEvent): void {
+    const state = commentDrag.value;
+    if (state === null || state.pointerId !== event.pointerId) {
+        return;
+    }
+    state.dx = (event.clientX - state.startX) / scale.value;
+    state.dy = (event.clientY - state.startY) / scale.value;
+}
+
+/**
+ * 注释头栏抬起：提交移动。
+ */
+function onCommentDragEnd(event: PointerEvent): void {
+    const state = commentDrag.value;
+    if (state === null || state.pointerId !== event.pointerId) {
+        return;
+    }
+    const {id, originX, originY, dx, dy} = state;
+    commentDrag.value = null;
+    if (Math.abs(dx) < 1e-6 && Math.abs(dy) < 1e-6) {
+        return;
+    }
+    emit(
+        'comment-move',
+        id,
+        Math.max(0, Math.round(originX + dx)),
+        Math.max(0, Math.round(originY + dy))
+    );
+}
+
+/**
+ * 注释文本输入时自适应增高（master 注释文本域随内容撑开；尺寸待提交时落盘）。
+ */
+function onCommentTextInput(event: Event): void {
+    const area = event.target as HTMLTextAreaElement;
+    area.style.height = 'auto';
+    area.style.height = `${area.scrollHeight}px`;
+}
+
+/**
+ * 注释文本提交时把增高后的尺寸写回模型（工作区单位，按缩放折算）。
+ */
+function onCommentTextCommit(entry: CommentItem, event: Event): void {
+    const area = event.target as HTMLTextAreaElement;
+    area.style.height = 'auto';
+    area.style.height = `${area.scrollHeight}px`;
+    // 顶栏 24px（CSS 固定）+ 文本高度 + 底部留白 8px，按缩放折回工作区单位。
+    const height = Math.max(
+        entry.height,
+        Math.round((COMMENT_BAR_PX + area.scrollHeight + COMMENT_BOTTOM_PAD_PX) / scale.value)
+    );
+    if (height !== entry.height) {
+        emit('comment-resize', entry.id, entry.width, height);
+    }
+    emit('comment-text', entry.id, area.value);
+}
+
+/**
+ * 折叠钮：切换 minimized（折叠后只留顶栏，图标转向）。
+ */
+function onCommentFold(entry: CommentItem): void {
+    emit('comment-minimize', entry.id, entry.minimized !== true);
+}
+
+/**
+ * 注释缩放手柄按下：开始缩放（右下角，按屏幕位移 ÷ 缩放折算）。
+ */
+function startCommentResize(event: PointerEvent, entry: CommentItem): void {
+    event.preventDefault();
+    event.stopPropagation();
+    const handle = event.currentTarget as HTMLElement;
+    commentResize.value = {
+        id: entry.id,
+        pointerId: event.pointerId,
+        startWidth: entry.width,
+        startHeight: entry.height,
+        startX: event.clientX,
+        startY: event.clientY,
+        width: entry.width,
+        height: entry.height
+    };
+    capturePointer(handle, event.pointerId);
+}
+
+/**
+ * 注释缩放移动：更新预览尺寸（工作区单位）。
+ */
+function onCommentResizeMove(event: PointerEvent): void {
+    const state = commentResize.value;
+    if (state === null || state.pointerId !== event.pointerId) {
+        return;
+    }
+    state.width = state.startWidth + (event.clientX - state.startX) / scale.value;
+    state.height = state.startHeight + (event.clientY - state.startY) / scale.value;
+}
+
+/**
+ * 注释缩放抬起：提交尺寸（夹取在 workspace-model.withCommentSize 内）。
+ */
+function onCommentResizeEnd(event: PointerEvent): void {
+    const state = commentResize.value;
+    if (state === null || state.pointerId !== event.pointerId) {
+        return;
+    }
+    const {id, width, height} = state;
+    commentResize.value = null;
+    emit('comment-resize', id, width, height);
+}
+
+/**
+ * 注释文本域按键：Delete/Backspace（无修饰键）删除注释，其余按键正常输入。
+ */
+function onCommentTextKeydown(entry: CommentItem, event: KeyboardEvent): void {
+    if (event.key !== 'Delete' && event.key !== 'Backspace') {
+        return;
+    }
+    if (event.ctrlKey || event.metaKey || event.altKey) {
+        return;
+    }
+    event.preventDefault();
+    emit('comment-delete', entry.id);
+}
+
+/**
+ * 注释右键：呼出「删除注释」菜单（不冒泡到工作区空白菜单）。
+ */
+function onCommentContextMenu(entry: CommentItem, event: MouseEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    emit('comment-context', {id: entry.id, screenX: event.clientX, screenY: event.clientY});
+}
+
+/**
+ * 注释删除钮。
+ */
+function onCommentDelete(entry: CommentItem): void {
+    emit('comment-delete', entry.id);
+}
+
+/**
+ * 指针换算成工作区坐标（调色板拖出落点用；不裁剪边界，越界交给调用方夹取）。
+ *
+ * @param clientX - 视口 X。
+ * @param clientY - 视口 Y。
+ * @returns 工作区坐标；画布未就绪时为 null。
+ */
+function workspacePointAt(clientX: number, clientY: number): {x: number; y: number} | null {
+    const content = svg.value;
+    const box = content?.getBoundingClientRect();
+    if (content === null || content === undefined || box === undefined) {
+        return null;
+    }
+    return clientToWorkspace(
+        clientX,
+        clientY,
+        box.left,
+        box.top,
+        bounds.value.x,
+        bounds.value.y,
+        scale.value
+    );
+}
+
+/**
+ * 指针是否落在工作区视口内（调色板拖出落点判定）。
+ *
+ * @param clientX - 视口 X。
+ * @param clientY - 视口 Y。
+ * @returns 视口内返回 true。
+ */
+function viewportContains(clientX: number, clientY: number): boolean {
+    const element = container.value;
+    if (element === null) {
+        return false;
+    }
+    const box = element.getBoundingClientRect();
+    return (
+        clientX >= box.left && clientX <= box.right && clientY >= box.top && clientY <= box.bottom
+    );
+}
+
+/**
+ * 当前缩放级别（调色板拖影按工作区缩放渲染用）。
+ */
+function getScale(): number {
+    return scale.value;
+}
+
+/**
+ * 给元素设指针捕获：合成事件/指针已失效时浏览器会抛 NotFoundError， 兜底吞掉（拖拽靠窗口级监听仍能收尾）。
+ *
+ * @param element - 目标元素。
+ * @param pointerId - 指针 ID。
+ */
+function capturePointer(element: Element, pointerId: number): void {
+    try {
+        element.setPointerCapture(pointerId);
+    } catch {
+        // 指针已失效（自动化合成事件、pointercancel 竞态）：忽略即可。
+    }
+}
+
+/**
+ * 释放指针捕获：同一套兜底（未捕获时释放也会抛）。
+ *
+ * @param element - 目标元素。
+ * @param pointerId - 指针 ID。
+ */
+function releasePointer(element: Element, pointerId: number): void {
+    try {
+        element.releasePointerCapture(pointerId);
+    } catch {
+        // 未捕获或指针已失效：忽略即可。
+    }
+}
+
+/**
+ * 菜单/弹层关闭后把焦点交回工作区容器（hideChaff 收尾）。
+ *
+ * 焦点落在内层 `<svg>` 而不是根 `<div>`：master 的 Blockly 工作区本身就是 SVG， 舞台按键转发（vm-listener-hoc）只放行
+ * document/body/SVGElement 目标；焦点停在 div 上会让积木页的游戏按键被整段丢弃。两处目标都保留 keydown 冒泡语义。
+ */
+function focusWorkspace(): void {
+    (svg.value ?? root.value)?.focus({preventScroll: true});
+}
+
 /**
  * C 形块竖向连接条。
  */
@@ -394,7 +1455,7 @@ const decorations = computed<readonly Decoration[]>(() => {
         bars.push({
             x: head.x,
             y: head.y + head.h,
-            w: Math.min(16, head.w),
+            w: Math.min(BLOCK_BEAM_WIDTH, head.w),
             h: foot.y - (head.y + head.h) + foot.h,
             fill: head.fill
         });
@@ -408,7 +1469,7 @@ const decorations = computed<readonly Decoration[]>(() => {
  * @param element - 积木元素。
  * @returns 轮廓。
  */
-const shapeOf = (element: BlockElement): BlockShape => {
+function shapeOf(element: BlockElement): BlockShape {
     // 开放 C 形（重复执行）的竖梁收尾：底部圆角、无凹槽。
     if (element.kind === 'c-open-foot') {
         return 'c-open-foot';
@@ -424,100 +1485,399 @@ const shapeOf = (element: BlockElement): BlockShape => {
     if (siblings.length >= 2) {
         return siblings[0] === element ? 'c-head' : 'c-foot';
     }
+    // 圆头报告器：显示列表里高度小于行高（REPORTER_HEIGHT）；工作区浮动的
+    // 报告器按圆头画。布尔与圆头在显示列表里无形状字段，统一圆头（简化）。
+    if (element.h > 0 && element.h < BLOCK_ROW_HEIGHT) {
+        return 'reporter';
+    }
     return props.hatBlockIds?.has(element.blockId) === true ? 'hat' : 'stack';
-};
+}
+
+/**
+ * 是否是颜色槽（字面量类型 9，值为 `#rrggbb`）。
+ *
+ * @param element - 积木元素。
+ * @returns 颜色槽返回 true。
+ */
+function isColorSlot(element: BlockElement): boolean {
+    return (
+        element.kind === 'slot' && element.inputType === 9 && /^#[0-9a-f]{6}$/i.test(element.text)
+    );
+}
+
+/**
+ * 是否是选项菜单槽。
+ *
+ * @param element - 积木元素。
+ * @returns 菜单槽返回 true。
+ */
+function isMenuSlot(element: BlockElement): boolean {
+    return element.kind === 'slot' && element.inputKind === 'menu';
+}
+
+/**
+ * 槽位底色的分色样式：文本/数字槽白底、菜单槽分类 quaternary、 报告器文字槽沿用 darken 近似（display list 只给拍平的文本）。
+ *
+ * @param element - 积木元素。
+ * @returns CSS 颜色。
+ */
+function slotFillStyle(element: BlockElement): string {
+    if (isMenuSlot(element)) {
+        return blockQuaternaryStyle(element.fill);
+    }
+    if (element.inputKind === 'reporter') {
+        return blockFillStyle(element.fill);
+    }
+    return 'var(--t-block-slot-bg)';
+}
+
+/**
+ * 槽位文字颜色：文本/数字槽用深灰，菜单/报告器槽保持白字。
+ *
+ * @param element - 积木元素。
+ * @returns CSS 颜色。
+ */
+function slotTextFill(element: BlockElement): string {
+    if (element.inputKind === 'literal') {
+        return 'var(--t-block-slot-text)';
+    }
+    // 菜单槽文字主题化（默认白、高对比黑）；其它槽位的默认白字也走
+    // --t-block-text 令牌，否则高对比下会因直读 hex 留成白字。
+    return isMenuSlot(element)
+        ? 'var(--t-block-menu-text)'
+        : blockTextColorStyle(element.textColor);
+}
+
+/**
+ * 积木文字颜色：默认白字，高对比主题换黑字（--t-block-text 令牌）。
+ *
+ * @returns CSS 颜色。
+ */
+function blockTextFill(): string {
+    return 'var(--t-block-text)';
+}
+
+/**
+ * 积木本体的左侧图标地址（music/pen；无图标返回 null）。 高对比主题换 SVG 变体文件（CSS 改不了 `<image href>`）， 依赖 activeColorMode
+ * 让图标随主题切换重渲染。
+ *
+ * @param element - 积木元素。
+ * @returns 图标 URL 或 null。
+ */
+function iconSrcOf(element: BlockElement): string | null {
+    if (element.kind !== 'block') {
+        return null;
+    }
+    return blockIconSrc(element.icon, activeColorMode.value === 'high-contrast');
+}
+
+/**
+ * 注释引线尾巴（master dropAnchor）：从挂靠积木右缘连到注释顶中下方 16 单位处， 描边用积木分类 secondary（tertiary 无独立令牌，随 M3-D 口径）。
+ */
+const commentTails = computed<
+    ReadonlyArray<{x1: number; y1: number; x2: number; y2: number; color: string}>
+>(() => {
+    const tails: {x1: number; y1: number; x2: number; y2: number; color: string}[] = [];
+    for (const entry of props.comments ?? []) {
+        if (entry.blockId === null || entry.minimized === true) {
+            continue;
+        }
+        const block = props.elements.find(
+            element => element.kind === 'block' && element.blockId === entry.blockId
+        );
+        if (block === undefined) {
+            continue;
+        }
+        tails.push({
+            x1: block.x + block.w,
+            y1: block.y + 8,
+            x2: entry.x + entry.width / 2,
+            y2: entry.y + 16,
+            color: blockStrokeStyle(block.fill)
+        });
+    }
+    return tails;
+});
+
+onMounted(() => {
+    // 初始读取滚动位置与视口内衬，点阵背景按工作区原点锚定。
+    syncViewportScroll();
+});
+
+defineExpose({focusWorkspace, workspacePointAt, viewportContains, getScale});
 </script>
 
 <template>
-    <div ref="container" class="block-canvas">
-        <svg
-            ref="svg"
-            :viewBox="viewBox"
-            :width="bounds.width"
-            :height="bounds.height"
-            xmlns="http://www.w3.org/2000/svg"
+    <div ref="root" class="block-canvas" tabindex="-1" :style="gridSizeStyle">
+        <div
+            ref="container"
+            class="block-canvas__viewport"
             @pointerdown="onPointerDown"
             @pointermove="onPointerMove"
             @pointerup="onPointerUp"
             @pointercancel="onPointerUp"
+            @wheel="onWheel"
+            @scroll="syncViewportScroll"
+            @contextmenu="onContextMenu"
         >
-            <rect
-                v-for="(bar, index) in decorations"
-                :key="`bar-${index}`"
-                :x="bar.x"
-                :y="bar.y"
-                :width="bar.w"
-                :height="bar.h"
-                :fill="cssColor(bar.fill)"
-            />
-            <g
-                v-for="(element, index) in rendered"
-                :key="index"
-                :data-script="element.scriptId"
-                :data-block="element.blockId"
-                :data-kind="element.kind"
-            >
-                <text
-                    v-if="element.kind === 'text'"
-                    :x="element.x"
-                    :y="element.y"
-                    :fill="cssColor(element.textColor)"
-                    :font-size="element.fontSize"
-                    dominant-baseline="hanging"
+            <div class="block-canvas__content" :style="contentStyle">
+                <svg
+                    ref="svg"
+                    tabindex="-1"
+                    :viewBox="viewBox"
+                    :width="Math.round(bounds.width * scale)"
+                    :height="Math.round(bounds.height * scale)"
+                    xmlns="http://www.w3.org/2000/svg"
                 >
-                    {{ element.text }}
-                </text>
-                <template v-else>
-                    <path
-                        v-if="element.kind === 'block'"
-                        :d="blockPath(element.x, element.y, element.w, element.h, shapeOf(element))"
-                        :fill="cssColor(element.fill)"
+                    <rect
+                        v-for="(bar, index) in decorations"
+                        :key="`bar-${index}`"
+                        :x="bar.x"
+                        :y="bar.y"
+                        :width="bar.w"
+                        :height="bar.h"
+                        :fill="blockFillFallback(bar.fill)"
+                        :style="{fill: blockFillStyle(bar.fill)}"
+                    />
+                    <!-- 挂靠积木的注释引线尾巴（master dropAnchor 的 anchorChain） -->
+                    <line
+                        v-for="(tail, index) in commentTails"
+                        :key="`tail-${index}`"
+                        :x1="tail.x1"
+                        :y1="tail.y1"
+                        :x2="tail.x2"
+                        :y2="tail.y2"
+                        :stroke="tail.color"
+                        stroke-width="1"
+                    />
+                    <g
+                        v-for="(element, index) in rendered"
+                        :key="index"
+                        :data-script="element.scriptId"
+                        :data-block="element.blockId"
+                        :data-kind="element.kind"
+                        :style="elementStyle(element)"
+                    >
+                        <text
+                            v-if="element.kind === 'text'"
+                            :x="element.x"
+                            :y="element.y"
+                            :fill="blockTextFill()"
+                            :font-size="element.fontSize"
+                            dominant-baseline="hanging"
+                        >
+                            {{ element.text }}
+                        </text>
+                        <template v-else>
+                            <path
+                                v-if="element.kind === 'block'"
+                                :d="
+                                    blockPath(
+                                        element.x,
+                                        element.y,
+                                        element.w,
+                                        element.h,
+                                        shapeOf(element)
+                                    )
+                                "
+                                :fill="blockFillFallback(element.fill)"
+                                :stroke="blockStrokeStyle(element.fill)"
+                                stroke-width="1"
+                                vector-effect="non-scaling-stroke"
+                                :style="{fill: blockFillStyle(element.fill)}"
+                            />
+                            <image
+                                v-if="iconSrcOf(element) !== null"
+                                :href="iconSrcOf(element) ?? undefined"
+                                :x="element.x"
+                                :y="element.y"
+                                :width="BLOCK_ICON_SIZE"
+                                :height="BLOCK_ICON_SIZE"
+                            />
+                            <rect
+                                v-if="iconSrcOf(element) !== null"
+                                :x="element.x + BLOCK_ICON_SIZE"
+                                :y="element.y"
+                                :width="BLOCK_ICON_SEPARATOR_WIDTH"
+                                :height="BLOCK_ICON_SIZE"
+                                :fill="blockStrokeStyle(element.fill)"
+                            />
+                            <rect
+                                v-else
+                                :x="element.x"
+                                :y="element.y"
+                                :width="element.w"
+                                :height="element.h"
+                                :rx="
+                                    element.kind === 'slot'
+                                        ? slotRadius(element.inputKind, element.h)
+                                        : element.kind === 'else-row'
+                                          ? 0
+                                          : 4
+                                "
+                                :fill="
+                                    isColorSlot(element)
+                                        ? element.text
+                                        : blockFillFallback(element.fill)
+                                "
+                                :style="
+                                    isColorSlot(element)
+                                        ? undefined
+                                        : {
+                                              fill:
+                                                  element.kind === 'slot'
+                                                      ? slotFillStyle(element)
+                                                      : blockFillStyle(element.fill)
+                                          }
+                                "
+                            />
+                            <polygon
+                                v-if="isMenuSlot(element)"
+                                :points="
+                                    slotArrowPoints(element.x, element.y, element.w, element.h)
+                                "
+                                :fill="'var(--t-block-menu-text)'"
+                            />
+                            <text
+                                v-if="
+                                    element.kind === 'slot' &&
+                                    element.text !== '' &&
+                                    !isColorSlot(element)
+                                "
+                                :x="element.x + 8"
+                                :y="element.y + element.h / 2"
+                                :fill="slotTextFill(element)"
+                                :font-size="element.fontSize"
+                                dominant-baseline="middle"
+                            >
+                                {{ element.text }}
+                            </text>
+                        </template>
+                    </g>
+                    <!-- 拖拽吸附：发光底 + 黑色 20% 插入剪影（无蓝色虚线选中框） -->
+                    <rect
+                        v-if="dropIndicator !== null"
+                        :x="dropIndicator.glow.x"
+                        :y="dropIndicator.glow.y"
+                        :width="dropIndicator.glow.w"
+                        :height="dropIndicator.glow.h"
+                        rx="6"
+                        :class="
+                            dropIndicator.glow.replacement
+                                ? 'block-canvas__glow block-canvas__glow--replacement'
+                                : 'block-canvas__glow'
+                        "
                     />
                     <rect
-                        v-else
-                        :x="element.x"
-                        :y="element.y"
-                        :width="element.w"
-                        :height="element.h"
-                        :rx="element.kind === 'slot' ? 12 : 6"
-                        :fill="cssColor(element.fill)"
+                        v-if="dropIndicator !== null"
+                        :x="dropIndicator.marker.x"
+                        :y="dropIndicator.marker.y"
+                        :width="dropIndicator.marker.w"
+                        :height="dropIndicator.marker.h"
+                        rx="6"
+                        class="block-canvas__insertion"
                     />
-                    <text
-                        v-if="element.kind === 'slot' && element.text !== ''"
-                        :x="element.x + 8"
-                        :y="element.y + element.h / 2"
-                        :fill="cssColor(element.textColor)"
-                        :font-size="element.fontSize"
-                        dominant-baseline="middle"
+                </svg>
+                <!-- 注释便签层：黄色便签随工作区一起缩放；折叠态只留顶栏 -->
+                <div
+                    v-for="entry in renderedComments"
+                    :key="entry.id"
+                    :class="[
+                        'block-canvas__comment',
+                        {'block-canvas__comment--min': entry.minimized === true}
+                    ]"
+                    :style="commentBoxStyle(entry)"
+                    @pointerdown.stop
+                    @contextmenu="onCommentContextMenu(entry, $event)"
+                >
+                    <div
+                        class="block-canvas__comment-bar"
+                        @pointerdown="startCommentDrag($event, entry)"
+                        @pointermove="onCommentDragMove"
+                        @pointerup="onCommentDragEnd"
+                        @pointercancel="onCommentDragEnd"
                     >
-                        {{ element.text }}
-                    </text>
-                </template>
-            </g>
-            <rect
-                v-if="selectedBounds !== null"
-                :x="selectedBounds.x"
-                :y="selectedBounds.y"
-                :width="selectedBounds.width"
-                :height="selectedBounds.height"
-                rx="8"
-                class="block-canvas__selection"
-            />
-            <circle
-                v-if="drag !== null && drag.target !== null && drag.target.role !== 'before'"
-                :cx="drag.target.x"
-                :cy="drag.target.y"
-                r="9"
-                class="block-canvas__drop"
-            />
-            <line
-                v-else-if="drag !== null && drag.target !== null"
-                :x1="drag.target.x"
-                :x2="drag.target.x + drag.target.width"
-                :y1="drag.target.y"
-                :y2="drag.target.y"
-                class="block-canvas__insert"
-            />
-        </svg>
+                        <button
+                            type="button"
+                            class="block-canvas__comment-fold"
+                            :aria-label="
+                                entry.minimized === true
+                                    ? t('editor.comment.expand')
+                                    : t('editor.comment.collapse')
+                            "
+                            @click.stop="onCommentFold(entry)"
+                        >
+                            <img :src="iconUrl('dropdown-arrow.svg')" alt="" />
+                        </button>
+                        <button
+                            type="button"
+                            class="block-canvas__comment-delete"
+                            :aria-label="t('editor.comment.delete')"
+                            @pointerdown.stop
+                            @click.stop="onCommentDelete(entry)"
+                        >
+                            <img :src="iconUrl('delete-x.svg')" alt="" />
+                        </button>
+                    </div>
+                    <textarea
+                        v-if="entry.minimized !== true"
+                        class="block-canvas__comment-text"
+                        :value="entry.text"
+                        :placeholder="t('editor.comment.placeholder')"
+                        @input="onCommentTextInput"
+                        @change="onCommentTextCommit(entry, $event)"
+                        @keydown="onCommentTextKeydown(entry, $event)"
+                    />
+                    <div
+                        v-if="entry.minimized !== true"
+                        class="block-canvas__comment-handle"
+                        @pointerdown="startCommentResize($event, entry)"
+                        @pointermove="onCommentResizeMove"
+                        @pointerup="onCommentResizeEnd"
+                        @pointercancel="onCommentResizeEnd"
+                    />
+                </div>
+            </div>
+        </div>
+        <!-- 右上角删除区（仅触屏拖拽中出现；拖入松手删除，N2-A） -->
+        <div
+            v-if="deleteZoneVisible"
+            :class="['block-canvas__delete', {'block-canvas__delete--hot': deleteZoneHot}]"
+        >
+            <img :src="iconUrl('icon--delete.svg')" alt="" />
+        </div>
+        <!-- 右下缩放三钮：master scratch_zoom_controls（+ 上、− 中、重置 下） -->
+        <div class="block-canvas__zoom">
+            <button
+                type="button"
+                class="block-canvas__zoom-btn"
+                :aria-label="t('editor.comment.zoomIn')"
+                :disabled="!canZoomIn"
+                @pointerdown.stop
+                @click="handleZoomIn"
+            >
+                <img :src="iconUrl('zoom-in.svg')" alt="" />
+            </button>
+            <button
+                type="button"
+                class="block-canvas__zoom-btn"
+                :aria-label="t('editor.comment.zoomOut')"
+                :disabled="!canZoomOut"
+                @pointerdown.stop
+                @click="handleZoomOut"
+            >
+                <img :src="iconUrl('zoom-out.svg')" alt="" />
+            </button>
+            <button
+                type="button"
+                class="block-canvas__zoom-btn block-canvas__zoom-btn--reset"
+                :aria-label="t('editor.comment.resetZoom')"
+                :disabled="!canZoomReset"
+                @pointerdown.stop
+                @click="handleZoomReset"
+            >
+                <img :src="iconUrl('zoom-reset.svg')" alt="" />
+            </button>
+        </div>
     </div>
 </template>

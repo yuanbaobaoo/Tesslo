@@ -2,4 +2,6 @@
 
 pub mod runtime;
 
-pub use runtime::{ExtensionHost, OnePassClock, Runtime, StepOutcome, Thread, TickClock};
+pub use runtime::{
+    ExtensionHost, ListEditError, OnePassClock, Runtime, StepOutcome, Thread, TickClock,
+};

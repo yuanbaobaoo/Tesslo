@@ -1,0 +1,399 @@
+/* Tesslo 设计令牌：对齐 Scratch 设计语言（scratch-gui css/colors.css + units.css）。
+   自研 UI（工作台导航条 / 作品列表 / 弹窗）统一引用本文件，不散写颜色。
+   响应式断点约定（媒体查询）：
+   - 窄屏 < 640px：单列布局、压缩内边距
+   - 中屏 640–1024px：双列/自适应网格
+   - 宽屏 > 1024px：完整布局 */
+
+/* 尺寸类令牌同时提供 Sass 变量，供 mixin 在编译期计算；颜色/阴影仍以 CSS
+   变量为唯一运行时来源，避免高对比主题无法覆盖。 */
+$font-family: "'Helvetica Neue', Helvetica, Arial, 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', sans-serif";
+$font-size-sm: 0.75rem;
+$font-size-md: 0.875rem;
+$font-size-lg: 1rem;
+$font-size-xl: 1.25rem;
+$icon-size-lg: 2rem;
+$radius: 0.25rem;
+$radius-lg: 0.5rem;
+$radius-card: 0.75rem;
+$space-sm: 0.25rem;
+$space: 0.5rem;
+$space-md: 0.75rem;
+$space-lg: 1rem;
+$menu-bar-height: 3rem;
+$touch-target: 2.5rem;
+$touch-float: 3rem;
+$touch-delete: 3.5rem;
+$page-padding: clamp(0.75rem, 2vw, 1.5rem);
+$z-base: 0;
+$z-sticky: 10;
+$z-dropdown: 100;
+$z-popover: 200;
+$z-dialog: 1000;
+$z-toast: 1100;
+
+:root {
+    /* —— 颜色（Scratch tokens） —— */
+    --t-ui-primary: #e5f0ff;
+    --t-ui-secondary: #e9f1fc;
+    --t-ui-tertiary: #d9e3f2;
+    --t-ui-white: #ffffff;
+    /* 纯黑：供 color-mix 等需要黑色基准的运行时计算使用 */
+    --t-ui-black: #000000;
+    --t-ui-black-transparent: rgba(0, 0, 0, 0.15);
+    --t-ui-black-transparent-10: rgba(0, 0, 0, 0.1);
+    /* 角色卡“隐藏”角标的半透明黑底 */
+    --t-ui-black-transparent-35: rgba(0, 0, 0, 0.35);
+    --t-ui-modal-overlay: hsla(0, 0%, 0%, 0.3);
+    --t-ui-alert-overlay: hsla(0, 0%, 0%, 0.35);
+
+    /* 主色：菜单栏用 looks-secondary（紫），主按钮用 motion-primary（蓝） */
+    --t-looks-secondary: #855cd6;
+    --t-motion-primary: #4c97ff;
+    --t-motion-tertiary: #3373cc;
+    --t-text-primary: #575e75;
+    --t-text-primary-transparent: rgba(87, 94, 117, 0.75);
+    /* 次级文字：主文字 75% 透明度，用于说明性文本 */
+    --t-text-secondary: var(--t-text-primary-transparent);
+    /* 调色板分类栏文字（master blockColors.toolboxText；高对比换黑字，
+       与 chrome 正文分开成独立令牌，避免牵动 GUI 文字） */
+    --t-toolbox-text: #575e75;
+    --t-red-primary: #ff661a;
+    --t-red-primary-hover: #e64d00;
+    --t-error-primary: #ff8c1a;
+    /* 素材库弹层（master tag-button.css / play-button.css）：
+       分类 chips 选中底色 $data-primary、声音试听圆钮 $sound-primary */
+    --t-data-primary: #ff8c1a;
+    --t-sound-primary: #bd42bd;
+    /* 列表监视器条目格（master color-mode data_lists.colourPrimary 与主题 text，
+       默认橙底白字、高对比浅橙底黑字） */
+    --t-monitor-list-value-bg: #ff661a;
+    --t-monitor-list-value-text: #ffffff;
+    /* 变量/滑杆监视器数值胶囊文字（master monitor.jsx categoryColor.text =
+       主题 text：默认白字，高对比黑字） */
+    --t-monitor-value-text: #ffffff;
+    /* 主色 12% 透明底：角色卡选中态、列表选中态；集中定义避免散写 rgba */
+    --t-motion-transparent: rgba(76, 151, 255, 0.12);
+    /* 造型/声音列表选中项底色 */
+    --t-asset-selection: rgba(76, 151, 255, 0.15);
+    /* 声音波形选区底色 */
+    --t-waveform-selection-bg: rgba(76, 151, 255, 0.18);
+    /* 声音波形选区左右边框 */
+    --t-waveform-selection-border: rgba(76, 151, 255, 0.5);
+    /* 声音波形容器底色（master sound-editor.css 的粉色 15% 底） */
+    --t-waveform-bg: rgba(207, 99, 207, 0.15);
+    /* 声音波形填充（master waveform.css：比 sound-primary 浅、不可用 alpha） */
+    --t-waveform-fill: #de91de;
+    /* 声音波形描边（master waveform.css：hsl(300,48%,50%)，与填充同色系更深） */
+    --t-waveform-stroke: #bd42bd;
+
+    /* —— 积木分类色（scratch-blocks 官方色值） ——
+       调色板数据与分类标题通过 var(--t-block-*) 引用；BlockPreview/BlockCanvas
+       把 Rust 布局返回的 fill 映射到这些令牌，高对比主题才能整体切换积木色。 */
+    --t-block-motion: #4c97ff;
+    --t-block-looks: #9966ff;
+    --t-block-sound: #cf63cf;
+    --t-block-events: #ffbf00;
+    --t-block-control: #ffab19;
+    --t-block-sensing: #5cb1d6;
+    --t-block-operators: #59c059;
+    --t-block-variables: #ff8c1a;
+    --t-block-procedures: #ff6680;
+    --t-block-pen: #0fbd8c;
+    /* 音乐扩展：与画笔同为官方扩展绿（core spec.rs 的 MUSIC_COLOR 同源） */
+    --t-block-music: #0fbd8c;
+    /* —— 积木 secondary/quaternary 成组色（master
+       settings/color-mode/default 的 blockColors）：描边与图标分隔线用
+       secondary、菜单槽/选中态用 quaternary；tertiary 与 quaternary 同值
+       且无独立消费点，不设令牌；音乐扩展沿用画笔令牌。 —— */
+    --t-block-motion-secondary: #4280d7;
+    --t-block-motion-quaternary: #3373cc;
+    --t-block-looks-secondary: #855cd6;
+    --t-block-looks-quaternary: #774dcb;
+    --t-block-sound-secondary: #c94fc9;
+    --t-block-sound-quaternary: #bd42bd;
+    --t-block-events-secondary: #e6ac00;
+    --t-block-events-quaternary: #cc9900;
+    --t-block-control-secondary: #ec9c13;
+    --t-block-control-quaternary: #cf8b17;
+    --t-block-sensing-secondary: #47a8d1;
+    --t-block-sensing-quaternary: #2e8eb8;
+    --t-block-operators-secondary: #46b946;
+    --t-block-operators-quaternary: #389438;
+    --t-block-variables-secondary: #ff8000;
+    --t-block-variables-quaternary: #db6e00;
+    --t-block-procedures-secondary: #ff4d6a;
+    --t-block-procedures-quaternary: #ff3355;
+    --t-block-pen-secondary: #0da57a;
+    --t-block-pen-quaternary: #0b8e69;
+    /* —— 积木槽位/交互态（scratch-blocks colours.ts + 真机实测） —— */
+    /* 数字/文本槽白底与深字（真机 (248,248,248) / textFieldText #575E75） */
+    --t-block-slot-bg: #fcfcfc;
+    --t-block-slot-text: #575e75;
+    /* 积木文字色（默认白字；高对比换黑字） */
+    --t-block-text: #ffffff;
+    /* 菜单槽文字与 ▾ 箭头：coloured 下拉默认白字（scratch_field_dropdown），
+       高对比换黑字（css.ts HC .blocklyDropdownText fill #000） */
+    --t-block-menu-text: #ffffff;
+    /* 拖拽吸附发光：stack 黄 / replacement 白（colours.ts stackGlow /
+       replacementGlow，master renderer 覆盖后者为白） */
+    --t-block-glow-stack: #fff200;
+    --t-block-glow-replacement: #ffffff;
+    /* 插入标记剪影：黑 20%（colours.ts insertionMarker + opacity 0.2） */
+    --t-block-insertion: rgba(0, 0, 0, 0.2);
+    /* 拖拽中的元素投影（css.ts .blocklyDragging 的 drop-shadow） */
+    --t-shadow-drag: drop-shadow(0 0 6px rgba(0, 0, 0, 0.6));
+    /* 调色板飞出区底色（css.ts .blocklyFlyoutBackground #F9F9F9 @0.8） */
+    --t-flyout-bg: rgba(249, 249, 249, 0.8);
+    /* 「建立一个变量/列表」「制作新的积木」按钮描边
+       （css.ts .blocklyFlyoutButtonBackground #c6c6c6） */
+    --t-flyout-button-border: #c6c6c6;
+    /* 积木上下凹槽的阴影色 */
+    --t-block-notch: rgba(0, 0, 0, 0.12);
+    /* 工作区点阵背景的圆点色 */
+    --t-workspace-grid: rgba(87, 94, 117, 0.18);
+    /* 工作区注释便签：scratch-blocks css.ts 的 scratchComment 系列
+       （本体 #fef49c、边框 #bca903、头栏黑 10% 叠加、占位文字黑 50% 斜体）。 */
+    --t-comment-body: #fef49c;
+    --t-comment-border: #bca903;
+    --t-comment-bar: rgba(0, 0, 0, 0.1);
+    --t-comment-placeholder: rgba(0, 0, 0, 0.5);
+    /* 画笔/画板默认颜色 */
+    --t-pen-default: #ff0000;
+    /* 画板透明棋盘格的浅格色 */
+    --t-paint-checker: #e8e8e8;
+    /* 音符钢琴弹层（scratch-blocks field_note.ts 的配色常量） */
+    --t-note-key-black: #323133;
+    --t-note-key-stroke: #555555;
+    --t-note-key-selected: #b0d6ff;
+    /* 钢琴键盘顶部的投影（FieldNote.SHADOW_COLOR/OPACITY） */
+    --t-note-key-shadow: rgba(0, 0, 0, 0.2);
+    /* 画板填充默认色（scratch-paint fill-style DEFAULT_COLOR） */
+    --t-paint-fill-default: #9966ff;
+    /* 画板矢量轮廓默认色（scratch-paint stroke-style DEFAULT_COLOR） */
+    --t-paint-stroke-default: #000000;
+    /* 画板面板描边（scratch-paint colors.css $ui-pane-border） */
+    --t-ui-pane-border: #d9d9d9;
+    /* 画板颜色面板/色块描边（color-picker.css #ddd） */
+    --t-paint-picker-border: #ddd;
+    /* 画板画布容器描边（paint-editor.css $ui-background-blue） */
+    --t-paint-canvas-border: #e8edf1;
+    /* 画板列表底部渐隐（selector.css new-buttons:before 的两端色） */
+    --t-paint-fade-from: rgba(232, 237, 241, 0);
+    --t-paint-fade-to: rgba(232, 237, 241, 1);
+    /* 画板画布滚动条（scrollable-canvas.css rgba(190,190,190,.8)） */
+    --t-paint-scrollbar: rgba(190, 190, 190, 0.8);
+    /* 主紫 35% 透明（$looks-transparent：工具选中环/删除角标外圈） */
+    --t-looks-transparent: rgba(133, 92, 214, 0.35);
+    /* 主紫 15% 透明（$looks-light-transparent：双态开关/大小切换钮选中底） */
+    --t-looks-light-transparent: rgba(133, 92, 214, 0.15);
+    /* 主紫深色（$looks-secondary-dark：转换按钮 hover） */
+    --t-looks-secondary-dark: #714eb6;
+    /* 加速徽标文字（turbo-mode.css $control-primary） */
+    --t-control-primary: #ffab19;
+    /* 拖拽高亮底（gui/sprite-selector.css $drop-highlight） */
+    --t-drop-highlight: hsl(215, 100%, 77%);
+    /* 舞台全屏边框（stage.css .full-screen 的 rgb(126,133,151)） */
+    --t-stage-fullscreen-border: rgb(126, 133, 151);
+    /* 黑 15%：取色器滑杆把手外圈 */
+    --t-ui-black-transparent-15: rgba(0, 0, 0, 0.15);
+    /* 颜色面板投影（color-picker.css Popover-body） */
+    --t-shadow-popover: 0 0 8px 1px rgba(0, 0, 0, 0.3);
+    /* 字段编辑器（editor/fields/，master scratch-blocks）：
+       菜单/拨盘面板的悬停与选中行叠加（colours.ts menuHover rgba(0,0,0,.2)） */
+    --t-field-menu-hover: rgba(0, 0, 0, 0.2);
+    /* 非法输入红底（css.ts .blocklyInvalidInput #faa） */
+    --t-field-invalid: #faa;
+    /* 数值拖动手柄刻线与步进箭头（media/resize-handle.svg stroke #888） */
+    --t-field-handle: #888888;
+    /* 拨盘刻度线/扇形量角器/手柄外圈（css.ts 白色 --colour-text 加透明度） */
+    --t-field-angle-mark: rgba(255, 255, 255, 0.5);
+    --t-field-angle-gauge: rgba(255, 255, 255, 0.2);
+    --t-field-angle-handle-ring: rgba(255, 255, 255, 0.25);
+
+    /* 站点页（作品库，原型 docs/prototypes/scratch3）：
+       页面底色与占位封面底色为原型值；旗标绿对应 scratch-gui 的 ui-green */
+    --t-site-bg: #f7f9fc;
+    --t-site-cover-neutral: #f2f5fa;
+    --t-flag-green: #4cbf56;
+
+    /* 作品库：卡片网格、封面首字、hover 胶囊与触屏动作面板。
+       栅格尺寸收敛在这里，页面与卡片只引用令牌。 */
+    --t-library-grid-min: clamp(13rem, 21vw, 17rem);
+    --t-library-grid-gap: clamp(0.875rem, 1.8vw, 1.375rem);
+    --t-library-cover-fallback-size: clamp(2.25rem, 6vw, 3.25rem);
+    --t-library-cover-fallback: rgba(133, 92, 214, 0.3);
+    --t-library-hover-pill: rgba(87, 94, 117, 0.86);
+    --t-library-hover-lift: -3px;
+    --t-library-sheet-overlay: rgba(20, 30, 45, 0.35);
+    --t-library-sheet-max-width: 28rem;
+    --t-library-menu-width: 13rem;
+
+    /* 播放器页深色底 */
+    --t-player-bg: #12121a;
+    /* 播放器按钮表面 */
+    --t-player-surface: #2b2b3a;
+    /* 播放器错误文字 */
+    --t-player-error: #ff8a8a;
+    /* 播放器开始按钮 */
+    --t-player-start: #2f9e44;
+    /* 播放器停止按钮 */
+    --t-player-stop: #e8590c;
+
+    /* 告警条（master scratch-gui alerts/alert.css 的 warn 形态）：
+       浅橙底、正文灰、关闭圆钮为橙 20% 半透明（master close-button 的
+       hsla(29,100%,54%,0.2)）；描边与重试按钮沿 --t-data-primary（橙），
+       各类别共用同一形态，不另设描边令牌。 */
+    --t-alert-warn-bg: #fff0df;
+    --t-alert-warn-shadow: 0 0 0 2px rgba(255, 140, 26, 0.25);
+    --t-alert-message: #555;
+    --t-alert-close-bg: rgba(255, 92, 0, 0.2);
+
+    /* 成功 Toast（master ui/toast.css）：深色胶囊底与投影、对勾圆钮绿。
+       高对比主题沿用同值（深底绿钮对比已足，master 亦不随主题变化）。 */
+    --t-toast-bg: rgba(40, 46, 63, 0.92);
+    --t-toast-shadow: 0 0.5rem 1.5rem rgba(20, 30, 45, 0.28);
+    --t-toast-check-green: #3fbf6b;
+
+    /* 教程步骤卡配色（scratch-gui css/colors.css 的 extensions 系列） */
+    --t-extensions-primary: #0fbd8c;
+    --t-extensions-tertiary: #0b8e69;
+    --t-extensions-transparent: rgba(15, 189, 140, 0.35);
+    --t-ui-white-transparent: rgba(255, 255, 255, 0.25);
+    --t-ui-white-transparent-15: rgba(255, 255, 255, 0.15);
+    /* 画板文本输入的半透明白底 */
+    --t-ui-white-90: rgba(255, 255, 255, 0.9);
+    /* 舞台退出全屏按钮的半透明白底 */
+    --t-ui-white-94: rgba(255, 255, 255, 0.94);
+    /* 弱化白（声音播放头等深底高亮元素的半透明白） */
+    --t-ui-white-dim: rgba(255, 255, 255, 0.75);
+
+    /* —— 字号/字体（Scratch menu-bar 与 modal 同族） —— */
+    --t-font-family: #{$font-family};
+    --t-font-size-sm: #{$font-size-sm};
+    --t-font-size-md: #{$font-size-md};
+    --t-font-size-lg: #{$font-size-lg};
+    --t-font-size-xl: #{$font-size-xl};
+    /* 图标字形尺寸：不属于文字层级，仅用于「♪」「＋」等占位字形 */
+    --t-icon-size-lg: #{$icon-size-lg};
+
+    /* —— 圆角/间距/阴影（Scratch: $form-radius = $space/2 = 4px） —— */
+    --t-radius: #{$radius};
+    --t-radius-lg: #{$radius-lg};
+    --t-radius-card: #{$radius-card};
+    --t-space: #{$space};
+    /* 小/中间间距：补齐 4/8/12/16 阶梯 */
+    --t-space-sm: #{$space-sm};
+    --t-space-md: #{$space-md};
+    --t-space-lg: #{$space-lg};
+    --t-shadow-card: 0 0 0 1px var(--t-ui-black-transparent);
+    --t-shadow-pop: 0 0.25rem 1rem rgba(20, 30, 45, 0.18);
+    /* 对话框投影：比浮层更高一层，用于模态面板 */
+    --t-shadow-dialog: 0 0.5rem 2rem rgba(20, 30, 45, 0.25);
+    /* 非高度阴影：积木凹槽、页签下划线、关闭/选中环 */
+    --t-shadow-inset: inset 0 -0.125rem 0 var(--t-ui-black-transparent);
+    --t-shadow-ring: 0 0 0 2px var(--t-ui-black-transparent);
+    --t-shadow-focus: 0 0 0 4px var(--t-extensions-transparent);
+    --t-shadow-focus-wide: 0 0 0 6px var(--t-extensions-transparent);
+    /* 焦点环颜色：与 Scratch 蓝同族，组件通过 focus-ring mixin 引用 */
+    --t-shadow-focus-color: rgba(76, 151, 255, 0.55);
+
+    /* 代码视图（只读 TS 面板）的语法色：五类 token + 运行高亮底色。
+       只服务 codeview/CodePanel.vue；高对比模式不设变体（HC-1 口径）。 */
+    --t-code-comment: #8891a7;
+    --t-code-string: #b3591f;
+    --t-code-number: #2660c4;
+    --t-code-keyword: #7a3fd1;
+    --t-code-function: #1d8a4e;
+    --t-code-glow: rgba(76, 151, 255, 0.18);
+
+    /* 编辑器顶栏：master 09 的紫渐变 + 内高光 + 底部投影；高对比主题降级为纯色。
+       菜单按钮态供 M1 导航条复用，白 16%/24% 对齐 master 顶栏按钮。 */
+    --t-menu-bar-image: linear-gradient(180deg, #8f68e1 0%, #855cd6 55%, #7d53cf 100%);
+    --t-menu-bar-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    --t-menu-bar-drop-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+    --t-menu-bar-shadow: var(--t-menu-bar-highlight), var(--t-menu-bar-drop-shadow);
+    --t-menu-bar-item-hover: rgba(255, 255, 255, 0.16);
+    --t-menu-bar-item-active: rgba(255, 255, 255, 0.24);
+    --t-menu-bar-focus-color: rgba(255, 255, 255, 0.6);
+
+    /* —— 尺寸：顶栏高度对齐 Scratch $menu-bar-height = 3rem（48px）；
+       栏内项 2.5rem（40px，用户要求紧凑），工具栏外触屏目标仍 ≥48px，
+       独立触摸项（卡片/弹窗按钮）另行保证 —— */
+    --t-menu-bar-height: #{$menu-bar-height};
+    /* —— 层级：按用途分六层，base 与 toast 为预留层 —— */
+    --t-z-base: #{$z-base};
+    --t-z-sticky: #{$z-sticky};
+    --t-z-dropdown: #{$z-dropdown};
+    --t-z-popover: #{$z-popover};
+    --t-z-dialog: #{$z-dialog};
+    --t-z-toast: #{$z-toast};
+    --t-touch-target: #{$touch-target};
+    /* 触屏悬浮撤销/重做圆钮（N2-A）：48px（--t-touch-target 40px 是栏内
+       紧凑尺寸，悬浮交互目标按平台惯例 ≥48px） */
+    --t-touch-float: #{$touch-float};
+    /* 触屏拖拽删除区热区（N2-A）：56px */
+    --t-touch-delete: #{$touch-delete};
+    --t-page-padding: #{$page-padding};
+}
+
+/* 高对比主题：只覆盖 master（scratch-gui settings/color-mode/high-contrast
+   经 mergeWithDefaults 与 default 合并后）真正切换的语义色，其余令牌与默认
+   主题保持一致——master 在高对比下不换 GUI chrome（导航条/作品库/对话框/
+   舞台边框等），只换积木色盘、积木/槽位/菜单文字、调色板分类文字、字段
+   菜单悬停底、监视器数值底/文字与 blocks-media 图标变体。 */
+[data-theme='high-contrast'] {
+    /* 高对比积木色盘：master settings/color-mode/high-contrast 的独立浅色盘
+       （primary 浅、secondary 更浅、quaternary 最浅底；master 的 tertiary
+       深色无消费点，不设令牌）；积木文字同主题换黑字
+       （css.ts HC .blocklyText fill #000）。默认主题仍使用 _tokens.scss
+       顶部的官方色值。 */
+    --t-block-motion: #80b5ff;
+    --t-block-motion-secondary: #b3d2ff;
+    --t-block-motion-quaternary: #cce1ff;
+    --t-block-looks: #ccb3ff;
+    --t-block-looks-secondary: #ddccff;
+    --t-block-looks-quaternary: #eee5ff;
+    --t-block-sound: #e19de1;
+    --t-block-sound-secondary: #ffb3ff;
+    --t-block-sound-quaternary: #ffccff;
+    --t-block-events: #ffd966;
+    --t-block-events-secondary: #ffecb3;
+    --t-block-events-quaternary: #fff2cc;
+    --t-block-control: #ffbe4c;
+    --t-block-control-secondary: #ffda99;
+    --t-block-control-quaternary: #ffe3b3;
+    --t-block-sensing: #85c4e0;
+    --t-block-sensing-secondary: #aed8ea;
+    --t-block-sensing-quaternary: #c2e2f0;
+    --t-block-operators: #7ece7e;
+    --t-block-operators-secondary: #b5e3b5;
+    --t-block-operators-quaternary: #daf1da;
+    --t-block-variables: #ffa54c;
+    --t-block-variables-secondary: #ffcc99;
+    --t-block-variables-quaternary: #ffe5cc;
+    --t-block-procedures: #ff99aa;
+    --t-block-procedures-secondary: #ffccd5;
+    --t-block-procedures-quaternary: #ffe5ea;
+    --t-block-pen: #13ecaf;
+    --t-block-pen-secondary: #75f0cd;
+    --t-block-pen-quaternary: #a3f5de;
+    --t-block-music: #13ecaf;
+    /* HC 主题的积木文字与槽位文字：text / textFieldText / blocklyDropdownText
+       换黑（css.ts HC .blocklyText 与 .blocklyEditableField .blocklyDropdownText
+       fill #000、blockColors.textFieldText #000） */
+    --t-block-text: #000000;
+    --t-block-slot-text: #000000;
+    --t-block-menu-text: #000000;
+    /* 调色板分类文字：master blockColors.toolboxText #000（FlyoutLabelText
+       组标题按 css.ts HC 同规则保持 #575E75，不随主题变） */
+    --t-toolbox-text: #000000;
+    /* 字段菜单悬停行：master blockColors.menuHover 由默认 rgba(0,0,0,0.2)
+       切换为 rgba(255,255,255,0.3)（白 30% 叠加在积木色面板上） */
+    --t-field-menu-hover: rgba(255, 255, 255, 0.3);
+    /* 列表监视器条目格：master 高对比 data_lists.colourPrimary #FF9966
+       + 主题文字黑；变量/滑杆数值胶囊文字同主题 text 换黑 */
+    --t-monitor-list-value-bg: #ff9966;
+    --t-monitor-list-value-text: #000000;
+    --t-monitor-value-text: #000000;
+}

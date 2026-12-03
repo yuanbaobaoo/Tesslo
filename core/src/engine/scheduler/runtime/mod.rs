@@ -14,8 +14,10 @@ use std::rc::Rc;
 use crate::engine::compiler::{Expr, Instr, Program, compile};
 use crate::engine::model::project::Project;
 use crate::engine::model::target::Target;
+use crate::engine::music;
 use crate::engine::primitives::{
-    self, Args, Flags, PenCommand, PenCommandKind, SoundCommand, SoundCommandKind,
+    self, Args, Flags, MusicCommand, MusicCommandKind, PenCommand, PenCommandKind, SoundCommand,
+    SoundCommandKind,
 };
 use crate::engine::value::Value;
 
@@ -315,6 +317,17 @@ impl Runtime {
             .extensions
             .iter()
             .any(|extension| extension == "pen");
+        let music_enabled = project
+            .extensions
+            .iter()
+            .any(|extension| extension == "music");
+        // 运行期 tempo 初值取舞台（官方 `getTempo` 读 `stage.tempo`）。
+        let tempo = project
+            .targets
+            .iter()
+            .find(|target| target.is_stage)
+            .map(|target| target.tempo)
+            .unwrap_or(crate::engine::music::DEFAULT_TEMPO);
         Self {
             targets: project.targets.clone(),
             clone_count: 0,
@@ -334,6 +347,8 @@ impl Runtime {
             flags: Flags {
                 has_renderer,
                 pen_enabled,
+                music_enabled,
+                tempo,
                 ..Flags::default()
             },
         }
@@ -357,9 +372,12 @@ impl Runtime {
 
 mod clone;
 mod hats;
+mod lists;
 mod queries;
 mod step;
 mod threads;
+
+pub use lists::ListEditError;
 
 #[cfg(test)]
 mod tests_a;
@@ -367,6 +385,8 @@ mod tests_a;
 mod tests_b;
 #[cfg(test)]
 mod tests_common;
+#[cfg(test)]
+mod tests_music;
 
 impl std::fmt::Debug for Runtime {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

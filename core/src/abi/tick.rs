@@ -299,6 +299,17 @@ pub extern "C" fn tesslo_steps() -> f64 {
     })
 }
 
+/// 仍在运行的线程数（监视器判断"运行中"用，不推进任何状态）。
+///
+/// @returns 线程数；未加载项目时为 -1。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_running_threads() -> i32 {
+    STATE.with(|state| match state.borrow().runtime.as_ref() {
+        Some(runtime) => runtime.threads.iter().filter(|thread| !thread.done).count() as i32,
+        None => -1,
+    })
+}
+
 /// 取错误文本指针。
 ///
 /// @returns 指针；无错误为空指针。
@@ -324,12 +335,14 @@ pub extern "C" fn tesslo_error_len() -> usize {
 
 /// 把运行时状态序列化成 JSON 帧（R0 的临时形态）。
 ///
+/// 帧编码会消费待发状态（清列表脏标记、翻全量标记），因此要可变借用。
+///
 /// @returns 0 成功；非 0 表示尚未加载项目。
 #[unsafe(no_mangle)]
 pub extern "C" fn tesslo_capture_frame() -> i32 {
     STATE.with(|state| {
         let mut state = state.borrow_mut();
-        let Some(runtime) = state.runtime.as_ref() else {
+        let Some(runtime) = state.runtime.as_mut() else {
             drop(state);
             set_error("尚未加载项目".to_string());
             return 3;

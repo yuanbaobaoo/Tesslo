@@ -1,0 +1,84 @@
+/* 舞台监视器层：容器、变量监视器（默认/大字/滑杆）、监视器右键菜单。
+   迁自 _controls.scss；缩放容器照 master monitor-list.css（transform-origin
+   left top，内容固定 480×360 舞台单位，随舞台比例整体缩放）。 */
+@use 'mixins' as *;
+
+.scratch-monitors {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: var(--t-z-popover);
+}
+
+/* master monitor-list.css .monitor-list-scaler：内容按舞台单位排布，整体缩放。 */
+.scratch-monitors__scaler {
+    width: 480px;
+    height: 360px;
+    transform-origin: left top;
+}
+
+.scratch-monitor {
+    position: absolute;
+    display: flex;
+    pointer-events: auto;
+    cursor: move;
+    touch-action: none;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.25rem 0.5rem;
+    border: 1px solid var(--t-ui-black-transparent);
+    border-radius: var(--t-radius);
+    background: var(--t-ui-white-94);
+    color: var(--t-text-primary);
+    font-size: var(--t-font-size-sm);
+    white-space: nowrap;
+    @include transition-base(120ms);
+}
+
+.scratch-monitor b {
+    min-width: 2rem;
+    padding: 0 0.5rem;
+    border-radius: var(--t-radius);
+    background: var(--t-red-primary);
+    /* 数值胶囊文字随主题切换（master monitor.jsx categoryColor.text） */
+    color: var(--t-monitor-value-text);
+    font-weight: 600;
+    text-align: center;
+}
+
+.scratch-monitor--large {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+    min-width: 6rem;
+    padding: 0.25rem;
+    font-size: var(--t-font-size-sm);
+}
+
+.scratch-monitor--large b {
+    padding: 0.25rem 0.5rem;
+    font-size: var(--t-font-size-xl);
+}
+
+/* 监视器菜单：定位与 208px 面板由 .menu 提供；监视器宽度较小，需取消 max-width 收缩。 */
+.scratch-monitor-menu {
+    position: absolute;
+    left: 0;
+    top: calc(100% + 4px);
+    z-index: var(--t-z-dropdown);
+    max-width: none;
+    pointer-events: auto;
+}
+
+.scratch-monitor--slider {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+    min-width: 7rem;
+}
+
+.scratch-monitor--slider input[type='range'] {
+    width: 100%;
+    margin: 0;
+}

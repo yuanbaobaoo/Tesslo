@@ -311,6 +311,28 @@ impl Compiler<'_> {
             "sound_stopallsounds" => {
                 self.code.push(Instr::StopAllSounds);
             }
+            // 音乐扩展：发声类积木带等待语义，走专用指令。
+            "music_playDrumForBeats" | "music_midiPlayDrumForBeats" => {
+                self.code.push(Instr::MusicDrum {
+                    drum: self.expr_of_input(block, "DRUM"),
+                    midi: block.opcode == "music_midiPlayDrumForBeats",
+                    beats: self.expr_of_input(block, "BEATS"),
+                    block: id.to_string(),
+                });
+            }
+            "music_restForBeats" => {
+                self.code.push(Instr::MusicRest {
+                    beats: self.expr_of_input(block, "BEATS"),
+                    block: id.to_string(),
+                });
+            }
+            "music_playNoteForBeats" => {
+                self.code.push(Instr::MusicNote {
+                    note: self.expr_of_input(block, "NOTE"),
+                    beats: self.expr_of_input(block, "BEATS"),
+                    block: id.to_string(),
+                });
+            }
             "looks_sayforsecs" | "looks_thinkforsecs" => {
                 // sb3 官方格式的输入名是 TEXT；编辑器自建作品沿用内部名 MESSAGE。
                 let text = if block.inputs.contains_key("TEXT") {

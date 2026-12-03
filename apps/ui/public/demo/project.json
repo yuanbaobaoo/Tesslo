@@ -12,7 +12,6 @@
       "lists": {},
       "broadcasts": {},
       "blocks": {},
-      "comments": {},
       "currentCostume": 0,
       "costumes": [
         {
@@ -30,17 +29,13 @@
           "name": "pop",
           "dataFormat": "wav",
           "format": "",
-          "rate": 48000,
-          "sampleCount": 1123,
+          "rate": 11025,
+          "sampleCount": 258,
           "md5ext": "83a9787d4cb6f3b7632b4ddfebf74367.wav"
         }
       ],
       "volume": 100,
-      "layerOrder": 0,
-      "tempo": 60,
-      "videoTransparency": 50,
-      "videoState": "on",
-      "textToSpeechLanguage": null
+      "layerOrder": 0
     },
     {
       "isStage": false,
@@ -48,166 +43,26 @@
       "variables": {},
       "lists": {},
       "broadcasts": {},
-      "blocks": {
-        "hat": {
-          "opcode": "event_whenflagclicked",
-          "next": "forever",
-          "parent": null,
-          "inputs": {},
-          "fields": {},
-          "shadow": false,
-          "topLevel": true,
-          "x": 0,
-          "y": 0
-        },
-        "forever": {
-          "opcode": "control_forever",
-          "next": null,
-          "parent": "hat",
-          "inputs": {
-            "SUBSTACK": [
-              2,
-              "move"
-            ]
-          },
-          "fields": {},
-          "shadow": false,
-          "topLevel": false
-        },
-        "move": {
-          "opcode": "motion_movesteps",
-          "next": "bounce",
-          "parent": "forever",
-          "inputs": {
-            "STEPS": [
-              1,
-              [
-                4,
-                "10"
-              ]
-            ]
-          },
-          "fields": {},
-          "shadow": false,
-          "topLevel": false
-        },
-        "bounce": {
-          "opcode": "motion_ifonedgebounce",
-          "next": "turn",
-          "parent": "move",
-          "inputs": {},
-          "fields": {},
-          "shadow": false,
-          "topLevel": false
-        },
-        "turn": {
-          "opcode": "motion_turnright",
-          "next": null,
-          "parent": "bounce",
-          "inputs": {
-            "DEGREES": [
-              1,
-              [
-                4,
-                "15"
-              ]
-            ]
-          },
-          "fields": {},
-          "shadow": false,
-          "topLevel": false
-        },
-        "hatSound": {
-          "opcode": "event_whenflagclicked",
-          "next": "foreverSound",
-          "parent": null,
-          "inputs": {},
-          "fields": {},
-          "shadow": false,
-          "topLevel": true,
-          "x": 300,
-          "y": 0
-        },
-        "play": {
-          "opcode": "sound_playuntildone",
-          "next": "rest",
-          "parent": "foreverSound",
-          "inputs": {
-            "SOUND_MENU": [
-              1,
-              "meowMenu"
-            ]
-          },
-          "fields": {},
-          "shadow": false,
-          "topLevel": false
-        },
-        "meowMenu": {
-          "opcode": "sound_sounds_menu",
-          "next": null,
-          "parent": "play",
-          "inputs": {},
-          "fields": {
-            "SOUND_MENU": [
-              "Meow",
-              null
-            ]
-          },
-          "shadow": true,
-          "topLevel": false
-        },
-        "rest": {
-          "opcode": "control_wait",
-          "next": null,
-          "parent": "play",
-          "inputs": {
-            "DURATION": [
-              1,
-              [
-                4,
-                "0.2"
-              ]
-            ]
-          },
-          "fields": {},
-          "shadow": false,
-          "topLevel": false
-        },
-        "foreverSound": {
-          "opcode": "control_forever",
-          "next": null,
-          "parent": "hatSound",
-          "inputs": {
-            "SUBSTACK": [
-              2,
-              "play"
-            ]
-          },
-          "fields": {},
-          "shadow": false,
-          "topLevel": false
-        }
-      },
-      "comments": {},
+      "blocks": {},
       "currentCostume": 0,
       "costumes": [
         {
-          "assetId": "bcf454acf82e4504149f7ffe07081dbc",
+          "assetId": "039aff3bfeec3e420639d6e79114e22d",
           "name": "costume1",
           "bitmapResolution": 1,
-          "md5ext": "bcf454acf82e4504149f7ffe07081dbc.svg",
+          "md5ext": "039aff3bfeec3e420639d6e79114e22d.svg",
           "dataFormat": "svg",
           "rotationCenterX": 48,
-          "rotationCenterY": 50
+          "rotationCenterY": 57
         },
         {
-          "assetId": "0fb9be3e8397c983338cb71dc84d0b25",
+          "assetId": "ff63c0403802825b0b58a1f739ff36f1",
           "name": "costume2",
           "bitmapResolution": 1,
-          "md5ext": "0fb9be3e8397c983338cb71dc84d0b25.svg",
+          "md5ext": "ff63c0403802825b0b58a1f739ff36f1.svg",
           "dataFormat": "svg",
-          "rotationCenterX": 46,
-          "rotationCenterY": 53
+          "rotationCenterX": 48,
+          "rotationCenterY": 57
         }
       ],
       "sounds": [
@@ -216,8 +71,8 @@
           "name": "Meow",
           "dataFormat": "wav",
           "format": "",
-          "rate": 48000,
-          "sampleCount": 40681,
+          "rate": 22050,
+          "sampleCount": 18688,
           "md5ext": "83c36d806dc92327b9e7049a565c6bff.wav"
         }
       ],
@@ -236,7 +91,7 @@
   "extensions": [],
   "meta": {
     "semver": "3.0.0",
-    "vm": "0.2.0-prerelease.20220510130158",
-    "agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/101.0.4951.64 Safari/537.36"
+    "vm": "0.1.0",
+    "agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_13_3) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/65.0.3325.181 Safari/537.36"
   }
 }

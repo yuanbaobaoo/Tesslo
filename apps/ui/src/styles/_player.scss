@@ -1,0 +1,84 @@
+/* 导出 HTML 的运行期播放器（EmbeddedPlayer）。
+   来源：styles.css 原第 398–479 行（迁移时保持原顺序）。 */
+
+.player-view {
+    position: fixed;
+    inset: 0;
+    z-index: var(--t-z-dialog);
+    display: flex;
+    flex-direction: column;
+    gap: var(--t-space-md);
+    padding: var(--t-space-lg);
+    background: var(--t-player-bg);
+    color: var(--t-ui-white);
+}
+
+.player-view__bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--t-space-md);
+}
+
+.player-view__bar h2 {
+    font-size: var(--t-font-size-lg);
+    font-weight: 600;
+}
+
+.player-view__actions {
+    display: flex;
+    gap: var(--t-space-sm);
+}
+
+.player-view__button {
+    min-width: var(--t-touch-target);
+    min-height: var(--t-touch-target);
+    border: 0;
+    border-radius: var(--t-radius);
+    background: var(--t-player-surface);
+    color: var(--t-ui-white);
+    font-size: var(--t-font-size-xl);
+    font-family: inherit;
+    cursor: pointer;
+}
+
+.player-view__button--exit {
+    font-size: var(--t-font-size-sm);
+    padding: 0 var(--t-space-md);
+}
+
+.player-view__stage {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.player-view__frame {
+    width: min(100%, calc((100dvh - 7rem) * 4 / 3));
+    aspect-ratio: 4 / 3;
+    border-radius: var(--t-radius);
+    background: var(--t-ui-white);
+    overflow: hidden;
+}
+
+.player-view__frame canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.player-view__error {
+    color: var(--t-player-error);
+}
+
+.player-view__button--start {
+    background: var(--t-player-start);
+}
+
+.player-view__button--stop {
+    background: var(--t-player-stop);
+}

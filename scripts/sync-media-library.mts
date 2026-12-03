@@ -31,6 +31,7 @@ interface CostumeEntry {
     bitmapResolution: number;
     rotationCenterX: number;
     rotationCenterY: number;
+    tags?: string[];
 }
 
 /**
@@ -43,6 +44,7 @@ interface SoundEntry {
     dataFormat: string;
     rate: number;
     sampleCount: number;
+    tags?: string[];
 }
 
 /**
@@ -50,7 +52,9 @@ interface SoundEntry {
  */
 interface SpriteEntry {
     name: string;
+    tags?: string[];
     costumes: CostumeEntry[];
+    sounds?: SoundEntry[];
 }
 
 /**
@@ -69,16 +73,20 @@ const copyAsset = (md5ext: string): void => {
     fs.copyFileSync(source, path.join(assetsDir, md5ext));
 };
 
-const spritesRaw = readJson<Array<{name: string; costumes: CostumeEntry[]}>>(
-    path.join(libraries, 'sprites.json')
-);
+const spritesRaw = readJson<
+    Array<{name: string; tags?: string[]; costumes: CostumeEntry[]; sounds?: SoundEntry[]}>
+>(path.join(libraries, 'sprites.json'));
 const backdropsRaw = readJson<CostumeEntry[]>(path.join(libraries, 'backdrops.json'));
 const costumesRaw = readJson<CostumeEntry[]>(path.join(libraries, 'costumes.json'));
 const soundsRaw = readJson<SoundEntry[]>(path.join(libraries, 'sounds.json'));
 
+// 角色级 tags 供库弹层的分类 chips 与搜索匹配（master sprite-library 的 spriteTags）；
+// sounds 随源清单保留；造型/背景/声音条目原样透传源清单字段，tags 一并保留。
 const sprites: SpriteEntry[] = spritesRaw.map(sprite => ({
     name: sprite.name,
-    costumes: sprite.costumes
+    tags: sprite.tags,
+    costumes: sprite.costumes,
+    sounds: sprite.sounds
 }));
 const backdrops = backdropsRaw;
 const costumes = costumesRaw;
