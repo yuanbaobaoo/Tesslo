@@ -1,12 +1,21 @@
 // 平台出口：桌面（Tauri）契约 + 错误码辅助。
 // 产品层从这里 import；旧 PlatformAdapter 双实现（harmony/browser）已随 v8
 // 架构删除，`DesktopProjectHost` 是作品库的唯一契约。
+export {
+    audioFaultOf,
+    isClosedContextError,
+    readAudioContextState,
+    resumeAudioContext,
+    type AudioContextState,
+    type AudioFault
+} from './audio-context.ts';
 export {isCancelledError, parsePlatformErrorCode, platformError} from './errors.ts';
 export type {PlatformError, PlatformErrorCode} from './errors.ts';
 export {
     desktopProjects,
     exportBytes,
     exportBytesWithSaveDialog,
+    exportTargetLabel,
     openExternal,
     openExternalWithFallback,
     EXPORT_CHUNK_BYTES,
@@ -39,6 +48,13 @@ export {
     type LinkDevice,
     type RegisterExistingResult
 } from './desktop.ts';
+export {
+    classifyMediaError,
+    ensurePermission,
+    type MediaFailure,
+    type PermissionOutcome,
+    type PermissionScope
+} from './permissions.ts';
 export {
     createPreferenceLayer,
     getPreference,

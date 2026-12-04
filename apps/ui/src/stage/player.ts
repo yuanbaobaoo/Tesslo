@@ -20,6 +20,7 @@ import {shouldForwardKey} from './key-filter.ts';
 import type {AssetCache} from './assets.ts';
 import {CanvasRenderer, STAGE_HEIGHT, STAGE_WIDTH} from './canvas-renderer.ts';
 import {WebGLRenderer} from './webgl-renderer.ts';
+import {LoudnessMonitor, usesLoudnessBlocks} from './loudness.ts';
 import {ProjectSkins, type ProjectJson} from './project-skins.ts';
 
 /**
@@ -185,6 +186,20 @@ export class Player {
      */
     private audio: AudioPlayer | null = null;
     /**
+     * 麦克风响度采集器。
+     */
+    private readonly loudness = new LoudnessMonitor();
+    /**
+     * 工程是否用到响度积木（决定要不要开麦）。
+     */
+    private usesLoudness = false;
+    /**
+     * 麦克风是否已发起过申请（避免同一轮运行里并发重复申请）。
+     *
+     * 停止时复位：下一次绿旗要能重新开麦。权限被拒的情形由采集器内部的 `denied` 标志兜底，不会反复弹窗。
+     */
+    private micRequested = false;
+    /**
      * 素材表（编辑后重新装配皮肤用）。
      */
     private assets: AssetCache | null = null;
@@ -261,6 +276,7 @@ export class Player {
         this.canvas.removeEventListener('pointerleave', this.handlePointerUp);
         window.removeEventListener('keydown', this.handleKey);
         window.removeEventListener('resize', this.handleResize);
+        this.loudness.stop();
         this.session = null;
         this.skins = null;
         this.audio = null;
@@ -287,6 +303,8 @@ export class Player {
             extensions?: readonly string[];
         };
         this.assets = assets;
+        // 只判定工程是否用到响度积木，不在这里申请麦克风权限。
+        this.usesLoudness = usesLoudnessBlocks(project);
         const embedded = (window as unknown as {__TESSLO_WASM_B64__?: string}).__TESSLO_WASM_B64__;
         let moduleBytes: ArrayBuffer;
         if (typeof embedded === 'string' && embedded.length > 0) {
@@ -353,9 +371,16 @@ export class Player {
         this.running = false;
         const token = ++this.reloadToken;
         try {
+            const project = JSON.parse(projectJson) as ProjectJson;
+            // 工程 reload 后重新判定：不再用到响度积木就关麦。
+            this.usesLoudness = usesLoudnessBlocks(project);
+            if (!this.usesLoudness) {
+                this.loudness.stop();
+                this.micRequested = false;
+            }
             // 造型可能新增：重新装配皮肤并清掉旧注册。
             const skins = await ProjectSkins.load(
-                JSON.parse(projectJson) as ProjectJson,
+                project,
                 this.assets,
                 (bytes, width, height) => this.session?.rasterizeSvg(bytes, width, height) ?? null,
                 bytes => this.session?.measureSvg(bytes) ?? null
@@ -772,6 +797,8 @@ export class Player {
             this.session.greenFlag();
             this.running = true;
             this.emit('');
+            // 绿旗不阻塞：麦克风是异步申请，权限弹窗不该卡住脚本启动。
+            this.requestMicrophone();
             // ArkWeb 的 WebView 在部分窗口形态下不派发 requestAnimationFrame；
             // 用定时器驱动拍，帧率由核心的 stepTime 决定，不依赖 vsync。
             this.schedule();
@@ -781,11 +808,27 @@ export class Player {
     }
 
     /**
+     * 需要响度积木且本会话还没申请过时，申请麦克风。
+     *
+     * 权限被拒由采集器内部处理（不再重试），这里只发起一次。
+     */
+    private requestMicrophone(): void {
+        if (!this.usesLoudness || this.micRequested) {
+            return;
+        }
+        this.micRequested = true;
+        void this.loudness.start();
+    }
+
+    /**
      * 停止全部脚本，保留当前画面。
      */
     public stop(): void {
         this.running = false;
         this.clearTimer();
+        // 停止即释放麦克风；下次绿旗可再次申请（被拒过则采集器内部不再弹窗）。
+        this.loudness.stop();
+        this.micRequested = false;
         if (this.session !== null) {
             try {
                 this.session.stopAll();
@@ -837,6 +880,8 @@ export class Player {
             return;
         }
         try {
+            // 一拍一测：响度在推进前注入，积木读到的就是本拍的读数。
+            this.session.setLoudness(this.loudness.value());
             this.session.tick(performance.now());
             const frame = this.session.frame();
             this.frame = frame;

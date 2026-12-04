@@ -14,9 +14,17 @@ export const RecordPhase = {
      */
     requesting: 'requesting',
     /**
-     * 权限被拒或环境不支持（弹窗内提示，可关闭）。
+     * 权限被拒（弹窗内给出去系统设置开启的指引与重试入口）。
      */
     denied: 'denied',
+    /**
+     * 当前环境不支持麦克风（重试无用，只能关闭）。
+     */
+    unsupported: 'unsupported',
+    /**
+     * 其它可重试失败（宿主通信异常、设备被占用等）。
+     */
+    error: 'error',
     /**
      * 已授权待录制（提示点击下方按钮开始）。
      */
@@ -45,9 +53,21 @@ export const RecordPhaseEvent = {
      */
     granted: 'granted',
     /**
-     * 麦克风被拒或环境不可用。
+     * 麦克风权限被拒。
      */
     denied: 'denied',
+    /**
+     * 当前环境不支持麦克风。
+     */
+    unsupported: 'unsupported',
+    /**
+     * 其它失败（宿主通信异常、设备被占用等；可重试）。
+     */
+    failed: 'failed',
+    /**
+     * 用户显式点「重试」（失败态回到申请中，只再走一遍流程）。
+     */
+    retry: 'retry',
     /**
      * 按下圆形录制按钮（开始录制）。
      */
@@ -72,6 +92,62 @@ export const RecordPhaseEvent = {
 export type RecordPhaseEvent = (typeof RecordPhaseEvent)[keyof typeof RecordPhaseEvent];
 
 /**
+ * 失败态相位集合：这些相位给出可操作提示与「重试」入口。
+ */
+export const RECORD_FAILURE_PHASES: readonly RecordPhase[] = [
+    RecordPhase.denied,
+    RecordPhase.unsupported,
+    RecordPhase.error
+];
+
+/**
+ * 麦克风权限被拒的记忆键（偏好层；键值都是字符串）。
+ *
+ * 被拒后下次打开录制弹窗不再自动申请系统权限，只有用户显式点「重试」才再走一遍，避免反复弹系统授权框。
+ */
+export const MIC_PERMISSION_DENIED_KEY = 'tesslo.mic.permission-denied';
+
+/**
+ * 偏好读写（记忆「麦克风权限被拒」用；值必须是字符串）。
+ */
+export interface MicPermissionMemory {
+    /**
+     * 读取偏好值；未设置时为空串。
+     */
+    get(key: string): string;
+    /**
+     * 写入偏好值。
+     */
+    set(key: string, value: string): void;
+    /**
+     * 删除偏好。
+     */
+    remove(key: string): void;
+}
+
+/**
+ * 麦克风权限记忆守卫：决定本次打开要不要自动申请。
+ */
+export interface MicPermissionGuard {
+    /**
+     * 是否已记住上次的权限拒绝。
+     */
+    remembered(): boolean;
+    /**
+     * 记住「权限被拒」（下次打开不再自动申请）。
+     */
+    rememberDenied(): void;
+    /**
+     * 清掉拒绝记忆（用户显式重试时调用）。
+     */
+    forget(): void;
+    /**
+     * 本次打开是否应自动申请麦克风权限。
+     */
+    shouldRequestOnOpen(): boolean;
+}
+
+/**
  * 「录制N」命名的前缀（官方保存名为 `recording1`，取 zh-cn 口径）。
  */
 const RECORD_NAME_PREFIX = '录制';
@@ -93,6 +169,16 @@ export const nextRecordPhase = (
     if (phase === RecordPhase.requesting && event === RecordPhaseEvent.denied) {
         return RecordPhase.denied;
     }
+    if (phase === RecordPhase.requesting && event === RecordPhaseEvent.unsupported) {
+        return RecordPhase.unsupported;
+    }
+    if (phase === RecordPhase.requesting && event === RecordPhaseEvent.failed) {
+        return RecordPhase.error;
+    }
+    // 失败态只在用户显式点「重试」时才回到申请中（不自动重试）。
+    if (RECORD_FAILURE_PHASES.includes(phase) && event === RecordPhaseEvent.retry) {
+        return RecordPhase.requesting;
+    }
     if (phase === RecordPhase.ready && event === RecordPhaseEvent.start) {
         return RecordPhase.recording;
     }
@@ -107,6 +193,25 @@ export const nextRecordPhase = (
     }
     return null;
 };
+
+/**
+ * 造麦克风权限记忆守卫。
+ *
+ * @param memory - 偏好读写（注入真实偏好层或测试替身）。
+ * @returns 守卫。
+ */
+export function createMicPermissionGuard(memory: MicPermissionMemory): MicPermissionGuard {
+    return {
+        remembered: () => memory.get(MIC_PERMISSION_DENIED_KEY) !== '',
+        rememberDenied: () => {
+            memory.set(MIC_PERMISSION_DENIED_KEY, '1');
+        },
+        forget: () => {
+            memory.remove(MIC_PERMISSION_DENIED_KEY);
+        },
+        shouldRequestOnOpen: () => memory.get(MIC_PERMISSION_DENIED_KEY) === ''
+    };
+}
 
 /**
  * 取下一个「录制N」名称：N = 现有录制名后缀的最大值 + 1，没有则从 1 起。

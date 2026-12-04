@@ -125,8 +125,26 @@ export const EN_MESSAGES = {
             copyLinkFailed: 'Copy failed — select the link text and copy it manually'
         },
         device: {
+            // 设备面板（设置菜单「设备…」入口打开的蓝牙外设面板）
             title: 'Devices',
-            connect: 'Connect'
+            connect: 'Connect',
+            connecting: 'Connecting…',
+            connected: 'Connected',
+            rescan: 'Scan again',
+            scanning: 'Scanning for Bluetooth devices…',
+            found: 'Found {count} device(s)',
+            empty: 'No devices found',
+            emptyHint:
+                'Turn the device on and keep it nearby. If Bluetooth permission is missing, ' +
+                'allow it in system settings, then scan again.',
+            denied: 'No Bluetooth permission',
+            deniedHint: 'Allow Tesslo to use Bluetooth in system settings, then scan again.',
+            unsupported: 'Bluetooth devices are not supported here',
+            unsupportedHint: 'Use this feature on a device with Bluetooth support.',
+            failed: 'Scan failed',
+            failedHint: 'Please try again later.',
+            connectFailed: 'Connection failed. Please try again.',
+            connectedServices: 'Connected to {count} service(s)'
         },
         player: {
             greenFlag: 'Green Flag',
@@ -423,6 +441,7 @@ export const EN_MESSAGES = {
             touchAuto: 'Auto (follow device)',
             touchOn: 'On',
             touchOff: 'Off',
+            devices: 'Devices…',
             partialHint: 'Some panels are still in Chinese'
         },
         tabs: {
@@ -1068,6 +1087,21 @@ export const EN_MESSAGES = {
             title: 'Record Sound',
             begin: 'Begin recording by clicking the button below',
             permission: '{arrow}We need your permission to use your microphone',
+            permissionDenied:
+                'Microphone permission was not granted. Enable it in the system settings, then press Retry.',
+            unsupported: 'Microphone recording is not supported in this environment.',
+            noDevice: 'No usable microphone was detected. Connect one, then press Retry.',
+            occupied:
+                'The microphone is busy or unavailable because another app is using it. Close that app, then press Retry.',
+            insecure: 'This page is not a secure context, so the microphone cannot be used.',
+            hostError:
+                'Communication with the system permission service failed. Press Retry later.',
+            audioSuspended:
+                'The audio context is not running, so level readings may be wrong (the waveform stays flat). Press "Retry audio" to restore it.',
+            audioClosed:
+                'The audio context was closed and level readings cannot be restored. Press "Retry audio" to rebuild it.',
+            retryAudio: 'Retry audio',
+            retry: 'Retry',
             record: 'Record',
             stop: 'Stop recording',
             reRecord: 'Re-record',
@@ -1092,6 +1126,8 @@ export const EN_MESSAGES = {
             uploadBusy: 'The previous sound is still being added — remaining files were skipped',
             recordUnavailable:
                 'Recording is not available in this environment (microphone permission required)',
+            recordPermissionDenied:
+                'The microphone permission was denied last time: enable it in the system settings first.',
             loadFailed: 'Failed to load the sound'
         }
     },

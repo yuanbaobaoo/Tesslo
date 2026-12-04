@@ -7,6 +7,7 @@ import {t, type MessageKey} from '../i18n/index.ts';
 
 import {sanitizeExportFileName} from '../engine/formats/file-name.ts';
 import type {ExportDelivery} from '../platform/desktop.ts';
+import {exportTargetLabel} from '../platform/desktop.ts';
 
 /**
  * 导出格式标识（与 master 装配层 exporter 的 ExportFormat 对齐）。
@@ -113,11 +114,12 @@ export function exportSuccessMessage(name: string, extension: string): string {
 /**
  * 导出成功 Toast 文案（带实际保存位置）。
  *
- * 宿主模式经过系统保存框后显示实际落盘路径；浏览器模式（锚点下载， `savedPath` 为 null）沿用不带路径的文案。
+ * 宿主模式经过系统保存框后显示实际落盘位置：桌面是绝对路径，鸿蒙是系统选择器 给的 URI（展示时取文件名，URI 串对用户没有意义）；浏览器模式（锚点下载， `savedPath` 为
+ * null）沿用不带路径的文案。
  *
  * @param name - 作品名称（注册表名称，可能含非法字符）。
  * @param extension - 扩展名（不带点，如 'tess'）。
- * @param savedPath - 实际保存路径；null = 无宿主路径（锚点下载）。
+ * @param savedPath - 实际保存位置；null = 无宿主路径（锚点下载）。
  * @returns Toast 文案（当前语言）。
  */
 export function exportSavedMessage(
@@ -128,7 +130,10 @@ export function exportSavedMessage(
     if (savedPath === null) {
         return exportSuccessMessage(name, extension);
     }
-    return t('export.successPath', {name: sanitizeExportFileName(name), path: savedPath});
+    return t('export.successPath', {
+        name: sanitizeExportFileName(name),
+        path: exportTargetLabel(savedPath)
+    });
 }
 
 /**

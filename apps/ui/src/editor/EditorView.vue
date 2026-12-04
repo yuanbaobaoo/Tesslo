@@ -26,6 +26,7 @@ import {parseFiniteNumber} from './fields/field-model.ts';
 import {parseAngleText} from './fields/angle-model.ts';
 import type {AnchorRect} from './fields/anchor.ts';
 import AlertDialog from '../components/AlertDialog.vue';
+import DevicePanel from '../components/DevicePanel.vue';
 import QuestionBar from '../components/QuestionBar.vue';
 import GitPanelDialog from '../git/GitPanelDialog.vue';
 import ProjectFolderDialog from '../git/ProjectFolderDialog.vue';
@@ -260,6 +261,8 @@ const gitTitle = computed(() =>
 const gitPanelOpen = ref(false);
 // 「作品文件夹…」弹窗是否打开（非仓库也可用）
 const folderDialogOpen = ref(false);
+// 设备面板是否打开（设置菜单「设备…」入口）
+const devicePanelOpen = ref(false);
 // Git 可用性（打开编辑器时探活；不可用时「版本」按钮置灰）
 const gitAvailability = ref<DesktopGitAvailability>({available: false, version: ''});
 // 「版本」按钮：有作品 ID 且是仓库才渲染（非仓库不出现，与徽标同口径）
@@ -4716,6 +4719,14 @@ function openFolderDialog(): void {
 }
 
 /**
+ * 打开设备面板（设置菜单项；打开后立即扫描蓝牙外设）。
+ */
+function openDevicePanel(): void {
+    openNavMenu.value = null;
+    devicePanelOpen.value = true;
+}
+
+/**
  * 运行时实例访问器（PaintEditor 用 wasm 画板出口）。
  */
 const getPlayer = (): Player | null => player;
@@ -8120,6 +8131,16 @@ const changeRotationStyle = (style: string): void => {
                             <span class="editor-nav__check" aria-hidden="true"></span>
                             <span>{{ t('git.folder.menu') }}</span>
                         </button>
+                        <button
+                            type="button"
+                            class="menu__item editor-nav__option"
+                            data-testid="device-panel-menu"
+                            role="menuitem"
+                            @click="openDevicePanel"
+                        >
+                            <span class="editor-nav__check" aria-hidden="true"></span>
+                            <span>{{ t('editor.settings.devices') }}</span>
+                        </button>
                         <p class="editor-nav__hint">{{ t('editor.settings.partialHint') }}</p>
                     </div>
                 </div>
@@ -9466,6 +9487,8 @@ const changeRotationStyle = (style: string): void => {
             :project-id="props.projectId ?? ''"
             @close="folderDialogOpen = false"
         />
+        <!-- 设备面板（设置菜单「设备…」；打开即扫描蓝牙外设） -->
+        <DevicePanel v-if="devicePanelOpen" @close="devicePanelOpen = false" />
 
         <!-- 教程库弹层与步骤卡（fixed 定位，Esc 逐层关闭） -->
         <TutorialsLibrary v-if="tutorialsOpen" @select="activateDeck" @close="closeTutorials" />

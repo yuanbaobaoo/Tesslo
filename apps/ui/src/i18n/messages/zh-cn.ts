@@ -121,8 +121,25 @@ export const ZH_CN_MESSAGES = {
             copyLinkFailed: '复制失败，请手动选择链接文本'
         },
         device: {
+            // 设备面板（设置菜单「设备…」入口打开的蓝牙外设面板）
             title: '设备',
-            connect: '连接'
+            connect: '连接',
+            connecting: '连接中…',
+            connected: '已连接',
+            rescan: '重新扫描',
+            scanning: '正在扫描蓝牙设备…',
+            found: '发现 {count} 个设备',
+            empty: '没有发现设备',
+            emptyHint:
+                '请确认设备已开机并靠近电脑；若系统未授权蓝牙，请先在系统设置里允许，再点「重新扫描」。',
+            denied: '没有蓝牙权限',
+            deniedHint: '请在系统设置里允许 Tesslo 使用蓝牙，然后点「重新扫描」。',
+            unsupported: '当前环境不支持蓝牙设备',
+            unsupportedHint: '请在支持蓝牙的设备上使用本功能。',
+            failed: '扫描失败',
+            failedHint: '请稍后重试。',
+            connectFailed: '连接失败，请重试。',
+            connectedServices: '已连接 {count} 个服务'
         },
         player: {
             greenFlag: '绿旗',
@@ -403,6 +420,7 @@ export const ZH_CN_MESSAGES = {
             touchAuto: '自动（跟随设备）',
             touchOn: '开',
             touchOff: '关',
+            devices: '设备…',
             partialHint: '部分界面暂为中文'
         },
         tabs: {
@@ -1050,6 +1068,17 @@ export const ZH_CN_MESSAGES = {
             title: '录制声音',
             begin: '点击下方的按钮开始录制',
             permission: '{arrow}我们需要你的许可才能使用麦克风。',
+            permissionDenied: '未获得麦克风权限。请在系统设置里开启麦克风权限，再点「重试」。',
+            unsupported: '当前环境不支持麦克风录音。',
+            noDevice: '没有检测到可用的麦克风。请插入麦克风后点「重试」。',
+            occupied: '麦克风被其它应用占用或暂时不可用。请关闭占用后点「重试」。',
+            insecure: '当前页面不是安全上下文，无法使用麦克风。',
+            hostError: '与系统权限服务通信失败。请稍后点「重试」。',
+            audioSuspended:
+                '音频上下文未运行，电平读数可能不准（波形不动）。请点「重试音频」恢复。',
+            audioClosed: '音频上下文已关闭，电平读数无法恢复。请点「重试音频」重建。',
+            retryAudio: '重试音频',
+            retry: '重试',
             record: '录制',
             stop: '停止录制',
             reRecord: '重新录制',
@@ -1073,6 +1102,7 @@ export const ZH_CN_MESSAGES = {
             exportFailed: '导出声音失败',
             uploadBusy: '上一个声音还在加入中，已停止处理剩余文件',
             recordUnavailable: '当前环境无法录音（需要麦克风权限）',
+            recordPermissionDenied: '上次麦克风权限被拒绝：请先在系统设置里开启麦克风权限。',
             loadFailed: '声音加载失败'
         }
     },

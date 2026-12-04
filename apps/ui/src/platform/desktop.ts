@@ -971,13 +971,47 @@ export async function exportBytes(fileName: string, bytes: Uint8Array): Promise<
  */
 export interface ExportDelivery {
     /**
-     * 实际落盘路径（绝对路径）。
+     * 实际落盘位置标识：桌面是绝对路径，鸿蒙是系统选择器给的 URI。
      */
     readonly path: string;
     /**
      * 是否回退到作品库导出目录：系统保存框不可用（E_UNSUPPORTED）时为 true。
      */
     readonly fallback: boolean;
+}
+
+/**
+ * URI 形态的落盘位置（`scheme://…`）：鸿蒙系统文件选择器只给 URI，宿主拿不到路径。
+ */
+const URI_LOCATOR_PATTERN = /^[a-z][a-z0-9+.-]*:\/\//i;
+
+/**
+ * 落盘位置的展示文本。
+ *
+ * 桌面宿主返回绝对路径，原样展示；鸿蒙宿主返回的是系统选择器给的 URI （SDK 没有 URI→路径的接口），URI 串对用户没有意义，这里取它的最后一段 （文件名）作为展示文本。非 URI
+ * 文本按原样返回。
+ *
+ * @param location - 宿主返回的落盘位置标识。
+ * @returns 面向用户的展示文本。
+ */
+export function exportTargetLabel(location: string): string {
+    const trimmed = location.trim();
+    if (!URI_LOCATOR_PATTERN.test(trimmed)) {
+        return trimmed;
+    }
+    const withoutScheme = trimmed.replace(URI_LOCATOR_PATTERN, '');
+    const withoutTail = withoutScheme.split(/[?#]/)[0] ?? '';
+    const segments = withoutTail.split('/').filter(part => part.length > 0);
+    const last = segments[segments.length - 1] ?? '';
+    if (last.length === 0) {
+        return trimmed;
+    }
+    try {
+        return decodeURIComponent(last);
+    } catch {
+        // 百分号转义非法时按原样展示，不因展示失败影响导出结果。
+        return last;
+    }
 }
 
 /**

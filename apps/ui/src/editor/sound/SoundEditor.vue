@@ -2,6 +2,7 @@
 import {computed, onBeforeUnmount, onMounted, ref, shallowRef, watch} from 'vue';
 
 import {useI18n, type MessageKey} from '@/i18n';
+import {getPreference, type MediaFailure} from '@/platform';
 import AssetSelector from '../asset-panel/AssetSelector.vue';
 import type {AssetSelectorAddItem, AssetSelectorEntry} from '../asset-panel/AssetSelector.vue';
 import SpriteDeleteConfirm from '../SpriteDeleteConfirm.vue';
@@ -12,7 +13,7 @@ import type {Player} from '../../stage/player.ts';
 import RecordSound from './RecordSound.vue';
 import {SoundEffectKind, SoundWasm} from './audio-wasm.ts';
 import {md5Hex} from './md5.ts';
-import {nextRecordName} from './record-model.ts';
+import {MIC_PERMISSION_DENIED_KEY, nextRecordName} from './record-model.ts';
 import {
     SoundEngine,
     buildWavePath,
@@ -108,8 +109,20 @@ const ADD_MENU_ICONS = {
     library: 'icon--search.svg'
 } as const;
 
-// 录制入口可用的判定（权限桥是 M6 的事；这里只看浏览器能力）。
-const canRecord = navigator.mediaDevices?.getUserMedia !== undefined;
+// 上次麦克风失败分类（null = 没有失败）：启动时读偏好记忆的「权限被拒」，
+// 运行中由录制弹窗上报更新；用于「录制」入口的可用性与提示。
+const recordFailure = ref<MediaFailure | null>(
+    getPreference(MIC_PERMISSION_DENIED_KEY) === '' ? null : 'permission'
+);
+
+// 录制入口可用的判定：采集（getUserMedia）与录制（MediaRecorder）两个 API 都要在；
+// 上次若因环境不支持失败，入口也置灰（重试无用）。
+const canRecord = computed<boolean>(
+    () =>
+        navigator.mediaDevices?.getUserMedia !== undefined &&
+        typeof MediaRecorder !== 'undefined' &&
+        recordFailure.value !== 'unsupported'
+);
 
 const props = defineProps<{
     /**
@@ -287,6 +300,19 @@ const selectorEntries = computed<AssetSelectorEntry[]>(() =>
 );
 
 /**
+ * 「录制」菜单项的禁用原因提示：环境不支持时给不可用文案，上次权限被拒时提示先去系统设置开启。
+ */
+const recordItemTitle = computed<string | undefined>(() => {
+    if (!canRecord.value) {
+        return t('sound.status.recordUnavailable');
+    }
+    if (recordFailure.value === 'permission') {
+        return t('sound.status.recordPermissionDenied');
+    }
+    return undefined;
+});
+
+/**
  * 新建菜单项（master sound-tab：上传/随机/录制/选择一个声音）。
  */
 const selectorAddItems = computed<AssetSelectorAddItem[]>(() => [
@@ -296,8 +322,8 @@ const selectorAddItems = computed<AssetSelectorAddItem[]>(() => [
         mode: 'record',
         label: t('sound.addMenu.record'),
         icon: soundIconUrl(ADD_MENU_ICONS.record),
-        disabled: !canRecord,
-        title: canRecord ? undefined : t('sound.status.recordUnavailable')
+        disabled: !canRecord.value,
+        title: recordItemTitle.value
     },
     {mode: 'library', label: t('sound.addMenu.library'), icon: soundIconUrl(ADD_MENU_ICONS.library)}
 ]);
@@ -1002,7 +1028,7 @@ const handleSelectorAdd = (action: string): void => {
         return;
     }
     if (action === 'record') {
-        if (!canRecord) {
+        if (!canRecord.value) {
             status.value = t('sound.status.recordUnavailable');
             return;
         }
@@ -1011,6 +1037,22 @@ const handleSelectorAdd = (action: string): void => {
     }
     emit('add-sound');
 };
+
+/**
+ * 录制弹窗上报麦克风失败：记住失败分类，「录制」入口据此置灰或给出提示。
+ *
+ * @param reason - 失败分类。
+ */
+function onRecordFailed(reason: MediaFailure): void {
+    recordFailure.value = reason;
+}
+
+/**
+ * 录制弹窗麦克风已就绪：清掉上次记的失败态。
+ */
+function onRecordReady(): void {
+    recordFailure.value = null;
+}
 
 /**
  * 录制弹窗保存：按现有链路把录到的缓冲加入，命名「录制N」（PM-A10）。
@@ -1503,7 +1545,13 @@ watch(
             @confirm="confirmDelete"
             @cancel="deleteConfirm = null"
         />
-        <RecordSound v-if="recordOpen" @close="recordOpen = false" @save="onRecordedSave" />
+        <RecordSound
+            v-if="recordOpen"
+            @close="recordOpen = false"
+            @save="onRecordedSave"
+            @failed="onRecordFailed"
+            @ready="onRecordReady"
+        />
     </section>
 </template>
 

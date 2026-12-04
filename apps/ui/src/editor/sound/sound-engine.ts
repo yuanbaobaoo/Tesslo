@@ -416,6 +416,30 @@ export const formatSoundDetails = (seconds: number): string => {
 };
 
 /**
+ * 由样本平方和算出官方口径的电平。
+ *
+ * 官方 `computeRMS`（`scratch-gui/src/lib/audio/audio-util.js`）三步：
+ *
+ * 1. `rms = sqrt(均方)`；
+ * 2. `val = rms / scaling`；
+ * 3. 返回 `sqrt(val)`，即 `sqrt(rms / 0.55)`。
+ *
+ * 「录制中实时波形」与「试听波形」必须共用这一个函数：官方两处都走 `computeRMS`，尺度天然一致；本仓若两处各算一遍，低电平段会被二次开方
+ * 拉开量级差（同一段录音在录制中像直线、在试听里却明显有波形）。
+ *
+ * @param sumOfSquares - 样本平方和。
+ * @param count - 样本个数。
+ * @returns 电平；可大于 1，渲染时被 SVG 视口裁剪（与官方一致）。
+ */
+export const rmsLevelFromSquares = (sumOfSquares: number, count: number): number => {
+    if (count <= 0) {
+        return 0;
+    }
+    const rms = Math.sqrt(sumOfSquares / count);
+    return Math.sqrt(rms / RMS_SCALING);
+};
+
+/**
  * 按官方 `computeChunkedRMS` 算波形轮廓电平（每 RMS_CHUNK 帧一块；多声道并进同一 RMS）。
  *
  * @param buffer - 声音缓冲。
@@ -437,8 +461,8 @@ export const computeWaveLevels = (buffer: SoundBuffer): number[] => {
             }
         }
         if (count > 0) {
-            // 官方公式：sqrt(rms / 0.55)。
-            levels.push(Math.sqrt(Math.sqrt(sum / count) / RMS_SCALING));
+            // 官方公式：sqrt(rms / 0.55)（与录制中实时波形同一个函数）。
+            levels.push(rmsLevelFromSquares(sum, count));
         }
     }
     return levels;

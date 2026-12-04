@@ -2,12 +2,30 @@
 import {computed, onBeforeUnmount, onMounted, ref} from 'vue';
 
 import {useI18n} from '@/i18n';
-import {RecordPhase, RecordPhaseEvent, nextRecordPhase} from './record-model.ts';
 import {
-    RMS_SCALING,
+    audioFaultOf,
+    classifyMediaError,
+    ensurePermission,
+    getPreference,
+    readAudioContextState,
+    removePreference,
+    resumeAudioContext,
+    setPreference,
+    type AudioFault,
+    type MediaFailure
+} from '@/platform';
+import {
+    RECORD_FAILURE_PHASES,
+    RecordPhase,
+    RecordPhaseEvent,
+    createMicPermissionGuard,
+    nextRecordPhase
+} from './record-model.ts';
+import {
     buildWavePath,
     computeWaveLevels,
     formatDuration,
+    rmsLevelFromSquares,
     type SoundBuffer
 } from './sound-engine.ts';
 import {
@@ -49,6 +67,10 @@ const KEY_HOME = 'Home';
  * 首尾键名（跳到 0 / 1）。
  */
 const KEY_END = 'End';
+/**
+ * 自动播放策略下上下文被挂起后，重新尝试 resume 的最小间隔（毫秒）。
+ */
+const RESUME_RETRY_INTERVAL_MS = 500;
 
 /**
  * 手柄侧别。
@@ -56,6 +78,13 @@ const KEY_END = 'End';
 type TrimSide = 'start' | 'end';
 
 const {t} = useI18n();
+
+// 麦克风权限记忆守卫（记住「权限被拒」，下次打开不再自动申请系统授权框）
+const micGuard = createMicPermissionGuard({
+    get: getPreference,
+    set: setPreference,
+    remove: removePreference
+});
 
 // 麦克风流与音频链路（非响应式资源）
 let stream: MediaStream | null = null;
@@ -85,9 +114,17 @@ let playStartedAt = 0;
 let playSpan = 0;
 // 录制中逐帧累积的电平（官方 handleLevelUpdate：每帧 concat 一次；ref 让波形路径随帧刷新）
 const liveLevels = ref<number[]>([]);
+// 音频上下文故障（suspended / closed）：非 null 时给提示与「重试音频」入口
+const audioFault = ref<AudioFault | null>(null);
+// 是否正在尝试恢复音频上下文（并发保护）
+let resumeInFlight = false;
+// 上一次尝试恢复音频上下文的时刻（毫秒），用于限流
+let lastResumeAttempt = 0;
 
-// 弹窗相位（requesting → ready/denied；ready ⇄ recording → review）
+// 弹窗相位（requesting → ready/denied/unsupported/error；ready ⇄ recording → review）
 const phase = ref<RecordPhase>(RecordPhase.requesting);
+// 失败分类（决定弹窗内的可操作提示；null 表示当前没有失败）
+const failure = ref<MediaFailure | null>(null);
 // 当前麦克风电平（官方 computeRMS 输出，可大于 1，电平柱封顶显示）
 const level = ref(0);
 // 录制中的计时文案（m:ss）
@@ -124,12 +161,41 @@ const wavePath = computed<string>(() => {
 });
 
 /**
- * 提示文案：被拒说明权限原因，就绪时提示点击下方按钮开始（官方 zh-cn）。
+ * 提示文案：申请中说明在等授权，就绪时提示点击下方按钮开始，失败态按分类给出可操作指引（去系统设置 / 关闭占用 / 重试）。
  */
-const hint = computed(() =>
-    phase.value === RecordPhase.denied
-        ? t('sound.record.permission', {arrow: '↖️'})
-        : t('sound.record.begin')
+const hint = computed(() => {
+    if (phase.value === RecordPhase.requesting) {
+        return t('sound.record.permission', {arrow: '↖️'});
+    }
+    if (phase.value === RecordPhase.ready) {
+        return t('sound.record.begin');
+    }
+    switch (failure.value) {
+        case 'permission':
+            return t('sound.record.permissionDenied');
+        case 'unsupported':
+            return t('sound.record.unsupported');
+        case 'no-device':
+            return t('sound.record.noDevice');
+        case 'occupied':
+            return t('sound.record.occupied');
+        case 'insecure':
+            return t('sound.record.insecure');
+        default:
+            return t('sound.record.hostError');
+    }
+});
+
+/**
+ * 当前是否处于失败态（失败态给「重试」入口，不显示录制按钮）。
+ */
+const isFailure = computed(() => RECORD_FAILURE_PHASES.includes(phase.value));
+
+/**
+ * 音频上下文故障提示：上下文没跑起来时电平读数不可信，必须说清楚并给重试入口。
+ */
+const audioFaultHint = computed(() =>
+    audioFault.value === 'closed' ? t('sound.record.audioClosed') : t('sound.record.audioSuspended')
 );
 
 /**
@@ -184,6 +250,14 @@ const playbackLabel = computed(() =>
 const emit = defineEmits<{
     close: [];
     save: [buffer: SoundBuffer];
+    /**
+     * 麦克风失败（上报分类，父级据此调整「录制」入口的可用性与提示）。
+     */
+    failed: [reason: MediaFailure];
+    /**
+     * 麦克风已就绪（父级清掉上次记的失败态）。
+     */
+    ready: [];
 }>();
 
 onBeforeUnmount(() => {
@@ -210,30 +284,151 @@ onMounted(() => {
 });
 
 /**
- * 申请麦克风并开始监听电平；失败置权限提示态。
+ * 申请麦克风并开始监听电平。
+ *
+ * 顺序固定为「先拿系统权限 → 再开流」：鸿蒙 ArkWeb 在未授权时会直接拒绝 `getUserMedia`，且拒绝后 Chromium 权限态被钉死（只能卸载重装清除），
+ * 所以未拿到授权时绝不碰 `getUserMedia`。
  */
 async function setupMic(): Promise<void> {
-    if (
-        navigator.mediaDevices?.getUserMedia === undefined ||
-        typeof MediaRecorder === 'undefined'
-    ) {
-        transition(RecordPhaseEvent.denied);
+    // 上次被拒过：本次打开不再自动申请，等用户显式点「重试」。
+    if (!micGuard.shouldRequestOnOpen()) {
+        enterFailure('permission', RecordPhaseEvent.denied);
+        return;
+    }
+    const media = typeof navigator === 'undefined' ? undefined : navigator.mediaDevices;
+    if (media?.getUserMedia === undefined || typeof MediaRecorder === 'undefined') {
+        // 环境根本没有采集 / 录制 API：不是权限问题，重试无用。
+        enterFailure('unsupported', RecordPhaseEvent.unsupported);
         return;
     }
     try {
-        stream = await navigator.mediaDevices.getUserMedia({audio: true});
+        const outcome = await ensurePermission('microphone');
+        if (!outcome.granted) {
+            micGuard.rememberDenied();
+            enterFailure('permission', RecordPhaseEvent.denied);
+            return;
+        }
+        stream = await media.getUserMedia({audio: true});
         context = new AudioContext();
-        await context.resume().catch(() => {
-            // 自动播放策略下 resume 失败：只影响电平显示，不阻塞录制。
-        });
         const analyserNode = context.createAnalyser();
         analyserNode.fftSize = 2048;
         context.createMediaStreamSource(stream).connect(analyserNode);
         analyser = analyserNode;
-        transition(RecordPhaseEvent.granted);
-        void tickLevels();
-    } catch {
-        transition(RecordPhaseEvent.denied);
+        // 自动播放策略下 resume 可能失败：失败必须显式判定状态并给重试入口，
+        // 否则 analyser 永远读到全零（波形是直线、响度恒 0），看起来像「麦克风没声音」。
+        await ensureAudioRunning();
+    } catch (cause) {
+        // 半途失败时释放已开出的流，避免设备被占住。
+        releaseMic();
+        const reason = classifyMediaError(cause);
+        if (reason === 'permission') {
+            micGuard.rememberDenied();
+            enterFailure(reason, RecordPhaseEvent.denied);
+            return;
+        }
+        if (reason === 'unsupported') {
+            enterFailure(reason, RecordPhaseEvent.unsupported);
+            return;
+        }
+        enterFailure(reason, RecordPhaseEvent.failed);
+        return;
+    }
+    transition(RecordPhaseEvent.granted);
+    emit('ready');
+    void tickLevels();
+}
+
+/**
+ * 释放麦克风流（重试前与失败路径都要走，避免设备被占住）。
+ */
+function releaseMic(): void {
+    for (const track of stream?.getTracks() ?? []) {
+        track.stop();
+    }
+    stream = null;
+    analyser = null;
+}
+
+/**
+ * 尝试把音频上下文恢复到 running，并同步故障态。
+ *
+ * 失败不抛：按上下文状态给出结论（`closed` 与仍非 running 都算没恢复成功）， 由界面给提示与「重试音频」入口，绝不让波形/响度停在恒 0 而无出口。
+ *
+ * @returns 是否已处于 running。
+ */
+async function ensureAudioRunning(): Promise<boolean> {
+    const audioContext = context;
+    if (audioContext === null || resumeInFlight) {
+        return false;
+    }
+    resumeInFlight = true;
+    try {
+        const running = await resumeAudioContext(audioContext);
+        audioFault.value = running ? null : audioFaultOf(audioContext);
+        return running;
+    } finally {
+        resumeInFlight = false;
+    }
+}
+
+/**
+ * 限流版恢复：上下文被挂起时按固定间隔自动重试一次（不必等用户点按钮）。
+ */
+function tryResumeThrottled(): void {
+    const now = performance.now();
+    if (now - lastResumeAttempt < RESUME_RETRY_INTERVAL_MS) {
+        return;
+    }
+    lastResumeAttempt = now;
+    void ensureAudioRunning();
+}
+
+/**
+ * 「重试音频」：上下文被挂起就再 resume 一次；已关闭则用现有流重建一个上下文。
+ *
+ * 关闭后的上下文再 `resume()` 会抛 `InvalidStateError`，只能重建——否则电平 读数会永久停在 0。
+ */
+async function retryAudio(): Promise<void> {
+    const audioContext = context;
+    if (audioContext === null) {
+        return;
+    }
+    if (readAudioContextState(audioContext) === 'closed') {
+        if (stream === null) {
+            return;
+        }
+        const fresh = new AudioContext();
+        context = fresh;
+        const node = fresh.createAnalyser();
+        node.fftSize = 2048;
+        fresh.createMediaStreamSource(stream).connect(node);
+        analyser = node;
+    }
+    lastResumeAttempt = 0;
+    await ensureAudioRunning();
+}
+
+/**
+ * 失败态的「重试」：清掉拒绝记忆并只再走一遍申请流程（不循环、不连弹系统框）。
+ */
+async function retryPermission(): Promise<void> {
+    micGuard.forget();
+    failure.value = null;
+    releaseMic();
+    transition(RecordPhaseEvent.retry);
+    await setupMic();
+}
+
+/**
+ * 进入失败相位并上报分类（父级据此调整「录制」入口的可用性与提示）。
+ *
+ * @param reason - 失败分类。
+ * @param event - 相位事件。
+ */
+function enterFailure(reason: MediaFailure, event: RecordPhaseEvent): void {
+    failure.value = reason;
+    if (transition(event) !== null) {
+        emit('failed', reason);
     }
 }
 
@@ -241,12 +436,14 @@ async function setupMic(): Promise<void> {
  * 相位迁移（非法迁移保持原相位，见 record-model）。
  *
  * @param event - 相位事件。
+ * @returns 迁移后的相位；非法迁移时为 null（相位不变）。
  */
-function transition(event: RecordPhaseEvent): void {
+function transition(event: RecordPhaseEvent): RecordPhase | null {
     const next = nextRecordPhase(phase.value, event);
     if (next !== null) {
         phase.value = next;
     }
+    return next;
 }
 
 /**
@@ -257,16 +454,24 @@ function tickLevels(): void {
     if (analyserNode === null) {
         return;
     }
+    const audioContext = context;
+    const suspended = audioContext !== null && readAudioContextState(audioContext) === 'suspended';
+    if (suspended) {
+        // 上下文被挂起：analyser 只会读到全零。先尽力自动恢复，恢复不了就走提示 + 重试入口。
+        tryResumeThrottled();
+    }
     const data = new Float32Array(analyserNode.fftSize);
     analyserNode.getFloatTimeDomainData(data);
     let sum = 0;
     for (const sample of data) {
         sum += sample * sample;
     }
-    // 官方 computeRMS：sqrt(均方 / 0.55)。
-    const rms = Math.sqrt(sum / data.length / RMS_SCALING);
+    // 官方 computeRMS：sqrt(均方根 / 0.55)。与试听波形（computeWaveLevels）同一个函数，
+    // 否则低电平段会因二次开方拉开量级差（同一段录音录制中像直线、试听里却有波形）。
+    const rms = rmsLevelFromSquares(sum, data.length);
     level.value = rms;
-    if (phase.value === RecordPhase.recording) {
+    if (phase.value === RecordPhase.recording && !suspended) {
+        // 挂起期的读数全是零，攒进波形只会画出一条假直线，不入波形。
         liveLevels.value = [...liveLevels.value, rms];
         // 官方无最长录制上限，计时钟面随录制走动。
         clockLabel.value = formatDuration((performance.now() - recordingStartedAt) / 1000);
@@ -629,7 +834,12 @@ function recordIconUrl(name: string): string {
                                 <path :d="wavePath" />
                             </g>
                         </svg>
-                        <span v-else class="record-wave__hint">{{ hint }}</span>
+                        <span
+                            v-else
+                            class="record-wave__hint"
+                            :class="{'record-wave__hint--failure': isFailure}"
+                            >{{ hint }}</span
+                        >
                         <!-- 试听步裁剪层：选区外压暗、选区框与左右拖拽手柄（master audio-trimmer） -->
                         <div
                             v-if="phase === RecordPhase.review"
@@ -700,6 +910,22 @@ function recordIconUrl(name: string): string {
                         </div>
                     </div>
                 </div>
+                <!-- 音频上下文故障：上下文没跑起来时电平不可信，给提示 + 重试入口 -->
+                <div
+                    v-if="audioFault !== null"
+                    class="record-audio-fault"
+                    data-testid="record-audio-fault"
+                >
+                    <span class="record-audio-fault__text">{{ audioFaultHint }}</span>
+                    <button
+                        type="button"
+                        class="btn btn--secondary record-audio-fault__retry"
+                        data-testid="record-retry-audio"
+                        @click="retryAudio"
+                    >
+                        {{ t('sound.record.retryAudio') }}
+                    </button>
+                </div>
                 <!-- 时间标签：选区起止（0.0s 形式，i18n 模板） -->
                 <div v-if="phase === RecordPhase.review" class="record-trim-times">
                     <span class="record-trim-times__value">{{ startLabel }}</span>
@@ -707,13 +933,25 @@ function recordIconUrl(name: string): string {
                 </div>
                 <!-- 主按钮区：录制圆形红钮（录制中变停止）/ 试听播放紫钮 + 计时 -->
                 <div class="record-main">
+                    <!-- 失败态：给「重试」入口（只再申请一次，不循环、不连弹系统框） -->
                     <button
-                        v-if="phase !== RecordPhase.review"
+                        v-if="isFailure"
+                        type="button"
+                        class="btn btn--primary record-retry"
+                        data-testid="record-retry"
+                        @click="retryPermission"
+                    >
+                        {{ t('sound.record.retry') }}
+                    </button>
+                    <button
+                        v-else-if="phase !== RecordPhase.review"
                         type="button"
                         class="record-main__button"
                         :disabled="phase !== RecordPhase.ready && phase !== RecordPhase.recording"
                         :title="
-                            phase === RecordPhase.denied ? t('sound.record.unavailable') : undefined
+                            phase === RecordPhase.requesting
+                                ? t('sound.record.unavailable')
+                                : undefined
                         "
                         @click="toggleRecording"
                     >
@@ -850,6 +1088,13 @@ function recordIconUrl(name: string): string {
     color: var(--t-text-primary-transparent);
     font-size: 0.95rem;
     font-weight: 500;
+}
+
+/* 失败态提示：可操作指引较长，需要在波形区内换行居中。 */
+.record-wave__hint--failure {
+    max-width: 90%;
+    line-height: 1.5;
+    text-align: center;
 }
 
 /* 裁剪层：盖在波形上（内边距内对齐），只让手柄接管指针。
@@ -1001,6 +1246,35 @@ function recordIconUrl(name: string): string {
     color: var(--t-looks-secondary);
     font-size: 0.95rem;
     font-weight: 500;
+}
+
+/* 失败态的「重试」按钮：与主按钮同列居中。 */
+.record-retry {
+    margin-top: var(--t-space-sm);
+}
+
+/* 音频上下文故障条：提示 + 「重试音频」入口，避免电平读数停在恒 0 而无出口。 */
+.record-audio-fault {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--t-space-sm);
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--t-ui-black-transparent);
+    border-radius: 5px;
+    background: var(--t-ui-black-transparent-10);
+}
+
+.record-audio-fault__text {
+    color: var(--t-text-primary);
+    font-size: 0.9rem;
+    font-weight: 500;
+    line-height: 1.4;
+}
+
+.record-audio-fault__retry {
+    flex: none;
+    white-space: nowrap;
 }
 
 /* 录制计时：挂在主按钮右侧（master 弹窗本体的计时位）。 */

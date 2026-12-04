@@ -129,6 +129,10 @@ export interface CoreExports {
      */
     tesslo_mouse(x: number, y: number, down: number): number;
     /**
+     * 注入麦克风响度（0–100；-1 表示未接线）。
+     */
+    tesslo_set_loudness?(value: number): number;
+    /**
      * 登记造型尺寸（物理像素）。
      */
     tesslo_set_costume_size(pointer: number, length: number, width: number, height: number): number;
@@ -1578,6 +1582,20 @@ export class CoreSession {
      */
     setMouse(x: number, y: number, down: boolean): void {
         this.exports.tesslo_mouse(x, y, down ? 1 : 0);
+    }
+
+    /**
+     * 注入麦克风响度（0–100；-1 表示未接线）。
+     *
+     * 旧版 wasm 没有这个导出：静默跳过，核心侧保持 -1（未接线）。
+     *
+     * @param value - 响度读数。
+     */
+    setLoudness(value: number): void {
+        if (typeof this.exports.tesslo_set_loudness !== 'function') {
+            return;
+        }
+        this.exports.tesslo_set_loudness(value);
     }
 
     /**
