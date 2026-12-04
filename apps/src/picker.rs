@@ -604,45 +604,51 @@ fn blocking_save_file(default_name: &str, prompt: &str) -> Result<String, Picker
 
 /// 选择目录（Tauri 命令；鸿蒙目标直接返回不支持）。
 ///
+/// 鸿蒙侧 SDK 虽有 `DocumentSelectMode.FOLDER`（自 API 11），但系统选择器只给
+/// URI，SDK 没有 URI→路径的反向接口（`fileUri` 只有 `getUriFromPath`），
+/// 而作品库的「打开已有目录 / 自定义目录」需要真实路径，URI 无法直接使用，
+/// 因此该能力在鸿蒙上仍按不支持处理（前端提示保持既有口径）。
+///
 /// @param prompt - 提示语。
 /// @returns 选定目录的绝对路径。
 #[tauri::command]
 pub async fn pick_dir(prompt: String) -> Result<String, String> {
-    #[cfg(target_env = "ohos")]
-    {
+    if cfg!(target_env = "ohos") {
         let _ = prompt;
         return Err("[E_UNSUPPORTED] 当前平台不支持目录选择器".to_string());
     }
-    #[cfg(not(target_env = "ohos"))]
-    {
-        tauri::async_runtime::spawn_blocking(move || {
-            blocking_pick_dir(&prompt).map_err(|error| error.to_text())
-        })
-        .await
-        .map_err(|error| format!("[{CODE_PICKER_FAILED}] 对话框后台任务失败：{error}"))?
-    }
+    tauri::async_runtime::spawn_blocking(move || {
+        blocking_pick_dir(&prompt).map_err(|error| error.to_text())
+    })
+    .await
+    .map_err(|error| format!("[{CODE_PICKER_FAILED}] 对话框后台任务失败：{error}"))?
 }
 
-/// 选择保存位置（Tauri 命令；鸿蒙目标直接返回不支持）。
+/// 选择保存位置（Tauri 命令）。
+///
+/// 桌面：系统保存对话框，返回目标文件的绝对路径。
+/// 鸿蒙：经 ArkTS 文件桥拉起系统保存界面，返回**保存目标令牌**（`ohos-save://`
+/// 前缀）；系统选择器只给 URI，宿主侧没有路径，实际落盘由 `project_export_commit`
+/// 持令牌经桥写入。鸿蒙的系统保存界面自带提示语，传入的 `prompt` 不参与。
 ///
 /// @param default_name - 默认文件名（不含路径分隔符与控制字符）。
 /// @param prompt - 提示语。
-/// @returns 目标文件的绝对路径。
+/// @returns 目标文件的绝对路径（桌面）或保存目标令牌（鸿蒙）。
 #[tauri::command]
 pub async fn save_file(default_name: String, prompt: String) -> Result<String, String> {
-    #[cfg(target_env = "ohos")]
-    {
-        let _ = (default_name, prompt);
-        return Err("[E_UNSUPPORTED] 当前平台不支持保存对话框".to_string());
-    }
-    #[cfg(not(target_env = "ohos"))]
-    {
-        tauri::async_runtime::spawn_blocking(move || {
-            blocking_save_file(&default_name, &prompt).map_err(|error| error.to_text())
+    if cfg!(target_env = "ohos") {
+        let name = validate_default_name(&default_name).map_err(|error| error.to_text())?;
+        return tauri::async_runtime::spawn_blocking(move || {
+            crate::file_bridge::pick_save_target(&name).map(|target| target.token)
         })
         .await
-        .map_err(|error| format!("[{CODE_PICKER_FAILED}] 对话框后台任务失败：{error}"))?
+        .map_err(|error| format!("[{CODE_PICKER_FAILED}] 保存框后台任务失败：{error}"))?;
     }
+    tauri::async_runtime::spawn_blocking(move || {
+        blocking_save_file(&default_name, &prompt).map_err(|error| error.to_text())
+    })
+    .await
+    .map_err(|error| format!("[{CODE_PICKER_FAILED}] 对话框后台任务失败：{error}"))?
 }
 
 #[cfg(test)]

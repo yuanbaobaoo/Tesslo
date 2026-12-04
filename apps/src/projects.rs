@@ -6,7 +6,7 @@
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use std::collections::HashMap;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
@@ -26,6 +26,9 @@ const DOWNLOAD_FALLBACK_NAME: &str = "tesslo.wav";
 /// 单块导出的最大解码字节数（与 master `EXPORT_CHUNK_BYTES` 同值）。3 的倍数
 /// 保证相邻块的 base64 拼接无填充错位；分块写让内存占用与导出物大小解耦。
 const EXPORT_CHUNK_BYTES: usize = 3 * 1024 * 1024;
+
+/// 经文件桥落盘时的单块字节数：桥协议走 base64 文本行，块太大时单行过长。
+const BRIDGE_CHUNK_BYTES: usize = 256 * 1024;
 
 /// 导出文件名的 UTF-8 字节上限：文件系统单成员上限 255 字节，留路径拼接余量。
 const EXPORT_NAME_MAX_BYTES: usize = 240;
@@ -411,11 +414,14 @@ pub fn project_export_chunk(
 /// 框已确认过），跨卷 rename（EXDEV）回退为复制 + 删除临时文件。
 /// 提交成功后清理句柄；句柄不存在返回 `E_INVALID`。
 ///
+/// `target_path` 两种形态：桌面是系统保存框选定的绝对路径；鸿蒙是保存目标令牌
+/// （`ohos-save://` 前缀，系统选择器只给 URI，宿主拿不到路径）。
+///
 /// @param app - 应用句柄。
 /// @param handle - 导出句柄。
 /// @param file_name - 前端建议文件名（宿主侧兜底清洗一次；仅默认目录分支用）。
-/// @param target_path - 系统保存框选定的目标文件绝对路径（可选）。
-/// @returns 最终落盘的绝对路径。
+/// @param target_path - 系统保存框选定的目标文件绝对路径或保存目标令牌（可选）。
+/// @returns 最终落盘位置的标识（桌面为绝对路径，鸿蒙为 URI）。
 #[tauri::command]
 pub fn project_export_commit(
     app: AppHandle,
@@ -430,13 +436,73 @@ pub fn project_export_commit(
         .ok_or_else(|| format!("[E_INVALID] 导出会话不存在或已结束：{handle}"))?;
     match target_path {
         Some(raw) if !raw.trim().is_empty() => {
-            commit_session_to_target(Path::new(raw.trim()), session)
+            // 鸿蒙：保存目标令牌走文件桥落盘（URI 由 ArkTS 侧写入）。
+            match crate::file_bridge::save_target_token(&raw) {
+                Some(_) => commit_session_to_bridge(
+                    raw.trim(),
+                    session,
+                    crate::file_bridge::write_save_chunk,
+                    crate::file_bridge::close_save_target,
+                    crate::file_bridge::abort_save_target,
+                ),
+                None => commit_session_to_target(Path::new(raw.trim()), session),
+            }
         }
         _ => {
             let exports_dir = project_root(&app)?.join("exports");
             commit_session(&exports_dir, session, &file_name)
         }
     }
+}
+
+/// 经文件桥把会话临时文件写到用户选定位置（鸿蒙）。
+///
+/// 鸿蒙的系统选择器只给 URI，宿主拿不到路径；桥在 ArkTS 侧用 `fs.openSync(uri)`
+/// 写入。这里按块读临时文件、经桥送字节，收尾后删临时文件。任一步失败都放弃
+/// 目标（关句柄、清理空文件）并删临时文件，原始错误上抛。
+///
+/// @param target - 保存目标令牌（含 `ohos-save://` 前缀）。
+/// @param session - 导出会话。
+/// @param write_chunk - 写块回调（入参为令牌主体，不含前缀）。
+/// @param close_target - 收尾回调（入参为令牌主体）。
+/// @param abort_target - 放弃回调（入参为令牌主体）。
+/// @returns 落盘位置标识（URI）。
+fn commit_session_to_bridge(
+    target: &str,
+    session: ExportSession,
+    mut write_chunk: impl FnMut(&str, &[u8]) -> Result<u64, String>,
+    mut close_target: impl FnMut(&str) -> Result<String, String>,
+    mut abort_target: impl FnMut(&str) -> Result<(), String>,
+) -> Result<String, String> {
+    // 桥侧只认令牌主体（前缀是宿主内部的形态标记）。
+    let id = crate::file_bridge::save_target_token(target)
+        .ok_or_else(|| format!("[E_INVALID] 保存目标令牌非法：{target}"))?;
+    let mut file = std::fs::File::open(&session.path)
+        .map_err(|error| format!("[E_IO] 打开导出临时文件失败：{error}"))?;
+    let mut buffer = vec![0u8; BRIDGE_CHUNK_BYTES];
+    loop {
+        let read = file
+            .read(&mut buffer)
+            .map_err(|error| format!("[E_IO] 读取导出临时文件失败：{error}"))?;
+        if read == 0 {
+            break;
+        }
+        if let Err(error) = write_chunk(id, &buffer[..read]) {
+            let _ = abort_target(id);
+            let _ = std::fs::remove_file(&session.path);
+            return Err(error);
+        }
+    }
+    let location = match close_target(id) {
+        Ok(location) => location,
+        Err(error) => {
+            let _ = abort_target(id);
+            let _ = std::fs::remove_file(&session.path);
+            return Err(error);
+        }
+    };
+    let _ = std::fs::remove_file(&session.path);
+    Ok(location)
 }
 
 /// 丢弃导出会话：删除宿主侧临时文件并清理句柄。
@@ -902,8 +968,9 @@ pub fn project_file_stat(app: AppHandle, id: String) -> Result<ProjectFileStat, 
 #[cfg(test)]
 mod export_tests {
     use super::{
-        append_chunk, commit_session, commit_session_to_target, commit_with_fallback, decode_chunk,
-        discard_session, sanitize_file_name, ExportSession, EXPORT_CHUNK_BYTES,
+        append_chunk, commit_session, commit_session_to_bridge, commit_session_to_target,
+        commit_with_fallback, decode_chunk, discard_session, sanitize_file_name, ExportSession,
+        EXPORT_CHUNK_BYTES,
     };
     use base64::engine::general_purpose::STANDARD;
     use base64::Engine;
@@ -973,6 +1040,57 @@ mod export_tests {
             sanitize_file_name(&with_ext),
             format!("{}.wav", "a".repeat(236))
         );
+    }
+
+    #[test]
+    fn bridge_commit_passes_bare_token_id_and_streams_bytes() {
+        // 回归：宿主内部形态是「ohos-save://<id>」，桥侧只认 <id>。
+        // 写块 / 收尾回调收到的必须是裸 id，不能是带前缀的整串。
+        let dir = temp_dir("bridge");
+        let path = dir.join("session.part");
+        std::fs::write(&path, b"hello").expect("写会话临时文件失败");
+        let session = ExportSession { path, written: 0 };
+        let mut written_ids: Vec<String> = Vec::new();
+        let mut written_bytes: Vec<u8> = Vec::new();
+        let mut closed_ids: Vec<String> = Vec::new();
+        let location = commit_session_to_bridge(
+            "ohos-save://S1",
+            session,
+            |id: &str, bytes: &[u8]| {
+                written_ids.push(id.to_string());
+                written_bytes.extend_from_slice(bytes);
+                Ok(written_bytes.len() as u64)
+            },
+            |id: &str| {
+                closed_ids.push(id.to_string());
+                Ok("file://docs/a.tess".to_string())
+            },
+            |_id: &str| Ok(()),
+        )
+        .expect("落盘");
+        assert_eq!(location, "file://docs/a.tess");
+        assert_eq!(written_ids, vec!["S1".to_string()]);
+        assert_eq!(closed_ids, vec!["S1".to_string()]);
+        assert_eq!(written_bytes, b"hello".to_vec());
+        // 临时文件在落盘后被清理。
+        assert!(!dir.join("session.part").exists());
+    }
+
+    #[test]
+    fn bridge_commit_rejects_malformed_token() {
+        let dir = temp_dir("bridge-bad");
+        let path = dir.join("session.part");
+        std::fs::write(&path, b"hello").expect("写会话临时文件失败");
+        let session = ExportSession { path, written: 0 };
+        let error = commit_session_to_bridge(
+            "ohos-save://",
+            session,
+            |_id: &str, _bytes: &[u8]| Ok(0),
+            |_id: &str| Ok(String::new()),
+            |_id: &str| Ok(()),
+        )
+        .expect_err("非法令牌");
+        assert!(error.starts_with("[E_INVALID]"), "{error}");
     }
 
     #[test]

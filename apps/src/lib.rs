@@ -1,7 +1,7 @@
 //! Tesslo 桌面 / 鸿蒙壳：窗口、WebView 与宿主命令。
 //!
 //! 业务逻辑在 Rust 核心与 Vue UI；本 crate 只提供壳与宿主能力入口。
-//! 宿主命令的边界见 `docs/plans/P3-engine.md`（ADR-012）：页面内 tick 走
+//! 宿主命令的边界见 `docs/architecture-engine.md`（ADR-012）：页面内 tick 走
 //! wasm，命令只承载低频的文件、素材与生命周期操作。
 
 use std::sync::Mutex;
@@ -13,7 +13,9 @@ use tauri::{Manager, State};
 use tesslo_core::host::link::{BleAdapter, FakeAdapter, OhosBleAdapter, Peripheral};
 
 mod external;
+mod file_bridge;
 mod git;
+mod permission;
 mod picker;
 mod prefs;
 mod projects;
@@ -64,7 +66,11 @@ impl DesktopBle {
 }
 
 impl BleAdapter for DesktopBle {
-    fn scan(&mut self, name: Option<&str>, name_prefix: Option<&str>) -> Vec<Peripheral> {
+    fn scan(
+        &mut self,
+        name: Option<&str>,
+        name_prefix: Option<&str>,
+    ) -> Result<Vec<Peripheral>, String> {
         match self {
             Self::Ohos(adapter) => adapter.scan(name, name_prefix),
             Self::Fake(adapter) => adapter.scan(name, name_prefix),
@@ -145,6 +151,8 @@ fn link_connect(
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // 运行时会在 build 阶段取走 tauri::ohos::APP，必须先克隆一份给宿主命令用。
+        .manage(permission::OhosAppSlot::capture())
         .setup(|app| {
             app.manage(LinkState(Mutex::new(
                 tesslo_core::host::link::Session::new(DesktopBle::platform()),
@@ -160,6 +168,7 @@ pub fn run() {
             picker::pick_dir,
             picker::save_file,
             external::open_external,
+            permission::device_permission_request,
             projects::storage_root,
             projects::project_list,
             projects::project_create,

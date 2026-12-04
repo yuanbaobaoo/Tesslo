@@ -5,6 +5,7 @@ import window from '@ohos.window';
 import { deviceInfo } from '@kit.BasicServicesKit';
 
 import { startTessloBleBridge, stopTessloBleBridge } from '../ble/BleTcpBridge';
+import { startTessloFileBridge, stopTessloFileBridge } from '../file/FileBridge';
 
 export default class EntryAbility extends RustAbility {
   // change to dynamic library name
@@ -21,9 +22,16 @@ export default class EntryAbility extends RustAbility {
     } catch (error) {
       console.error(`[ble] bridge start failed: ${String(error)}`);
     }
+    // 文件桥：给 Rust 宿主提供系统保存位置选择与按 URI 落盘（20114）。
+    try {
+      await startTessloFileBridge(20114, this.context);
+    } catch (error) {
+      console.error(`[file] bridge start failed: ${String(error)}`);
+    }
   }
 
   async onDestroy(): Promise<void> {
+    await stopTessloFileBridge();
     await stopTessloBleBridge();
     super.onDestroy();
   }

@@ -21,6 +21,11 @@ const SCAN_REPORT_INTERVAL_MS: number = 500;
 // 蓝牙扫描/连接所需的最小权限集合
 const BLUETOOTH_PERMISSIONS: Array<Permissions> = ['ohos.permission.ACCESS_BLUETOOTH'];
 
+/** PermissionStatus.GRANTED：已授权。 */
+const PERMISSION_STATUS_GRANTED: number = 0;
+/** PermissionStatus.NOT_DETERMINED：已声明但尚未询问过用户（本次可以弹框）。 */
+const PERMISSION_STATUS_NOT_DETERMINED: number = 1;
+
 // GATT 特征属性位（Bluetooth Core Spec 位定义，原样上报给 C# 侧做能力判断）
 const PROPERTY_READ: number = 1 << 1; // 0x02
 const PROPERTY_WRITE_NO_RESPONSE: number = 1 << 2; // 0x04
@@ -128,22 +133,47 @@ let bridgeServer: socket.TCPSocketServer | null = null;
 const bridgeClients: Set<socket.TCPSocketConnection> = new Set();
 
 /**
- * 首次扫描/连接前向用户申请蓝牙权限；授权结果缓存，重复调用不重复弹窗。
+ * 首次扫描/连接前检查并申请蓝牙权限；授权结果缓存，重复调用不重复弹窗。
+ *
+ * 口径对齐 vendor helper 的 permission.ets：先同步读自身权限状态，
+ *   - GRANTED：直接放行，不弹框；
+ *   - NOT_DETERMINED（已声明但尚未询问）：本次才 requestPermissionsFromUser 弹框；
+ *   - DENIED / INVALID / RESTRICTED：本次不弹框，直接按拒绝处理（需去系统设置手动开启）。
+ * 这样「拒绝后再次扫描不重复弹框」由状态判定保证，不再依赖 OS 的弹框节流行为。
+ *
  * @param context 用于弹权限框的 UIAbility 上下文
  * @returns 用户是否授权
  */
 async function ensureBlePermission(context: common.UIAbilityContext): Promise<boolean> {
   if (blePermissionGranted) return true;
   try {
-    const result = await abilityAccessCtrl.createAtManager()
-      .requestPermissionsFromUser(context, BLUETOOTH_PERMISSIONS);
-    const granted = result.authResults.every(status => status === 0);
-    if (granted) {
-      blePermissionGranted = true;
-    } else {
-      log('bluetooth permission denied by user');
+    const atManager = abilityAccessCtrl.createAtManager();
+    let needPrompt: boolean = false;
+    for (const permission of BLUETOOTH_PERMISSIONS) {
+      const status: number = atManager.getSelfPermissionStatus(permission);
+      if (status === PERMISSION_STATUS_GRANTED) {
+        continue;
+      }
+      if (status !== PERMISSION_STATUS_NOT_DETERMINED) {
+        // 已拒绝 / 无效 / 受限：本次不弹框，直接拒绝。
+        log('bluetooth permission denied by user');
+        return false;
+      }
+      needPrompt = true;
     }
-    return granted;
+    if (needPrompt) {
+      const result = await atManager.requestPermissionsFromUser(context, BLUETOOTH_PERMISSIONS);
+      // 空数组按未授权处理：[].every(...) 会返回 true，是陷阱。
+      const authResults: number[] = result.authResults ?? [];
+      const granted: boolean = authResults.length > 0 &&
+        authResults.every((status: number) => status === PERMISSION_STATUS_GRANTED);
+      if (!granted) {
+        log('bluetooth permission denied by user');
+        return false;
+      }
+    }
+    blePermissionGranted = true;
+    return true;
   } catch (error) {
     log(`bluetooth permission request failed: ${(error as BusinessError).message ?? error}`);
     return false;
