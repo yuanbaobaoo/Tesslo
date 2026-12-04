@@ -50,6 +50,10 @@ const ASK_SB3 = join(FIXTURE_DIR, 'ask.sb3');
 const CUSTOM_BLOCKS_SB3 = join(FIXTURE_DIR, 'custom-blocks.sb3');
 // 语言存储键（与 apps/ui/src/editor/preferences.ts 的 LOCALE_STORAGE_KEY 同值）。
 const LOCALE_STORAGE_KEY = 'tesslo.locale';
+// 设备面板记住「权限被拒」的偏好键（与 device-panel-model.ts 的同名常量同值）。
+const DEVICE_PERMISSION_DENIED_KEY = 'tesslo.link.permission-denied';
+// 录制弹窗记住「麦克风权限被拒」的偏好键（与 record-model.ts 的同名常量同值）。
+const MIC_PERMISSION_DENIED_KEY = 'tesslo.mic.permission-denied';
 const LOCALE_ZH = 'zh-cn';
 const LOCALE_EN = 'en';
 const CHROME_CANDIDATES = [
@@ -2668,6 +2672,252 @@ async function captureSoundRecordSaved(ctx) {
 }
 
 /**
+ * 清掉录制弹窗记住的「麦克风权限被拒」偏好（拒绝态会写它，否则污染下一个状态）。
+ *
+ * @param {Record<string, Function | unknown[]>} ctx - 截图上下文。
+ * @returns {Promise<void>} 完成。
+ */
+async function resetMicPrefs(ctx) {
+    await ctx.evalJs(`(() => {
+        localStorage.removeItem(${JSON.stringify(MIC_PERMISSION_DENIED_KEY)});
+        const mock = window.__TESSLO_MOCK__;
+        if (mock !== undefined && typeof mock.setPrefs === 'function') {
+            mock.setPrefs(null);
+        }
+        return true;
+    })()`);
+}
+
+/**
+ * 统计宿主收到的 device_permission_request 次数（麦克风授权次数断言用）。
+ *
+ * @param {Record<string, Function | unknown[]>} ctx - 截图上下文。
+ * @returns {Promise<number>} 申请次数。
+ */
+async function permissionRequestCount(ctx) {
+    return await ctx.evalJs(`(() => {
+        const mock = window.__TESSLO_MOCK__;
+        if (mock === undefined) return -1;
+        return mock.calls().filter(item => item.command === 'device_permission_request').length;
+    })()`);
+}
+
+/**
+ * 统计页面调 getUserMedia 的次数（未授权不得开流：避免把权限态钉成 denied）。
+ *
+ * @param {Record<string, Function | unknown[]>} ctx - 截图上下文。
+ * @returns {Promise<number>} 调用次数。
+ */
+async function getUserMediaCount(ctx) {
+    return await ctx.evalJs(`(() => {
+        const counter = window.__TESSLO_MIC_CALLS__;
+        return typeof counter === 'number' ? counter : -1;
+    })()`);
+}
+
+/**
+ * 给页面的 getUserMedia 装计数（不改行为，只统计调用次数）。
+ *
+ * @param {Record<string, Function | unknown[]>} ctx - 截图上下文。
+ * @returns {Promise<void>} 完成。
+ */
+async function instrumentGetUserMedia(ctx) {
+    const ok = await ctx.evalJs(`(() => {
+        const media = navigator.mediaDevices;
+        if (media === undefined || typeof media.getUserMedia !== 'function') return false;
+        window.__TESSLO_MIC_CALLS__ = 0;
+        const original = media.getUserMedia.bind(media);
+        media.getUserMedia = (...args) => {
+            window.__TESSLO_MIC_CALLS__ += 1;
+            return original(...args);
+        };
+        return true;
+    })()`);
+    if (ok !== true) {
+        throw new Error('无法给 getUserMedia 装计数（页面没有 mediaDevices）');
+    }
+}
+
+/**
+ * 打开录制弹窗（不等待就绪：失败态也要能打开）。
+ *
+ * @param {Record<string, Function | unknown[]>} ctx - 截图上下文。
+ * @returns {Promise<void>} 弹窗已开。
+ */
+async function openRecordDialog(ctx) {
+    const phase = await ctx.evalJs(
+        `document.querySelector('.record-dialog')?.getAttribute('data-record-phase') ?? ''`
+    );
+    if (phase !== '') {
+        return;
+    }
+    await ctx.click('.asset-selector__add-main');
+    await ctx.waitFor(
+        `document.querySelector('.asset-selector__add-menu') !== null`,
+        '添加声音菜单',
+        6000
+    );
+    await ctx.clickText('.asset-selector__add-menu', '录制');
+    await ctx.waitFor(
+        `document.querySelector('.record-dialog') !== null`,
+        '录制弹窗',
+        STATE_TIMEOUT_MS
+    );
+}
+
+/**
+ * 关闭录制弹窗。
+ *
+ * @param {Record<string, Function | unknown[]>} ctx - 截图上下文。
+ * @returns {Promise<void>} 弹窗关闭。
+ */
+async function closeRecordDialog(ctx) {
+    await ctx.click('.record-dialog .dialog__close');
+    await ctx.waitFor(`document.querySelector('.record-dialog') === null`, '录制弹窗关闭');
+    await ctx.sleep(200);
+}
+
+/**
+ * 状态 176：录制弹窗权限拒绝态（未授权不碰 getUserMedia，重开不再自动申请）。
+ *
+ * @param {Record<string, Function | unknown[]>} ctx - 截图上下文。
+ * @returns {Promise<void>} 完成。
+ */
+async function captureSoundRecordDenied(ctx) {
+    await ensureLocale(ctx, LOCALE_ZH);
+    await resetViewport(ctx);
+    // 拒绝态会写「麦克风权限被拒」偏好：先清掉，避免污染本状态的申请行为。
+    await resetMicPrefs(ctx);
+    await resetMockLibrary(ctx);
+    await openSampleFromLibrary(ctx);
+    await enterSoundEditor(ctx);
+    await instrumentGetUserMedia(ctx);
+    ctx.note('mock 钩子：setPermissionError(E_NO_AUTH) 模拟系统权限被拒');
+    await ctx.evalJs(`(() => {
+        const mock = window.__TESSLO_MOCK__;
+        if (mock === undefined) return false;
+        mock.setPermissionError('E_NO_AUTH');
+        return true;
+    })()`);
+    await openRecordDialog(ctx);
+    await ctx.waitFor(
+        `document.querySelector('.record-dialog')?.getAttribute('data-record-phase') === 'denied'`,
+        '麦克风权限拒绝态',
+        STATE_TIMEOUT_MS
+    );
+    const hint = await ctx.textOf('.record-wave__hint');
+    ctx.assert(hint.includes('未获得麦克风权限'), `拒绝态提示应说明权限原因，实际「${hint}」`);
+    ctx.assert(hint.includes('系统设置'), `拒绝态提示应给出可操作指引，实际「${hint}」`);
+    const retry = await ctx.textOf('[data-testid="record-retry"]');
+    ctx.assert(retry.trim() === '重试', `失败态应有「重试」入口，实际「${retry}」`);
+    const requests = await permissionRequestCount(ctx);
+    ctx.assert(requests === 1, `应只申请一次系统权限，实际 ${requests} 次`);
+    // 未授权不得调用 getUserMedia：否则 Chromium 权限态会被永久钉成 denied。
+    const mediaCalls = await getUserMediaCount(ctx);
+    ctx.assert(mediaCalls === 0, `未授权不应调用 getUserMedia，实际 ${mediaCalls} 次`);
+    await capturePaintDual(ctx, '176-sound-record-denied');
+    await closeRecordDialog(ctx);
+    ctx.note('重开弹窗：记住的权限拒绝不应再次触发系统授权申请');
+    await openRecordDialog(ctx);
+    const requestsAfter = await permissionRequestCount(ctx);
+    ctx.assert(requestsAfter === requests, `重开不应再次申请权限，实际 ${requestsAfter} 次`);
+    const phaseAgain = await ctx.evalJs(
+        `document.querySelector('.record-dialog')?.getAttribute('data-record-phase') ?? ''`
+    );
+    ctx.assert(phaseAgain === 'denied', `重开应仍是拒绝态，实际「${phaseAgain}」`);
+    await closeRecordDialog(ctx);
+    await resetMicPrefs(ctx);
+}
+
+/**
+ * 状态 177：录制弹窗宿主通信异常态（可重试的失败）。
+ *
+ * @param {Record<string, Function | unknown[]>} ctx - 截图上下文。
+ * @returns {Promise<void>} 完成。
+ */
+async function captureSoundRecordError(ctx) {
+    await ensureLocale(ctx, LOCALE_ZH);
+    await resetViewport(ctx);
+    // 拒绝态会写「麦克风权限被拒」偏好：先清掉，避免污染本状态的申请行为。
+    await resetMicPrefs(ctx);
+    await resetMockLibrary(ctx);
+    await openSampleFromLibrary(ctx);
+    await enterSoundEditor(ctx);
+    await instrumentGetUserMedia(ctx);
+    ctx.note('mock 钩子：setPermissionError(E_IO) 模拟宿主通道故障');
+    await ctx.evalJs(`(() => {
+        const mock = window.__TESSLO_MOCK__;
+        if (mock === undefined) return false;
+        mock.setPermissionError('E_IO');
+        return true;
+    })()`);
+    await openRecordDialog(ctx);
+    await ctx.waitFor(
+        `document.querySelector('.record-dialog')?.getAttribute('data-record-phase') === 'error'`,
+        '宿主通信异常态',
+        STATE_TIMEOUT_MS
+    );
+    const hint = await ctx.textOf('.record-wave__hint');
+    ctx.assert(hint.includes('权限服务'), `异常态提示应说明是系统通信问题，实际「${hint}」`);
+    const retry = await ctx.textOf('[data-testid="record-retry"]');
+    ctx.assert(retry.trim() === '重试', `失败态应有「重试」入口，实际「${retry}」`);
+    const mediaCalls = await getUserMediaCount(ctx);
+    ctx.assert(mediaCalls === 0, `宿主失败时不应调用 getUserMedia，实际 ${mediaCalls} 次`);
+    await capturePaintDual(ctx, '177-sound-record-error');
+    await closeRecordDialog(ctx);
+    await resetMicPrefs(ctx);
+}
+
+/**
+ * 状态 178：录制弹窗环境不支持态（重试时发现没有采集 API）。
+ *
+ * @param {Record<string, Function | unknown[]>} ctx - 截图上下文。
+ * @returns {Promise<void>} 完成。
+ */
+async function captureSoundRecordUnsupported(ctx) {
+    await ensureLocale(ctx, LOCALE_ZH);
+    await resetViewport(ctx);
+    // 拒绝态会写「麦克风权限被拒」偏好：先清掉，避免污染本状态的申请行为。
+    await resetMicPrefs(ctx);
+    await resetMockLibrary(ctx);
+    await openSampleFromLibrary(ctx);
+    await enterSoundEditor(ctx);
+    ctx.note('mock 钩子：setPermissionError(E_NO_AUTH) 先进拒绝态，再屏蔽采集 API 重试');
+    await ctx.evalJs(`(() => {
+        const mock = window.__TESSLO_MOCK__;
+        if (mock === undefined) return false;
+        mock.setPermissionError('E_NO_AUTH');
+        return true;
+    })()`);
+    await openRecordDialog(ctx);
+    await ctx.waitFor(
+        `document.querySelector('.record-dialog')?.getAttribute('data-record-phase') === 'denied'`,
+        '麦克风权限拒绝态',
+        STATE_TIMEOUT_MS
+    );
+    // 屏蔽采集 API（模拟设备没有可用麦克风接口）：重试时进不支持态。
+    await ctx.evalJs(`(() => {
+        const media = navigator.mediaDevices;
+        if (media === undefined) return false;
+        media.getUserMedia = undefined;
+        return true;
+    })()`);
+    await ctx.click('[data-testid="record-retry"]');
+    await ctx.waitFor(
+        `document.querySelector('.record-dialog')?.getAttribute('data-record-phase') === 'unsupported'`,
+        '环境不支持态',
+        STATE_TIMEOUT_MS
+    );
+    const hint = await ctx.textOf('.record-wave__hint');
+    ctx.assert(hint.includes('不支持'), `不支持态提示应说明环境不支持，实际「${hint}」`);
+    const retry = await ctx.textOf('[data-testid="record-retry"]');
+    ctx.assert(retry.trim() === '重试', `失败态应有「重试」入口，实际「${retry}」`);
+    await capturePaintDual(ctx, '178-sound-record-unsupported');
+    await closeRecordDialog(ctx);
+    await resetMicPrefs(ctx);
+}
+
+/**
  * 确保调色板某分类下有指定文案的积木，并点击添加进工作区（master 点击即添加）。
  *
  * @param {Record<string, Function | unknown[]>} ctx - 截图上下文。
@@ -3851,6 +4101,48 @@ const STATES = [
         slug: 'paint-more-narrow',
         title: '画板窄视口「更多」菜单',
         run: capturePaintMoreNarrow
+    },
+    {
+        index: 172,
+        slug: 'device-panel',
+        title: '设备面板（扫描结果）',
+        run: captureDevicePanel
+    },
+    {
+        index: 173,
+        slug: 'device-panel-empty',
+        title: '设备面板空态',
+        run: captureDevicePanelEmpty
+    },
+    {
+        index: 174,
+        slug: 'device-panel-denied',
+        title: '设备面板权限拒绝态',
+        run: captureDevicePanelDenied
+    },
+    {
+        index: 175,
+        slug: 'device-panel-connected',
+        title: '设备面板已连接态',
+        run: captureDevicePanelConnected
+    },
+    {
+        index: 176,
+        slug: 'sound-record-denied',
+        title: '录制弹窗权限拒绝态',
+        run: captureSoundRecordDenied
+    },
+    {
+        index: 177,
+        slug: 'sound-record-error',
+        title: '录制弹窗宿主通信异常态',
+        run: captureSoundRecordError
+    },
+    {
+        index: 178,
+        slug: 'sound-record-unsupported',
+        title: '录制弹窗环境不支持态',
+        run: captureSoundRecordUnsupported
     }
 ];
 
@@ -7638,6 +7930,232 @@ async function capturePaintMoreNarrow(ctx) {
 }
 
 /**
+ * 打开设备面板（设置菜单「设备…」入口），并等面板就位。
+ *
+ * @param {Record<string, Function | unknown[]>} ctx - 截图上下文。
+ * @returns {Promise<void>} 面板就绪。
+ */
+async function openDevicePanel(ctx) {
+    await ctx.clickText('.editor-nav__actions', '设置');
+    await ctx.waitFor(`document.querySelector('.editor-nav__menu') !== null`, '设置菜单');
+    const entry = await ctx.evalJs(
+        `document.querySelector('[data-testid="device-panel-menu"]') !== null`
+    );
+    ctx.assert(entry === true, '设置菜单里没有「设备…」入口');
+    await ctx.click('[data-testid="device-panel-menu"]');
+    await ctx.waitFor(
+        `document.querySelector('[data-testid="device-panel"]') !== null`,
+        '设备面板'
+    );
+    await ctx.sleep(400);
+}
+
+/**
+ * 关闭设备面板。
+ *
+ * @param {Record<string, Function | unknown[]>} ctx - 截图上下文。
+ * @returns {Promise<void>} 面板关闭。
+ */
+async function closeDevicePanel(ctx) {
+    await ctx.click('[data-testid="device-panel"] .dialog__close');
+    await ctx.waitFor(
+        `document.querySelector('[data-testid="device-panel"]') === null`,
+        '设备面板关闭'
+    );
+    await ctx.sleep(200);
+}
+
+/**
+ * 统计宿主收到的 link_discover 次数（设备面板的扫描次数断言用）。
+ *
+ * @param {Record<string, Function | unknown[]>} ctx - 截图上下文。
+ * @returns {Promise<number>} 扫描次数。
+ */
+async function linkDiscoverCount(ctx) {
+    return await ctx.evalJs(`(() => {
+        const mock = window.__TESSLO_MOCK__;
+        if (mock === undefined) return -1;
+        return mock.calls().filter(item => item.command === 'link_discover').length;
+    })()`);
+}
+
+/**
+ * 清掉设备面板记住的「权限被拒」偏好（拒绝态会写偏好；不清理会污染下一个状态）。
+ *
+ * @param {Record<string, Function | unknown[]>} ctx - 截图上下文。
+ * @returns {Promise<void>} 完成。
+ */
+async function resetDevicePrefs(ctx) {
+    await ctx.evalJs(`(() => {
+        localStorage.removeItem(${JSON.stringify(DEVICE_PERMISSION_DENIED_KEY)});
+        const mock = window.__TESSLO_MOCK__;
+        if (mock !== undefined && typeof mock.setPrefs === 'function') {
+            mock.setPrefs(null);
+        }
+        return true;
+    })()`);
+}
+
+/**
+ * 状态 172：设备面板（打开即扫描，渲染扫描结果与重新扫描按钮）。
+ *
+ * @param {Record<string, Function | unknown[]>} ctx - 截图上下文。
+ * @returns {Promise<void>} 完成。
+ */
+async function captureDevicePanel(ctx) {
+    await ensureLocale(ctx, LOCALE_ZH);
+    await resetViewport(ctx);
+    // 拒绝态会写「权限被拒」偏好：先清掉，避免污染本状态的扫描行为。
+    await resetDevicePrefs(ctx);
+    await resetMockLibrary(ctx);
+    ctx.note('mock 钩子：setLinkDevices 造两条外设');
+    await ctx.evalJs(`(() => {
+        const mock = window.__TESSLO_MOCK__;
+        if (mock === undefined) return false;
+        mock.setLinkError(null);
+        mock.setLinkDevices([
+            {peripheralId: 'mock-ble-1', name: 'micro:bit (mock)', rssi: -42},
+            {peripheralId: 'mock-ble-2', name: 'micro:bit (mock 2)', rssi: -61}
+        ]);
+        return true;
+    })()`);
+    await openSampleFromLibrary(ctx);
+    await openDevicePanel(ctx);
+    const scans = await linkDiscoverCount(ctx);
+    ctx.assert(scans === 1, `打开面板应触发一次扫描，实际 ${scans}`);
+    const status = await ctx.textOf('[data-testid="device-status"]');
+    ctx.assert(status.includes('发现 2 个设备'), `设备面板状态文案不符，实际「${status}」`);
+    const names = await ctx.textsOf('.device-panel__name');
+    ctx.assert(names.length === 2, `设备列表应为 2 条，实际 ${names.length}`);
+    ctx.assert(
+        names.includes('micro:bit (mock)'),
+        `设备列表缺少 mock 设备：${JSON.stringify(names)}`
+    );
+    const rssi = await ctx.textsOf('.device-panel__rssi');
+    ctx.assert(
+        rssi.some(item => item.includes('-42')),
+        `信号强度缺少 -42：${JSON.stringify(rssi)}`
+    );
+    const rescan = await ctx.textOf('[data-testid="device-rescan"]');
+    ctx.assert(rescan.trim() === '重新扫描', `重扫按钮文案应为「重新扫描」，实际「${rescan}」`);
+    const connects = await ctx.textsOf('[data-testid="device-list"] .btn');
+    ctx.assert(connects.length === 2, `每个设备一个连接按钮，实际 ${connects.length}`);
+    ctx.note(`设备：${JSON.stringify(names)}；信号：${JSON.stringify(rssi)}`);
+    await ctx.capture('172-device-panel.png');
+    await closeDevicePanel(ctx);
+}
+
+/**
+ * 状态 173：设备面板空态（扫描完成但没有设备）。
+ *
+ * @param {Record<string, Function | unknown[]>} ctx - 截图上下文。
+ * @returns {Promise<void>} 完成。
+ */
+async function captureDevicePanelEmpty(ctx) {
+    await ensureLocale(ctx, LOCALE_ZH);
+    await resetViewport(ctx);
+    // 拒绝态会写「权限被拒」偏好：先清掉，避免污染本状态的扫描行为。
+    await resetDevicePrefs(ctx);
+    await resetMockLibrary(ctx);
+    ctx.note('mock 钩子：setLinkDevices 造空列表');
+    await ctx.evalJs(`(() => {
+        const mock = window.__TESSLO_MOCK__;
+        if (mock === undefined) return false;
+        mock.setLinkError(null);
+        mock.setLinkDevices([]);
+        return true;
+    })()`);
+    await openSampleFromLibrary(ctx);
+    await openDevicePanel(ctx);
+    const status = await ctx.textOf('[data-testid="device-status"]');
+    ctx.assert(status.includes('没有发现设备'), `空态文案不符，实际「${status}」`);
+    const hint = await ctx.textOf('[data-testid="device-hint"]');
+    ctx.assert(hint.includes('重新扫描'), `空态提示应引导重新扫描，实际「${hint}」`);
+    const list = await ctx.evalJs(`document.querySelector('[data-testid="device-list"]') === null`);
+    ctx.assert(list === true, '空态不应渲染设备列表');
+    await ctx.capture('173-device-panel-empty.png');
+    await closeDevicePanel(ctx);
+}
+
+/**
+ * 状态 174：设备面板权限拒绝态（含操作提示，且重开不再反复触发扫描）。
+ *
+ * @param {Record<string, Function | unknown[]>} ctx - 截图上下文。
+ * @returns {Promise<void>} 完成。
+ */
+async function captureDevicePanelDenied(ctx) {
+    await ensureLocale(ctx, LOCALE_ZH);
+    await resetViewport(ctx);
+    // 拒绝态会写「权限被拒」偏好：先清掉，避免污染本状态的扫描行为。
+    await resetDevicePrefs(ctx);
+    await resetMockLibrary(ctx);
+    ctx.note('mock 钩子：setLinkError(E_NO_AUTH) 模拟权限被拒');
+    await ctx.evalJs(`(() => {
+        const mock = window.__TESSLO_MOCK__;
+        if (mock === undefined) return false;
+        mock.setLinkError('E_NO_AUTH');
+        mock.setLinkDevices([]);
+        return true;
+    })()`);
+    await openSampleFromLibrary(ctx);
+    await openDevicePanel(ctx);
+    const status = await ctx.textOf('[data-testid="device-status"]');
+    ctx.assert(status.includes('没有蓝牙权限'), `拒绝态文案不符，实际「${status}」`);
+    const hint = await ctx.textOf('[data-testid="device-hint"]');
+    ctx.assert(hint.includes('系统设置'), `拒绝态提示应给出可操作指引，实际「${hint}」`);
+    const scans = await linkDiscoverCount(ctx);
+    ctx.assert(scans === 1, `拒绝态应只扫描一次，实际 ${scans}`);
+    await ctx.capture('174-device-panel-denied.png');
+    await closeDevicePanel(ctx);
+    ctx.note('重开面板：记住的权限拒绝不应再次触发扫描');
+    await openDevicePanel(ctx);
+    const scansAfter = await linkDiscoverCount(ctx);
+    ctx.assert(scansAfter === scans, `重开不应再次扫描，实际扫描 ${scansAfter} 次`);
+    const statusAgain = await ctx.textOf('[data-testid="device-status"]');
+    ctx.assert(statusAgain.includes('没有蓝牙权限'), `重开应仍是拒绝态，实际「${statusAgain}」`);
+    await closeDevicePanel(ctx);
+}
+
+/**
+ * 状态 175：设备面板已连接态（连接成功后按钮与提示切换）。
+ *
+ * @param {Record<string, Function | unknown[]>} ctx - 截图上下文。
+ * @returns {Promise<void>} 完成。
+ */
+async function captureDevicePanelConnected(ctx) {
+    await ensureLocale(ctx, LOCALE_ZH);
+    await resetViewport(ctx);
+    // 拒绝态会写「权限被拒」偏好：先清掉，避免污染本状态的扫描行为。
+    await resetDevicePrefs(ctx);
+    await resetMockLibrary(ctx);
+    ctx.note('mock 钩子：setLinkDevices 造一条外设');
+    await ctx.evalJs(`(() => {
+        const mock = window.__TESSLO_MOCK__;
+        if (mock === undefined) return false;
+        mock.setLinkError(null);
+        mock.setLinkDevices([
+            {peripheralId: 'mock-ble-1', name: 'micro:bit (mock)', rssi: -42}
+        ]);
+        return true;
+    })()`);
+    await openSampleFromLibrary(ctx);
+    await openDevicePanel(ctx);
+    await ctx.click('[data-testid="device-connect-mock-ble-1"]');
+    await ctx.waitFor(
+        `document.querySelector('[data-testid="device-connect-mock-ble-1"]') !== null &&
+         document.querySelector('[data-testid="device-connect-mock-ble-1"]').textContent.includes('已连接')`,
+        '设备已连接态',
+        STATE_TIMEOUT_MS
+    );
+    const hint = await ctx.textOf('[data-testid="device-hint"]');
+    ctx.assert(hint.includes('已连接'), `已连接提示不符，实际「${hint}」`);
+    const label = await ctx.textOf('[data-testid="device-connect-mock-ble-1"]');
+    ctx.assert(label.trim() === '已连接', `连接按钮文案应为「已连接」，实际「${label}」`);
+    await ctx.capture('175-device-panel-connected.png');
+    await closeDevicePanel(ctx);
+}
+
+/**
  * 状态分组表：`[分组名, 起始序号, 结束序号]`，按序号闭区间归属。
  */
 const STATE_GROUP_RANGES = Object.freeze([
@@ -7659,7 +8177,9 @@ const STATE_GROUP_RANGES = Object.freeze([
     ['host', 156, 159],
     ['codeview', 160, 163],
     ['touch', 164, 167],
-    ['paint', 168, 171]
+    ['paint', 168, 171],
+    ['device', 172, 175],
+    ['permission', 176, 178]
 ]);
 
 /**
@@ -7700,7 +8220,7 @@ const EDITOR_DEPENDENT_STATES = new Set([
     80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 103, 104, 105,
     108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 129, 132, 133, 134,
     135, 136, 137, 138, 139, 140, 141, 142, 143, 146, 147, 148, 149, 151, 152, 153, 154, 155, 158,
-    159, 160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171
+    159, 160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 176, 177, 178
 ]);
 
 /**

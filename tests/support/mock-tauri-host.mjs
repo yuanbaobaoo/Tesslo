@@ -63,6 +63,12 @@
 //   __TESSLO_MOCK__.setPrefs(prefs | null)     // 预置宿主 prefs.json（null 清空）
 //   __TESSLO_MOCK__.prefs()                    // 当前宿主偏好映射（prefs_write 后的全量）
 //   __TESSLO_MOCK__.lastPrefsWrite()           // 最近一次 prefs_write 收到的全量映射
+// 蓝牙设备（设备面板冒烟）：
+//   __TESSLO_MOCK__.setLinkDevices(devices)    // 扫描结果（数组，null 恢复默认假设备）
+//   __TESSLO_MOCK__.setLinkError(code | null)  // 让 link_discover / link_connect 抛 [CODE]（null 恢复）
+// 设备权限（麦克风授权冒烟）：
+//   __TESSLO_MOCK__.setPermissionOutcome(result | null) // 强制 device_permission_request 的返回（一次有效）
+//   __TESSLO_MOCK__.setPermissionError(code | null)     // 让下一次 device_permission_request 抛 [CODE]（一次有效）
 
 /**
  * Mock 覆盖的宿主 command（与 apps/ui/src/platform/desktop.ts 的调用一一对应）。
@@ -116,7 +122,8 @@ export const MOCK_TAURI_HOST_COMMANDS = Object.freeze([
     'open_external',
     'project_register_existing',
     'link_discover',
-    'link_connect'
+    'link_connect',
+    'device_permission_request'
 ]);
 
 /**
@@ -203,6 +210,12 @@ function mockTauriHostBootstrap() {
         lastExternalUrl: null,
         // 设备不支持系统打开器钩子（模拟鸿蒙壳；一次有效）
         openExternalUnsupported: false,
+        // 蓝牙扫描结果（null = 默认假设备）与 link_* 的强制错误码
+        linkDevices: null,
+        linkError: null,
+        // 设备权限申请的强制结果与强制错误码（一次有效）
+        permissionOutcome: null,
+        permissionError: null,
         // 宿主偏好（prefs.json 的内存替身；prefs_write 全量覆盖）
         prefs: {},
         // 最近一次 prefs_write 收到的全量映射（冒烟断言用）
@@ -869,10 +882,40 @@ function mockTauriHostBootstrap() {
             // 幂等：句柄不存在也按成功处理（与真宿主一致）
             store.exports.delete(handle);
         },
-        link_discover: () => ({
-            peripherals: [{peripheralId: 'mock-ble-1', name: 'micro:bit (mock)', rssi: -42}]
-        }),
-        link_connect: () => ({services: {1801: ['2a05', '2a06']}})
+        link_discover: () => {
+            // 记录扫描次数：设备面板的「不再自动扫描」断言用。
+            store.calls.push({command: 'link_discover'});
+            if (store.linkError !== null) {
+                throw new Error(`[${store.linkError}] mock: 蓝牙能力不可用`);
+            }
+            return {
+                peripherals: store.linkDevices ?? [
+                    {peripheralId: 'mock-ble-1', name: 'micro:bit (mock)', rssi: -42}
+                ]
+            };
+        },
+        link_connect: () => {
+            if (store.linkError !== null) {
+                throw new Error(`[${store.linkError}] mock: 蓝牙能力不可用`);
+            }
+            return {services: {1801: ['2a05', '2a06']}};
+        },
+        // 设备权限申请（麦克风 / 相机）：默认放行（等价桌面壳：浏览器自己弹框）。
+        // 钩子可强制返回或注入稳定错误码（一次有效）。
+        device_permission_request: ({scope}) => {
+            store.calls.push({command: 'device_permission_request', scope});
+            if (store.permissionError !== null) {
+                const code = store.permissionError;
+                store.permissionError = null;
+                throw new Error(`[${code}] mock: 设备权限申请失败`);
+            }
+            if (store.permissionOutcome !== null) {
+                const outcome = store.permissionOutcome;
+                store.permissionOutcome = null;
+                return cloneJson(outcome);
+            }
+            return {granted: true, prompted: false};
+        }
     };
 
     const internals = {
@@ -977,6 +1020,10 @@ function mockTauriHostBootstrap() {
             store.registerExisting = null;
             store.lastExternalUrl = null;
             store.openExternalUnsupported = false;
+            store.linkDevices = null;
+            store.linkError = null;
+            store.permissionOutcome = null;
+            store.permissionError = null;
             store.prefs = {};
             store.lastPrefsWrite = null;
         },
@@ -1381,7 +1428,40 @@ function mockTauriHostBootstrap() {
          *
          * @returns {{fileName: string; bytes: Uint8Array; chunkCount: number} | null} 导出记录。
          */
-        lastExport: () => store.lastExport
+        lastExport: () => store.lastExport,
+        /**
+         * 设置蓝牙扫描结果（null 恢复默认假设备）。
+         *
+         * @param {{peripheralId: string; name: string; rssi?: number}[] | null} devices -
+         *   扫描到的外设列表。
+         */
+        setLinkDevices(devices) {
+            store.linkDevices = Array.isArray(devices) ? cloneJson(devices) : null;
+        },
+        /**
+         * 让 link_discover / link_connect 抛 [CODE] 错误（null 恢复）。
+         *
+         * @param {string | null} code - 稳定错误码（如 'E_NO_AUTH'）；null 恢复正常。
+         */
+        setLinkError(code) {
+            store.linkError = typeof code === 'string' && code !== '' ? code : null;
+        },
+        /**
+         * 强制下一次 device_permission_request 的返回（一次有效；null 恢复默认放行）。
+         *
+         * @param {{granted: boolean; prompted: boolean} | null} outcome - 权限结果。
+         */
+        setPermissionOutcome(outcome) {
+            store.permissionOutcome = outcome === null ? null : cloneJson(outcome);
+        },
+        /**
+         * 让下一次 device_permission_request 抛 [CODE] 错误（一次有效；null 恢复）。
+         *
+         * @param {string | null} code - 稳定错误码（如 'E_NO_AUTH' / 'E_BUSY' / 'E_IO'）。
+         */
+        setPermissionError(code) {
+            store.permissionError = typeof code === 'string' && code !== '' ? code : null;
+        }
     };
 
     Object.defineProperty(window, '__TAURI_INTERNALS__', {

@@ -1,6 +1,6 @@
 # 视觉回归截图（mock 宿主 + CDP）
 
-把 dev:ui 的 171 个关键界面截成固定文件名的 PNG，供每期与
+把 dev:ui 的 178 个关键界面截成固定文件名的 PNG，供每期与
 `docs/plans/assets/master-parity/` 的真机基线逐屏对照。脚本无第三方依赖，
 Node 24 直接运行（内置 `fetch` / `WebSocket`）。
 
@@ -27,7 +27,7 @@ Node 24 直接运行（内置 `fetch` / `WebSocket`）。
 ## 命令
 
 ```sh
-# 跑全部 171 个状态，输出到 /tmp/visual-shots
+# 跑全部 178 个状态，输出到 /tmp/visual-shots
 node tests/visual/capture.mjs
 
 # 自建无头 Chrome 建议显式指定端口（避免与其它任务抢 9333）
@@ -55,7 +55,9 @@ node tests/visual/capture.mjs --group l10n-editor --port 9472
 `paint-new`（108–112）、`uifix`（113–123）、`l10n-shell`（124–131）、
 `l10n-editor`（132–143）、`browser`（144–150）、`git`（151–155）、
 `host`（156–159）、`codeview`（160–163）、`touch`（164–167）、
-`paint`（168–171，与旧画板 59–67 共用组名）。分组从依赖编辑器的状态起跑时
+`paint`（168–171，与旧画板 59–67 共用组名）、`device`（172–175）、
+`permission`（176–178）。
+分组从依赖编辑器的状态起跑时
 会自动先静默打开示例作品（等价于 `--only` 的前置）。
 
 脚本会优先复用 `--port` 指定端口（默认 `127.0.0.1:9333`）上已运行的 Chrome；
@@ -74,7 +76,8 @@ page target，不影响用户已有窗口。
 ├── 15-narrow-1000x700.png
 ├── ...（16-24 数据对话框；25-45 工作区手感；46-58 扩展库/音乐；
 │    59-67 造型画板；68-75 声音；76-89 监视器/角色/素材库/舞台；
-│    90-99 字段/拖拽/注释；100-171 壳层/画板新增/UI-FIX/中英/PM 补验/N 系列）
+│    90-99 字段/拖拽/注释；100-171 壳层/画板新增/UI-FIX/中英/PM 补验/N 系列；
+│    172-175 设备面板；176-178 麦克风权限失败态）
 └── manifest.json
 ```
 
@@ -258,32 +261,46 @@ page target，不影响用户已有窗口。
 | 169 | paint-gradient-bitmap      | 位图油漆桶径向渐变                          | `169-paint-gradient-bitmap.png`      |
 | 170 | paint-more-wide            | 画板宽视口六个平铺按钮（无「更多」）        | `170-paint-more-wide.png`            |
 | 171 | paint-more-narrow          | 画板窄视口「更多」菜单两项                  | `171-paint-more-narrow.png`          |
+| 172 | device-panel               | 设备面板（扫描结果 + 重新扫描）             | `172-device-panel.png`               |
+| 173 | device-panel-empty         | 设备面板空态                                | `173-device-panel-empty.png`         |
+| 174 | device-panel-denied        | 设备面板权限拒绝态                          | `174-device-panel-denied.png`        |
+| 175 | device-panel-connected     | 设备面板已连接态                            | `175-device-panel-connected.png`     |
+| 176 | sound-record-denied        | 录制弹窗权限拒绝态（指引 + 重试入口）       | `176-sound-record-denied.png`        |
+| 177 | sound-record-error         | 录制弹窗宿主通信异常态（可重试）            | `177-sound-record-error.png`         |
+| 178 | sound-record-unsupported   | 录制弹窗环境不支持态                        | `178-sound-record-unsupported.png`   |
 
 N 系列新增状态（151–171）的编号 / 名称 / 组 / 截图文件：
 
-| #   | 名称（slug）             | 组       | 截图文件                           |
-| --- | ------------------------ | -------- | ---------------------------------- |
-| 151 | git-panel-available      | git      | `151-git-panel-available.png`      |
-| 152 | git-panel-diverged       | git      | `152-git-panel-diverged.png`       |
-| 153 | git-merge-resolver       | git      | `153-git-merge-resolver.png`       |
-| 154 | git-folder-mark          | git      | `154-git-folder-mark.png`          |
-| 155 | git-panel-en             | git      | `155-git-panel-en.png`             |
-| 156 | library-open-folder      | host     | `156-library-open-folder.png`      |
-| 157 | library-import-duplicate | host     | `157-library-import-duplicate.png` |
-| 158 | export-save-dialog-busy  | host     | `158-export-save-dialog-busy.png`  |
-| 159 | export-save-success-path | host     | `159-export-save-success-path.png` |
-| 160 | codeview-panel-open      | codeview | `160-codeview-panel-open.png`      |
-| 161 | codeview-hints-off       | codeview | `161-codeview-hints-off.png`       |
-| 162 | codeview-narrow-overlay  | codeview | `162-codeview-narrow-overlay.png`  |
-| 163 | codeview-en              | codeview | `163-codeview-en.png`              |
-| 164 | touch-keypad-open        | touch    | `164-touch-keypad-open.png`        |
-| 165 | touch-angle-keypad       | touch    | `165-touch-angle-keypad.png`       |
-| 166 | touch-colour-panel       | touch    | `166-touch-colour-panel.png`       |
-| 167 | touch-delete-zone        | touch    | `167-touch-delete-zone.png`        |
-| 168 | paint-gradient-vector    | paint    | `168-paint-gradient-vector.png`    |
-| 169 | paint-gradient-bitmap    | paint    | `169-paint-gradient-bitmap.png`    |
-| 170 | paint-more-wide          | paint    | `170-paint-more-wide.png`          |
-| 171 | paint-more-narrow        | paint    | `171-paint-more-narrow.png`        |
+| #   | 名称（slug）             | 组         | 截图文件                           |
+| --- | ------------------------ | ---------- | ---------------------------------- |
+| 151 | git-panel-available      | git        | `151-git-panel-available.png`      |
+| 152 | git-panel-diverged       | git        | `152-git-panel-diverged.png`       |
+| 153 | git-merge-resolver       | git        | `153-git-merge-resolver.png`       |
+| 154 | git-folder-mark          | git        | `154-git-folder-mark.png`          |
+| 155 | git-panel-en             | git        | `155-git-panel-en.png`             |
+| 156 | library-open-folder      | host       | `156-library-open-folder.png`      |
+| 157 | library-import-duplicate | host       | `157-library-import-duplicate.png` |
+| 158 | export-save-dialog-busy  | host       | `158-export-save-dialog-busy.png`  |
+| 159 | export-save-success-path | host       | `159-export-save-success-path.png` |
+| 160 | codeview-panel-open      | codeview   | `160-codeview-panel-open.png`      |
+| 161 | codeview-hints-off       | codeview   | `161-codeview-hints-off.png`       |
+| 162 | codeview-narrow-overlay  | codeview   | `162-codeview-narrow-overlay.png`  |
+| 163 | codeview-en              | codeview   | `163-codeview-en.png`              |
+| 164 | touch-keypad-open        | touch      | `164-touch-keypad-open.png`        |
+| 165 | touch-angle-keypad       | touch      | `165-touch-angle-keypad.png`       |
+| 166 | touch-colour-panel       | touch      | `166-touch-colour-panel.png`       |
+| 167 | touch-delete-zone        | touch      | `167-touch-delete-zone.png`        |
+| 168 | paint-gradient-vector    | paint      | `168-paint-gradient-vector.png`    |
+| 169 | paint-gradient-bitmap    | paint      | `169-paint-gradient-bitmap.png`    |
+| 170 | paint-more-wide          | paint      | `170-paint-more-wide.png`          |
+| 171 | paint-more-narrow        | paint      | `171-paint-more-narrow.png`        |
+| 172 | device-panel             | device     | `172-device-panel.png`             |
+| 173 | device-panel-empty       | device     | `173-device-panel-empty.png`       |
+| 174 | device-panel-denied      | device     | `174-device-panel-denied.png`      |
+| 175 | device-panel-connected   | device     | `175-device-panel-connected.png`   |
+| 176 | sound-record-denied      | permission | `176-sound-record-denied.png`      |
+| 177 | sound-record-error       | permission | `177-sound-record-error.png`       |
+| 178 | sound-record-unsupported | permission | `178-sound-record-unsupported.png` |
 
 状态 1 先清空 mock 内存库并点顶栏品牌刷新；状态 2 重载页面，让应用重新创建
 示例作品。删改界面导致某状态不可达时，脚本会把该状态记为 `na` 并继续跑后面的
@@ -306,7 +323,8 @@ M5-W 声音状态（68–75；M5-3a 期的独立截图脚本已合并为这些�
 73-75 为 录制弹窗 → 试听 → 保存入列。脚本用 Chrome 启动参数
 `--use-fake-device-for-media-stream --use-fake-ui-for-media-stream` 的原生假麦克，
 录制弹窗按 `data-record-phase="ready"` 判定就绪；真实 MediaRecorder + 真机麦克风
-采集、系统权限被拒的真实表现 **真机未验证**（浏览器态只覆盖 ready 分支）。
+采集、系统权限被拒的真实表现 **真机未验证**（浏览器态的失败分支由 176–178 用
+mock 宿主命令注入覆盖）。
 「新拷贝」「上传/随机/录制」走 复制条目→apply 覆盖内容 的组合链路，新声音
 名称沿用父级 duplicate 命名（「原名2」顺延）。「选择一个声音」复用现有声音库
 picker（`add-sound` 事件）；分类 chips 不在本期范围。
@@ -360,6 +378,30 @@ picker（`add-sound` 事件）；分类 chips 不在本期范围。
   `.paint-layer-order--wide` 六个平铺按钮且无「更多」；171 1200px 下
   「更多」菜单仅「最前/最后」两项。
 
+172–175 是设备面板（设置菜单「设备…」入口）的四个状态；每组都先清
+`tesslo.link.permission-denied` 偏好（拒绝态会写它，否则污染下一状态）、清库
+重载，再用 `setLinkDevices` / `setLinkError` 驱动宿主蓝牙命令：
+
+- 172：扫描到两条外设，断言「发现 2 个设备」、两条设备名、信号强度、每设备一个
+  连接按钮与「重新扫描」按钮，并断言打开面板只触发一次 `link_discover`。
+- 173：空列表，断言「没有发现设备」+ 引导重扫的提示，且不渲染设备列表。
+- 174：`setLinkError('E_NO_AUTH')` 造权限被拒，断言「没有蓝牙权限」+ 系统设置
+  指引；关掉再重开面板，断言不再触发扫描（不反复弹授权框）。
+- 175：点连接后断言按钮文案变「已连接」且提示带服务数量。
+
+176–178 是录制弹窗的麦克风权限失败态（P2 真机能力收口，页面侧）；每组都先清
+`tesslo.mic.permission-denied` 偏好（拒绝态会写它，否则污染下一状态）、清库重载，
+再用 `setPermissionError` 驱动宿主 `device_permission_request`：
+
+- 176：`setPermissionError('E_NO_AUTH')` 造系统权限被拒，断言相位是 `denied`、
+  提示含「未获得麦克风权限」与「系统设置」指引、有「重试」按钮、宿主只收到一次
+  权限申请；并断言**未授权时不调用 getUserMedia**（否则 Chromium 权限态会被钉死）。
+  关掉再开弹窗，断言不再触发权限申请（记住拒绝后不自动申请）。
+- 177：`setPermissionError('E_IO')` 造宿主通道故障，断言相位是 `error`、提示说明是
+  系统权限服务通信问题、有「重试」按钮，且同样不调用 getUserMedia。
+- 178：先进拒绝态，再屏蔽页面的 `getUserMedia` 后点「重试」，断言相位是
+  `unsupported`、提示说明环境不支持录音。
+
 ## mock 宿主
 
 `tests/support/mock-tauri-host.mjs` 导出：
@@ -368,7 +410,7 @@ picker（`add-sound` 事件）；分类 chips 不在本期范围。
   `window.__TAURI_INTERNALS__`。
 - `installMockTauriHost(page)`：调用
   `Page.addScriptToEvaluateOnNewDocument` 注册上面的源码。
-- `MOCK_TAURI_HOST_COMMANDS`：覆盖的 25 个 command（与
+- `MOCK_TAURI_HOST_COMMANDS`：覆盖的 50 个 command（与
   `apps/ui/src/platform/desktop.ts` 的调用形状一致）。
 
 内存库每次文档加载都是空的，应用首次启动会自己创建一个“示例作品”，所以状态
@@ -379,7 +421,11 @@ picker（`add-sound` 事件）；分类 chips 不在本期范围。
 
 截图/冒烟钩子：`setMissing(id, on)`、`setPickDir(path)`、`setPickDirCancelled()`、
 `setExportFailure('begin'|'chunk'|'commit')`、`setSaveFailure()`（下一次
-`project_save` 抛 `[E_IO]`，一次有效）、`exportSessions()`。
+`project_save` 抛 `[E_IO]`，一次有效）、`exportSessions()`、
+`setLinkDevices(devices)`（蓝牙扫描结果）、`setLinkError(code)`（让
+`link_discover` / `link_connect` 抛 `[CODE]`）、
+`setPermissionOutcome(result)` / `setPermissionError(code)`（控制
+`device_permission_request` 的返回或错误，一次有效）。
 
 **限制**：mock 只覆盖界面依赖的宿主命令，不代表真机行为；内存数据不落盘、
 导出不产生真实文件、BLE/文件选择等系统能力是假的。截图用于布局/样式对照，

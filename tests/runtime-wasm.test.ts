@@ -1717,3 +1717,67 @@ test('wasm 通路：音乐/画笔积木显示列表带左侧图标，核心积�
         '带图标块的槽位应从图标区之后开始'
     );
 });
+
+test('wasm 通路：宿主注入麦克风响度后「响度」积木读到该读数', async () => {
+    // 最小工程：绿旗 → 把响度写进变量，再从帧里读变量。
+    const project = JSON.stringify({
+        targets: [
+            {
+                isStage: true,
+                name: 'Stage',
+                id: 'stage',
+                variables: {g1: ['响度', 0]},
+                lists: {},
+                blocks: {},
+                currentCostume: 0,
+                volume: 100,
+                layerOrder: 0
+            },
+            {
+                isStage: false,
+                name: 'Sprite1',
+                id: 'sprite1',
+                x: 0,
+                y: 0,
+                direction: 90,
+                size: 100,
+                visible: true,
+                currentCostume: 0,
+                volume: 100,
+                layerOrder: 1,
+                costumes: [{name: 'c1', md5ext: 'abc.svg', rotationCenterX: 0, rotationCenterY: 0}],
+                blocks: {
+                    hat: {
+                        opcode: 'event_whenflagclicked',
+                        next: 'set',
+                        parent: null,
+                        inputs: {},
+                        fields: {},
+                        topLevel: true
+                    },
+                    set: {
+                        opcode: 'data_setvariableto',
+                        next: null,
+                        parent: 'hat',
+                        inputs: {VALUE: [3, 'loud']},
+                        fields: {VARIABLE: ['响度', 'g1']}
+                    },
+                    loud: {
+                        opcode: 'sensing_loudness',
+                        next: null,
+                        parent: 'set',
+                        inputs: {},
+                        fields: {}
+                    }
+                }
+            }
+        ]
+    });
+    const session = await CoreSession.create(readFileSync(wasmPath));
+    session.loadProject(project);
+    session.setLoudness(77);
+    session.greenFlag();
+    session.tick(0);
+    const stage = session.frame().targets.find(target => target.id === 'stage');
+    assert.equal(stage?.variables['g1'], '77', '响度积木应读到宿主注入的读数');
+});
