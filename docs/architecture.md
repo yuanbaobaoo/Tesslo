@@ -97,18 +97,21 @@ tests/                       跨模块测试与金标准 fixtures
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 宿主信息   | `host_info`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | 偏好       | `prefs_read`、`prefs_write(prefs)`（宿主偏好持久化，见下「偏好持久化」）                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| 系统权限   | `device_permission_request(scope)`（申请麦克风 / 相机系统权限，返回 `{granted, prompted}`；只有鸿蒙实现可用，其它平台返回 `[E_UNSUPPORTED]`）                                                                                                                                                                                                                                                                                                                                                |
 | 外设连接   | `link_discover`、`link_connect`                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| 系统对话框 | `pick_dir(prompt)`（原生目录选择器）、`save_file(defaultName, prompt)`（原生保存框，返回目标文件绝对路径）、`open_external(url)`（系统打开器打开 http/https 链接；见下「零依赖系统对话框」）                                                                                                                                                                                                                                                                                                 |
+| 系统对话框 | `pick_dir(prompt)`（原生目录选择器）、`save_file(defaultName, prompt)`（原生保存框；桌面返回目标文件绝对路径，鸿蒙返回**保存目标令牌** `ohos-save://<id>`）、`open_external(url)`（系统打开器打开 http/https 链接；见下「零依赖系统对话框」「鸿蒙文件桥」）                                                                                                                                                                                                                                  |
 | 项目库     | `storage_root`、`project_list`、`project_create`（可选 `options.customDir`）、`project_relink`、`project_register_existing`（「打开已有目录」登记）、`project_read`、`project_save`、`project_meta`、`project_rename`、`project_duplicate`、`project_delete`（可选 `deleteDir`）、`project_set_favorite`、`project_set_liked`、`project_record_view`、`project_git_info`（只读 Git 识别）、`project_file_stat`（磁盘指纹，外部改动检测）、`project_location`（作品文件夹路径，非仓库也可查） |
 | Git 操作   | `project_git_available`、`project_git_status`、`project_git_log`、`project_git_diff_stat`、`project_git_diff_project`、`project_git_branches`、`project_git_add_commit`、`project_git_checkout`、`project_git_pull`、`project_git_push`（见下「Git 操作」）                                                                                                                                                                                                                                  |
 | 项目素材   | `project_asset`、`project_write_asset`、`project_assets`                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| 导出       | `project_save_download`（下载产物落库根 `exports/`，文件名宿主侧净化）、`project_export_begin`、`project_export_chunk`、`project_export_commit`（可选 `targetPath`，见下「导出落盘」）、`project_export_discard`（分块导出）                                                                                                                                                                                                                                                                 |
+| 导出       | `project_save_download`（下载产物落库根 `exports/`，文件名宿主侧净化）、`project_export_begin`、`project_export_chunk`、`project_export_commit`（可选 `targetPath`：桌面为绝对路径，鸿蒙为保存目标令牌；见下「导出落盘」）、`project_export_discard`（分块导出）                                                                                                                                                                                                                             |
 
 项目库实现在 `core/src/host/store/`（目录即工程，保存不写快照，历史归 Git），素材存储在
 `core/src/host/assets/`（`md5.ext` 内容寻址）。外设链路：Rust
 `core/src/host/link/` 提供 Scratch Link 协议，鸿蒙侧经 ArkTS 蓝牙桥
 （`apps/ohos/entry/src/main/ets/ble/BleTcpBridge.ets`，回环端口 20113）访问系统
-蓝牙。
+蓝牙。文件链路：鸿蒙侧经 ArkTS 文件桥
+（`apps/ohos/entry/src/main/ets/file/FileBridge.ets`，回环端口 20114）与系统文件
+选择器交互并按 URI 落盘（见下「鸿蒙文件桥」）。
 
 ### 作品库存储语义（自定义目录 / missing / relink / 删除分流）
 
@@ -208,8 +211,9 @@ inflate。
   --getexistingdirectory` / `--getsavefilename`；都找不到 → `E_UNSUPPORTED`；
   zenity/kdialog 取消退出码 1。
 - 其它失败 → `E_PICKER_FAILED`（原始 stderr 截断 400 字符）；对话框不设超时
-  （等用户选择或取消）。鸿蒙目标（`cfg(target_env = "ohos")`）三个命令直接返回
-  `E_UNSUPPORTED`，脚本宿主分支不编进鸿蒙。
+  （等用户选择或取消）。鸿蒙目标（`cfg(target_env = "ohos")`）的 `pick_dir` 与
+  `open_external` 直接返回 `E_UNSUPPORTED`，脚本宿主分支不编进鸿蒙；`save_file`
+  在鸿蒙走文件桥（见下「鸿蒙文件桥」）。
 - `open_external(url)`：只允许解析成功的 `http:` / `https:` 且不含控制字符/
   空白，同 URL 1.5 秒内重复打开直接忽略（不是错误）；打开器 macOS `open`、
   Windows `rundll32 url.dll,FileProtocolHandler`、Linux `xdg-open`，派发后
@@ -218,9 +222,10 @@ inflate。
   `null` = 不可用、函数 = 可用），「自定义目录」「重新关联」「打开文件夹」三条
   流程共用；`AboutDialog` 链接先 `preventDefault` 再走
   `openExternalWithFallback`。**能力降级**（不隐藏入口，宿主升级后自动恢复）：
-    - `pick_dir` / `save_file` / `open_external` 在鸿蒙目标上直接返回
-      `E_UNSUPPORTED`。目录选择场景（打开文件夹 / 重新关联 / 新建的自定义目录）
-      弹「暂不支持选择文件夹」并提示改用默认位置；导出按上节回退到库导出目录。
+    - `pick_dir` 与 `open_external` 在鸿蒙目标上直接返回 `E_UNSUPPORTED`。目录
+      选择场景（打开文件夹 / 重新关联 / 新建的自定义目录）弹「暂不支持选择
+      文件夹」并提示改用默认位置。`save_file` 在鸿蒙走文件桥（见下「鸿蒙文件
+      桥」），桥不可达时返回 `E_UNSUPPORTED`，导出按上节回退到库导出目录。
     - 外链：宿主模式先走 `openExternal`；`E_UNSUPPORTED`（鸿蒙壳无系统
       打开器）**直接**弹「无法打开链接」兜底框（展示 URL +「复制链接」，复用
       `git/clipboard.ts`，失败提示手动选择文本），不依赖 WebView 的
@@ -230,8 +235,43 @@ inflate。
       异常时才弹兜底框。
 - **未验证**：三个平台的真实对话框弹窗行为（自动化只验证参数构造/输出解析/
   取消识别；macOS 脚本仅用 `osacompile` 做语法编译，不实际运行）。真机验证：
-  在 Tauri 壳里点「新建 → 自定义目录」「打开文件夹」「导出（选择位置）」，
-  确认弹的是系统原生窗口；取消一次确认无错误提示。
+  在 Tauri 壳里点「新建 → 自定义目录」「打开文件夹」，确认弹的是系统原生窗口；
+  取消一次确认无错误提示。鸿蒙的「导出（选择位置）」走文件桥，已在真机验证（见
+  下「鸿蒙文件桥」）；桌面端保存框行为**未做运行验证**。
+
+### 鸿蒙文件桥（20114：保存位置选择 + 按 URI 落盘）
+
+鸿蒙的系统文件选择器（`@ohos.file.picker` 的 `DocumentViewPicker`）只返回 URI，
+SDK 没有 URI→路径的反向接口（`@ohos.file.fileuri` 只有 `getUriFromPath`、
+`@ohos.file.fileAccess` 自 API 23 起废弃且仅限系统应用、`@ohos.file.fs` 没有
+`realpath`），因此宿主拿不到可直接落盘的路径：落盘动作留在 ArkTS 侧——宿主把
+导出字节经桥送来，桥用 `fs.openSync(uri)` 写入用户选定的位置。
+
+- **通道**：项目自有回环 TCP **20114**（20113 是 BLE 桥），行式 JSON，与 BLE 桥
+  同一套约定：客户端发 `{"op":…,"id":N,…}` 请求行，桥按行回
+  `{"event":…,"id":N,…}` 事件行。ArkTS 侧
+  `apps/ohos/entry/src/main/ets/file/FileBridge.ets`（`EntryAbility` 的 `onCreate`
+  启、`onDestroy` 停）；Rust 侧 `apps/src/file_bridge.rs`。
+- **协议**：`pickSave` → `picked{token, uri}`；`writeChunk{token, dataBase64}` →
+  `written`；`closeFile` → `closed{uri}`；`abortFile` → `aborted`；`ping` →
+  `pong`。**超时**：选择器 150 秒（Rust 读超时）、桥侧 180 秒兜底；写块与收尾
+  30 秒；槽位空闲 180 秒回收。
+- **令牌**：`save_file` 在鸿蒙返回 `ohos-save://<id>`（宿主内部句柄，**不是
+  路径**）；`project_export_commit` 见该前缀走桥，否则走原路径分支。令牌主体只
+  允许字母、数字、`-` 与 `_`，路径形态的入参一律判 `E_INVALID`。
+- **落盘**：宿主按 256KB 分块把字节经桥送到 ArkTS 侧写入；系统保存界面在用户
+  确认时已建好目标文件，因此**写失败会留 0 字节文件**——桥不删目标文件，以免
+  误删用户同名文件。
+- **错误码**：桥不可达 → `E_UNSUPPORTED`（**刻意决定**：保住鸿蒙上 `exports/`
+  回退）；其余通道异常 → `E_IO`；入参非法 → `E_INVALID`；用户取消 →
+  `E_CANCELLED`（既有码，前端静默不落盘）。
+- **目录选择不可用**：SDK 的 `DocumentSelectMode` 虽有 `FOLDER`（@since 11），
+  但 URI 无法转文件系统路径，且作品库是沙箱单目录模型 → `pick_dir` 在鸿蒙仍返回
+  `E_UNSUPPORTED`，前端保持「当前设备暂不支持选择文件夹」提示。
+- **真机结果**：导出可选保存位置并真实落盘已验证（三格式 `.tess` / `.sb3` /
+  `.html`；取消选择器不落盘且无报错；桥不可达自动回退作品库 `exports/` 并弹
+  Toast）。**未验证**：权限拒绝路径（系统选择器不弹权限框）；桌面端只做静态
+  保证（分支代码逐字未动 + 单测全绿），**未做桌面端运行验证**。
 
 ### Git 项目识别（第一层：只读识别）
 
@@ -442,7 +482,7 @@ Tesslo 到上级目录找仓库，不改变任何文件。
 2. `project_export_chunk(handle, dataBase64)` → 累计字节：base64 解码后追加写；
    解码后超过 `EXPORT_CHUNK_BYTES`（3MB，3 的倍数避免 base64 填充错位）返回
    `E_INVALID`。
-3. `project_export_commit(handle, fileName, targetPath?)` → 落盘路径：
+3. `project_export_commit(handle, fileName, targetPath?)` → 落盘位置标识：
     - 不传 `targetPath`（默认分支）：宿主侧文件名兜底 `sanitize_file_name`
       （照 master `sanitizeFileName`：非法字符替换 `_`、删控制字符、trim、剥
       结尾点/空格、UTF-8 总字节 ≤ 240 且不劈字符、Windows 保留设备名加 `_`；
@@ -450,10 +490,13 @@ Tesslo 到上级目录找仓库，不改变任何文件。
       `sanitizeExportFileName` 是第一道关口，宿主侧兜底是第二道，PM-X05 双关口），
       然后 `tmp + rename` 原子落到 `<库根>/exports/{名}`；目标同名不覆盖用户
       文件，自动追加序号（`名-1.sb3`、`名-2.sb3`…）。
-    - 传 `targetPath`（用户经 `save_file` 选定的保存位置）：必须是绝对路径
-      （否则 `E_INVALID`），目标已存在时**覆盖**（系统保存框已确认过），
-      `rename` 跨卷失败（`EXDEV`）回退为复制 + 删除 `.part`，复制失败清理半成品
-      目标文件并返回 `E_IO`。
+    - 传 `targetPath`（用户经 `save_file` 选定的保存位置），**两种形态**：
+        - 桌面是绝对路径：必须是绝对路径（否则 `E_INVALID`），目标已存在时**覆盖**
+          （系统保存框已确认过），`rename` 跨卷失败（`EXDEV`）回退为复制 + 删除
+          `.part`，复制失败清理半成品目标文件并返回 `E_IO`。
+        - 鸿蒙是**保存目标令牌**（`ohos-save://` 前缀）：见下「鸿蒙文件桥」——
+          宿主按 256KB 分块经桥送字节，桥侧按用户选定的 URI 落盘，收尾回 URI 作为
+          落盘位置标识；任一步失败都放弃目标并删临时文件，原始错误上抛。
 4. `project_export_discard(handle)`：取消 / 失败时删除临时文件并清理句柄
    （幂等）。
 
@@ -461,13 +504,13 @@ Tesslo 到上级目录找仓库，不改变任何文件。
 `parsePlatformErrorCode` 映射文案。桌面端导出前先弹系统保存框（`save_file`，
 默认名 `{清洗后的作品名}.{格式}`），取消（`E_CANCELLED`）= 中止导出且不产生
 导出会话；成功 Toast 显示实际保存位置。**设备不提供系统保存框时**
-（鸿蒙壳返回 `E_UNSUPPORTED`）不回滚整个导出：`exportBytesWithSaveDialog`
-回退到 `exportBytes`（不传 `targetPath`，落 `<库根>/exports/`，同名自动加
-序号），返回 `{path, fallback: true}`，Toast 改为「当前设备不支持选择保存
-位置，已导出到作品库导出目录：{实际路径}」。浏览器模式保持锚点下载不变
-（无保存框）。其它错误维持 `presentError` 的错误弹层。
+（鸿蒙文件桥不可达时 `save_file` 返回 `E_UNSUPPORTED`）不回滚整个导出：
+`exportBytesWithSaveDialog` 回退到 `exportBytes`（不传 `targetPath`，落
+`<库根>/exports/`，同名自动加序号），返回 `{path, fallback: true}`，Toast 改为
+「当前设备不支持选择保存位置，已导出到作品库导出目录：{实际路径}」。浏览器
+模式保持锚点下载不变（无保存框）。其它错误维持 `presentError` 的错误弹层。
 **未验证**：Tauri 真机上的保存框行为与跨卷回退（自动化只覆盖纯函数与
-mock 宿主）。
+mock 宿主）；鸿蒙侧保存框已由文件桥在真机验证（见「鸿蒙文件桥」）。
 
 单角色导出格式 `.sprite3`（`engine/formats/sprite3.ts` 的 `buildSprite3`）：
 sb3 的子集——`project.json` 只含目标角色一个 target（monitors 清空、
@@ -500,7 +543,9 @@ costumes/sounds 实际引用的 md5ext；官方 Scratch 与本仓 `sb3ToTess` �
   内部降级为本地缓存，不阻塞启动。
 - 键清单：`tesslo.locale`（界面语言）、`tesslo.color-mode`
   （`default` / `high-contrast`）、`tesslo.touch`（`on` / `off` / `auto`，
-  `auto` 等价于删除该键）。
+  `auto` 等价于删除该键）、`tesslo.mic.permission-denied`（记住「麦克风权限被拒」，
+  下次打开录制弹窗不再自动申请系统授权）、`tesslo.link.permission-denied`
+  （记住「蓝牙权限被拒」，下次打开设备面板不再自动扫描）。
 - 三个消费方（i18n、颜色模式、触屏档位）统一经偏好层读写，不再直接访问
   localStorage；启动水合完成后颜色模式、语言与触屏档位再各对齐一次。
 - 降级：`prefs_read` 损坏 → 默认语言 / 主题 / 触屏自动；`prefs_write` 失败
@@ -631,10 +676,14 @@ costumes/sounds 实际引用的 md5ext；官方 Scratch 与本仓 `sb3ToTess` �
   各带说明与扩展名，文案为 i18n 键 `labelKey`/`descriptionKey`）、busy 文案
   状态机（`busyTextForStage` 按导出阶段取「正在准备导出…」/「请在弹出的保存
   窗口中选择位置…」）与成功 Toast 文案：`exportSuccessMessage`（「已导出
-  「{名}」.{格式}」）、`exportSavedMessage`（带保存框路径）、
-  `exportDeliveryMessage`（按交付结果分流，保存框不可用时说明回退到作品库
-  导出目录并带实际路径）；文件名经 `sanitizeExportFileName` 清洗；文案经
-  i18n 双语（键见 `i18n/messages/zh-cn.ts` 的 `export` 命名空间）。
+  「{名}」.{格式}」）、`exportSavedMessage`（带保存位置）、`exportDeliveryMessage`
+  （按交付结果分流，保存框不可用时说明回退到作品库导出目录并带实际路径）；文件名
+  经 `sanitizeExportFileName` 清洗；文案经 i18n 双语（键见
+  `i18n/messages/zh-cn.ts` 的 `export` 命名空间）。
+- **落盘位置展示**（`exportTargetLabel`，`apps/ui/src/platform/desktop.ts`）：
+  宿主返回的落盘位置标识有两种形态——桌面是绝对路径，原样展示；鸿蒙是系统
+  选择器给的 URI（SDK 没有 URI→路径的接口，URI 串对用户没有意义），取最后一段
+  （文件名）作为展示文本，百分号转义解码；非 URI 文本按原样返回。
 - **`ExportDialog.vue`**：点格式项 = 立即确认（无独立「导出」按钮，同
   master）；busy 期间格式项禁用、文案两段切换；遮罩/取消按钮 busy 中仍可
   关框，但 `cancel` 只表示关闭对话框，**不中断已开始的导出**（宿主 Promise
@@ -1275,9 +1324,10 @@ product 由 `apps/ohos/build-profile.json5` 声明（本机文件不入库；模
 
 ## 端口
 
-| 端口  | 监听方       | 用途                                               |
-| ----- | ------------ | -------------------------------------------------- |
-| 20113 | ArkTS BLE 桥 | Rust `core/src/host/link` 与系统蓝牙之间的命令通道 |
+| 端口  | 监听方       | 用途                                                                          |
+| ----- | ------------ | ----------------------------------------------------------------------------- |
+| 20113 | ArkTS BLE 桥 | Rust `core/src/host/link` 与系统蓝牙之间的命令通道                            |
+| 20114 | ArkTS 文件桥 | Rust 宿主与鸿蒙系统文件选择器 / 按 URI 落盘之间的命令通道（见「鸿蒙文件桥」） |
 
 只绑定回环地址。Scratch Link 的 WebSocket 服务由 Rust（`core/src/host/link`）
 在宿主进程内提供。

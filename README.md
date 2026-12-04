@@ -84,7 +84,7 @@ apps/                 Tauri 应用根：Cargo.toml / Cargo.lock / tauri.conf.jso
 resources/            media/（1328 个素材文件，文件名即 md5.ext）+
                       library-meta/（sprites/backdrops/costumes/sounds 四份清单）
 scripts/              环境体检、鸿蒙构建与签名、wasm/素材同步脚本
-tests/                单元与契约测试、金标准 tests/gold（29 个用例）、corpus/（25 个）
+tests/                单元与契约测试、金标准 tests/gold（29 个用例）、corpus/（24 个）
 docs/                 文档（历史归档在 docs/archive/）
 .agent/               编码规则（AGENTS.md + 语言规则，项目无关）
 ```

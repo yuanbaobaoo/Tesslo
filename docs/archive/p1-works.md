@@ -4,13 +4,13 @@
 > P1 已于 2026-11-24 真机验收交付；文中的 ArkTS 宿主、ProjectServer（回环 HTTP
 > 服务）与 web 打包布局均已不存在，作品库现由 Rust 项目库
 > （`core/src/host/store/`）+ Tauri command 实现。现行文档见
-> [架构](../architecture.md)、[P3 引擎方案](../plans/P3-engine.md) 与
+> [架构](../architecture.md)、[引擎架构](../architecture-engine.md) 与
 > [构建与打包](../build.md)。
 
 > 优先级 1 · 规模 L（4–8 周） · 前置：无
 > · 状态：已交付（2026-11-24 真机验收，HAD-W32）；验收标准全部通过，
 > 遗留项见文内 ⏳ / ☐ 标记
-> · 后续（见 [P3-features.md](P3-features.md)）：P3 不替换本文的快照
+> · 后续（见 [P3-features（已归档）](../plans/archive/P3-features-2026-12.md)）：P3 不替换本文的快照
 > 设计——没有 Git 的作品照旧。只有目录里含 `.git` 的作品（Git 项目）
 > 不再生成快照，历史交给用户自己的 Git。P3 还会把 `project.json`
 > 改为缩进格式落盘（内容不变），本文"一字不动"的说法届时以 P3
@@ -466,7 +466,7 @@ Launcher 与作品库：
   （`scratch-gui/src/components/menu-bar/menu-bar.jsx`，2026-11-24 复核
   发现）。同一次复核还确认撤销 / 重做不在菜单栏里、触屏下没有可见入口。
   这三项此前没有任何方案登记，现由 P2 承接：撤销 / 重做是其首项任务，
-  另两项进了滚动清单（见 [P2-touch.md](P2-touch.md)）
+  另两项进了滚动清单（见 [P2-touch（已归档）](../plans/archive/P2-touch-2026-12.md)）
 - 授权持久化依赖 `fileShare.persistPermission` + `activatePermission`
   （module.json5 已声明 `ohos.permission.FILE_ACCESS_PERSIST`；重启后
   首次列表/打开时激活）：持久化失败的项目需重新选择目录，UI 有稳定引导

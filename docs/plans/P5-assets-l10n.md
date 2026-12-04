@@ -1,7 +1,7 @@
 # P5：素材本土化
 
-> 优先级 5 · 规模 S–M · 前置：无 · 纯内容型工作，可在任意迭代期间碎片时间并行
-> · 状态：未开工 · 锚点以 2026-12-02 的仓库现状为准
+> 优先级 5 · 规模 S–M · 前置：无 · 纯内容型，可全程并行
+> · 状态：待开工 · 锚点以 2026-12-03 的 P1 基线为准
 
 ## 目标
 
@@ -15,9 +15,9 @@
   `resources/library-meta/` 下的 sprites / backdrops / costumes /
   sounds 四份 JSON，构建时由 `scripts/sync-media-library.mts` 同步进
   `apps/ui/public/`。
-- 前端素材库在 `apps/ui/src/library/`（我的作品 / 作品详情，见
-  [UI-scratch-parity.md](UI-scratch-parity.md)）；积木库（角色 /
-  背景 / 造型 / 声音库）的数据来自上述四份清单，当前为英文。
+- 素材选择面板在 `apps/ui/src/editor/asset-panel/`（角色 / 背景 / 造型 /
+  声音库），数据来自上述四份清单，当前为英文；作品库在
+  `apps/ui/src/library/`（M1 已重做，见 [UI-scratch-parity.md](UI-scratch-parity.md)）。
 - 词条可复用的先例：教程步骤文案已取自官方 scratch-l10n 的
   `zh-cn.json`（`apps/ui/src/editor/tutorials/`）。
 - 界面文案受品牌化约束：不得出现 Scratch 立场的表述（该约束出自
@@ -29,11 +29,11 @@
   [P1-works.md（已归档）](../archive/p1-works.md)）。宿主侧的旧先例
   文件已删除，主题包安装落盘经哪条宿主通道（Tauri command / ArkTS
   桥）待重锚定。
-- 当前没有独立的"设置页"，也未发现颜色模式 / 语言切换入口（旧下拉
-  面板随旧前端删除，未验证）；主题包管理放哪开工时定。
-- 导出的执行文件（.html）会把作品用到的素材全部内联（P1，
-  `project_export_html` 命令），作品里用到的主题包素材随导出带走，
-  播放端不依赖主题包。
+- 设置下拉已存在（颜色模式 / 语言 / 触屏模式 / 作品文件夹），主题包管理入口
+  可挂在这里；偏好与主题包状态走 `prefs` 层（宿主 `prefs.json`），
+  **不要用 localStorage**（鸿蒙 ArkWeb 已实测禁用）。
+- 导出的执行文件（.html）把作品用到的素材内联（M7 三格式导出），
+  主题包素材随导出带走，播放端不依赖主题包。
 
 ## 技术设计
 

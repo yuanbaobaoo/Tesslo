@@ -3,7 +3,7 @@
 > 本文描述当前有效的目录职责、依赖方向与工具链决策。旧的仓库收敛方案与执行
 > 记录已归档：
 > [../archive/repo-consolidation-2026-12.md](../archive/repo-consolidation-2026-12.md)。
-> 引擎技术方案见 [P3-engine.md](P3-engine.md)；架构总览见
+> 引擎技术方案见 [architecture-engine.md](../architecture-engine.md)；架构总览见
 > [../architecture.md](../architecture.md)；构建与设备验证见
 > [../build.md](../build.md)。
 
@@ -12,7 +12,7 @@
 | 路径                                                      | 职责                                                                                                                                                                                                         |
 | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `package.json` / `pnpm-workspace.yaml` / `pnpm-lock.yaml` | 仓库级脚本（18 条）与 devDependencies；pnpm 工作区成员只有 `apps/ui`                                                                                                                                         |
-| `core/`                                                   | 唯一的 Rust 库 crate `tesslo-core`（约 1.59 万行）                                                                                                                                                           |
+| `core/`                                                   | 唯一的 Rust 库 crate `tesslo-core`（31,675 行）                                                                                                                                                              |
 | `core/src/engine/`                                        | 引擎：`model/`、`scheduler/`、`primitives/`、`value/`、`compiler/`、`audio/`、`blocks/` 与 `frame.rs`、`paint.rs`、`render.rs`、`svg.rs`                                                                     |
 | `core/src/host/`                                          | 宿主能力：`store/`（项目库）、`assets/`（素材寻址）、`link/`（外设）；依赖文件与网络，仅原生编译                                                                                                             |
 | `core/src/abi/`                                           | wasm ABI：project、control、tick、render、blocks、audio、sound、svg、paint、color、encode                                                                                                                    |
@@ -24,7 +24,7 @@
 | `apps/gen/`、`apps/target/`                               | tauri-build 生成的 schema 与 cargo/ohrs 构建缓存，均不入库                                                                                                                                                   |
 | `resources/`                                              | `media/`（1,328 个素材文件，文件名即 `md5.ext`）+ `library-meta/`（sprites / backdrops / costumes / sounds 四份清单）                                                                                        |
 | `scripts/`                                                | wasm 与素材同步（`sync-core-wasm.mts`、`sync-media-library.mts`）；鸿蒙构建 / 签名 / 装机 / 发版（`ohos-*.ts`）；环境体检（`env.ts`）、上架密钥生成与密码密文化（`release-keygen.ts`、`signing-encrypt.ts`） |
-| `tests/`                                                  | 单元与契约测试、金标准 `gold/`（29 个用例）与语料 `corpus/`（25 个）、wasm 运行时测试、测试支撑 `support/`                                                                                                   |
+| `tests/`                                                  | 单元与契约测试、金标准 `gold/`（29 个用例）与语料 `corpus/`（24 个）、wasm 运行时测试、测试支撑 `support/`                                                                                                   |
 | `docs/`                                                   | 文档；`docs/archive/` 放已失效的历史文档                                                                                                                                                                     |
 | `.agent/`                                                 | `AGENTS.md` + 三份语言规则（项目无关）+ `release-rule.md`（项目发版规则）                                                                                                                                    |
 | `rust-toolchain.toml`                                     | Rust 工具链固定：1.99.0（rustfmt / clippy）+ `wasm32-unknown-unknown`、`aarch64-unknown-linux-ohos` 两个 target                                                                                              |
@@ -32,7 +32,7 @@
 | `tsconfig.node.json`                                      | 仓库级 TS 类型检查入口（`pnpm typecheck` 先跑它，再跑前端的 vue-tsc）                                                                                                                                        |
 | `.env` / `.hvigor/`                                       | 本机环境与构建缓存（均不入库）：`.env` 声明 HarmonyOS CLT 路径（`DEVECO_CLI_CLT_PATH` 等）                                                                                                                   |
 
-规模：Rust `core/` 约 1.59 万行、`apps/src` 约 570 行；TS/Vue（`apps/ui/src`、`scripts`、`tests`）约 2.36 万行。
+规模：Rust `core/` 31,675 行、`apps/src` 3,187 行；TS/Vue（`apps/ui/src`、`scripts`、`tests`）约 9.85 万行。
 
 ## 2. 依赖方向与边界
 

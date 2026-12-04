@@ -3,9 +3,10 @@
 > 本文档描述引擎的**现行架构与验收口径**：模块组成、帧协议、wasm ABI、
 > 调度与编译模型、已完成与未完成的能力。执行与验证的历史记录（交接
 > 现场、阶段清单、Tauri-OHOS 验证）见
-> [归档：p3-engine-handoff-2026-12.md](../archive/p3-engine-handoff-2026-12.md)。
-> 功能侧（Git、积木与代码）见 [P3-features.md](P3-features.md)；构建、
-> 测试与运行命令见 [../build.md](../build.md)。
+> [归档：p3-engine-handoff-2026-12.md](archive/p3-engine-handoff-2026-12.md)。
+> 功能基线见 [plans/P1-baseline.md](plans/P1-baseline.md)，可编辑一体两面见
+> [plans/P3-code-dual.md](plans/P3-code-dual.md)；构建、
+> 测试与运行命令见 [../build.md](build.md)。
 
 ## 目标
 
@@ -31,11 +32,11 @@
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `core/`      | 唯一 Rust 库 crate `tesslo-core`：`engine/`（语义）、`abi/`（wasm C ABI）、`host/`（宿主能力，仅原生编译）、`bin/`（tesslo-trace / tesslo-bench）         |
 | `apps/`      | Tauri 应用根：Rust 壳 `apps/src`（tesslo-desktop）、前端 `apps/ui`（Vue 3 + TS，npm 包 `@tesslo/ui`）、鸿蒙壳工程 `apps/ohos`（ArkTS + hvigor，手工维护） |
-| `tests/`     | 单元与契约（`node --test`）、金标准（`tests/gold`，29 例）、语料（`tests/corpus`，25 例）、wasm 端到端（`tests/runtime-wasm.test.ts`）                    |
+| `tests/`     | 单元与契约（`node --test`）、金标准（`tests/gold`，29 例）、语料（`tests/corpus`，24 例）、wasm 端到端（`tests/runtime-wasm.test.ts`）                    |
 | `resources/` | 素材库：`media/`（文件名即 `md5.ext`）+ `library-meta/` 四份清单                                                                                          |
 | `scripts/`   | `sync-core-wasm.mts`（构建并同步 wasm）、`sync-media-library.mts`、`ohos-*.ts`（鸿蒙构建 / 签名 / 装机）                                                  |
 
-构建、测试与运行命令见 [../build.md](../build.md)。
+构建、测试与运行命令见 [../build.md](build.md)。
 
 ### 引擎组成（core/src）
 
@@ -52,21 +53,21 @@
 | `engine/paint.rs`    | 画板光栅：RGBA 画布、圆头线条 / 矩形 / 椭圆 / 油漆桶 / 撤销                                                    |
 | `engine/svg.rs`      | SVG 栅格化（resvg，关字体子系统裁体积）                                                                        |
 | `engine/audio/`      | WAV 解码、重采样、软件混音、声音效果                                                                           |
-| `abi/`               | wasm C ABI 出口：13 个文件、72 个 `tesslo_*` 导出                                                              |
+| `abi/`               | wasm C ABI 出口：16 个文件（其中 13 个含 `tesslo_*` 导出）、98 个 `tesslo_*` 导出                              |
 | `host/`              | 宿主能力（仅原生编译）：项目库 `store/`、素材 `assets/`、外设 Link `link/`                                     |
 | `bin/`               | `tesslo-trace`（逐拍轨迹输出）、`tesslo-bench`（基准）                                                         |
 
-规模（2026-12-02 实测）：`core/src` 共 15,902 行（engine 11,599 /
-abi 1,920，其余为 host 与 bin）。
+规模（2026-12-04 实测）：`core/src` 共 32,020 行（engine 18,092 / abi 3,025 /
+host 10,597 / bin 289 / lib 17）。
 
 ### 产物与测试
 
-- wasm 产物 `tesslo_core.wasm` ≈ 2.2 MB（实测 2,302,964 B，2026-12-02；
+- wasm 产物 `tesslo_core.wasm` ≈ 2.34 MB（实测 2,449,594 B，2026-12-04；
   resvg SVG 栅格化是主要增量），由 `scripts/sync-core-wasm.mts` 构建
   wasm32 并拷到 `apps/ui/public/wasm/`，不入库；`pnpm build:ui` 会先跑。
-- 测试组成（`pnpm test`）：cargo test 141；单元与契约 69；运行时 50
-  （金标准 29 + wasm 通路 21）。金标准是官方引擎逐拍快照（每例 20 拍），
-  `tests/gold.test.ts` 无需官方引擎即可回归。
+- 测试组成（`pnpm test`）：cargo test 368（另 9 个 ignored）；单元与契约 565；
+  运行时 66（金标准 29 + wasm 通路 31 + 音乐互通 6）。金标准是官方引擎逐拍
+  快照（每例 20 拍），`tests/gold.test.ts` 无需官方引擎即可回归。
 
 ### 引擎外的运行链路（集成方）
 
@@ -78,7 +79,7 @@ abi 1,920，其余为 host 与 bin）。
 | 音频输出 | `apps/ui/src/stage/audio.ts`                                       | Web Audio 播放；`.wav` 用核心解码（`tesslo_wav_decode`），其余走浏览器 `decodeAudioData`             |
 | 格式     | `apps/ui/src/engine/formats/`                                      | `.sb3` / `.tess` 编解码                                                                              |
 | 宿主桥   | `apps/ui/src/platform/`                                            | 前端唯一允许 import Tauri 的目录                                                                     |
-| Rust 壳  | `apps/src`                                                         | 22 个 Tauri command：项目库、素材、导出、Link、宿主信息                                              |
+| Rust 壳  | `apps/src`                                                         | 50 个 Tauri command：项目库、素材、导出、Link、宿主信息、系统权限                                    |
 | 鸿蒙壳   | `apps/ohos`                                                        | ArkTS BLE 桥（回环端口 20113）+ hvigor 构建                                                          |
 
 ## 需求口径
@@ -109,7 +110,7 @@ abi 1,920，其余为 host 与 bin）。
    积木"（灰块），加载不崩、可运行其余部分、可保存。
 
 行为回归基线：金标准快照（`tests/gold`，29 例 × 20 拍）+ 语料加载
-（`tests/corpus`，25 例）+ wasm 端到端（`tests/runtime-wasm.test.ts`）。
+（`tests/corpus`，24 例）+ wasm 端到端（`tests/runtime-wasm.test.ts`）。
 官方引擎语义出处与对照方法见归档。
 
 ## 谁做什么
@@ -165,20 +166,26 @@ version。精确字节序以 `core/src/engine/frame.rs` 头注释与实现为准
 
 ### wasm ABI
 
-72 个导出（2026-12-02 实测），按域分组（数量按 `core/src/abi/` 文件）：
+98 个导出（2026-12-04 实测：`core/src/abi/` 逐文件统计 `#[unsafe(no_mangle)] pub extern "C" fn tesslo_*`，并与 `tesslo_core.wasm` 的导出表逐一对齐），按域分组（数量按 `core/src/abi/` 文件）：
 
-| 域             | 导出（示例）                                                                                                                                                                                                               | 数量            |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| 会话与内存     | `tesslo_version` / `tesslo_alloc` / `tesslo_free` / `tesslo_error_ptr/len`                                                                                                                                                 | 3（mod.rs）     |
-| 工程加载       | `tesslo_load` / `tesslo_load_with_renderer`（声明宿主已接渲染器，尺寸类积木才生效）                                                                                                                                        | 4               |
-| 调度与帧       | `tesslo_tick` / `tesslo_green_flag` / `tesslo_stop_all` / `tesslo_set_turbo` / `tesslo_steps` / `tesslo_capture_frame` / `tesslo_frame_ptr/len`                                                                            | 17              |
-| 原位补丁       | `tesslo_patch_position` / `tesslo_patch_target`（x / y / size / direction / visible / costume）/ `tesslo_patch_rotation_style` / `tesslo_set_timezone` / `tesslo_set_costume_size`（边缘反弹与包围盒依赖宿主回填造型尺寸） | 6               |
-| 输入与问答     | `tesslo_mouse` / `tesslo_key` / `tesslo_click` / `tesslo_ask_question_ptr/len` / `tesslo_answer` / `tesslo_set_variable`                                                                                                   | —（含在调度组） |
-| 渲染           | `tesslo_skin_register/clear`（登记皮肤几何）/ `tesslo_render_build` + `tesslo_render_ptr/len`（显示列表）/ `tesslo_hit_test` + `tesslo_hit_ptr/len`（命中目标）                                                            | 6               |
-| 积木布局       | `tesslo_blocks_layout` + `tesslo_blocks_ptr/len`                                                                                                                                                                           | 3               |
-| SVG            | `tesslo_svg_measure` / `tesslo_svg_rasterize` / `tesslo_svg_pixels` / `tesslo_svg_width/height` / `tesslo_svg_intrinsic_width/height`                                                                                      | 7               |
-| 画板           | `tesslo_paint_new/load/pixel(s)/line/rect/ellipse/fill/erase_*/move_region/mark/clear/undo/width/height`                                                                                                                   | 16              |
-| 音频解码与编码 | `tesslo_wav_decode` / `tesslo_wav_samples/channels/sample_rate/frames` / `tesslo_sound_effect*` / `tesslo_sound_encode_wav` / `tesslo_sound_wav_bytes`                                                                     | 10              |
+| 域             | 文件         | 导出（示例）                                                                                                                                                                                                                                                                                                         | 数量 |
+| -------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
+| 会话与内存     | `mod.rs`     | `tesslo_version` / `tesslo_alloc` / `tesslo_free`                                                                                                                                                                                                                                                                    | 3    |
+| 调度与帧       | `tick.rs`    | `tesslo_tick` / `tesslo_capture_frame` / `tesslo_frame_ptr/len` / `tesslo_error_ptr/len` / `tesslo_mouse` / `tesslo_key` / `tesslo_ask_question*` / `tesslo_set_variable` / `tesslo_patch_*` / `tesslo_set_timezone` / `tesslo_set_costume_size` / `tesslo_set_loudness` / `tesslo_running_threads` / `tesslo_steps` | 19   |
+| 输入与问答     | `control.rs` | `tesslo_green_flag` / `tesslo_stop_all` / `tesslo_set_turbo` / `tesslo_click` / `tesslo_answer`                                                                                                                                                                                                                      | 6    |
+| 工程加载与皮肤 | `project.rs` | `tesslo_load` / `tesslo_load_with_renderer`（声明宿主已接渲染器，尺寸类积木才生效）/ `tesslo_skin_register/clear`                                                                                                                                                                                                    | 4    |
+| 渲染           | `render.rs`  | `tesslo_render_build` + `tesslo_render_ptr/len`（显示列表）/ `tesslo_hit_test` + `tesslo_hit_ptr/len`（命中目标）                                                                                                                                                                                                    | 6    |
+| 积木布局       | `blocks.rs`  | `tesslo_blocks_layout` + `tesslo_blocks_ptr/len`                                                                                                                                                                                                                                                                     | 3    |
+| SVG            | `svg.rs`     | `tesslo_svg_measure` / `tesslo_svg_rasterize` / `tesslo_svg_pixels` / `tesslo_svg_width/height` / `tesslo_svg_intrinsic_width/height`                                                                                                                                                                                | 7    |
+| 画板           | `paint.rs`   | `tesslo_paint_new/load/pixel(s)/line/rect/ellipse/fill/erase_*/move_region/mark/clear/undo/width/height`                                                                                                                                                                                                             | 22   |
+| 音频解码       | `audio.rs`   | `tesslo_wav_decode` / `tesslo_wav_samples/channels/sample_rate/frames`                                                                                                                                                                                                                                               | 5    |
+| 声音效果与编码 | `sound.rs`   | `tesslo_sound_effect*` / `tesslo_sound_encode_wav` / `tesslo_sound_wav_bytes`                                                                                                                                                                                                                                        | 5    |
+| 列表           | `list.rs`    | `tesslo_list_items` / `tesslo_list_length` / `tesslo_list_get_item/set_item/insert_item/delete_item` + `tesslo_list_text_ptr/len`                                                                                                                                                                                    | 8    |
+| 文案与监视器   | `l10n.rs`    | `tesslo_l10n_ptr/len` / `tesslo_categories` / `tesslo_field_options` / `tesslo_monitor_label`                                                                                                                                                                                                                        | 5    |
+| 音乐           | `music.rs`   | `tesslo_music_ptr/len` / `tesslo_music_menu` / `tesslo_music_preview` / `tesslo_music_samples`                                                                                                                                                                                                                       | 5    |
+
+另有三个文件不含 `tesslo_*` 导出：`color.rs` 与 `host.rs` 声明 wasm **导入**，
+`encode.rs` 是内存视图辅助（读文本 / 错误 / 二进制编码）。
 
 wasm 导入（核心 → 宿主回调）两组：
 
@@ -301,7 +308,7 @@ wasm 导入（核心 → 宿主回调）两组：
 
 - **画板**（`core/src/engine/paint.rs`）：RGBA 直通 alpha 画布、
   source-over 混合、圆头线条 / 矩形 / 椭圆 / 油漆桶（连通区域）、撤销
-  快照；ABI `tesslo_paint_*` 16 个导出；Vue 画板（`apps/ui/src/editor/`）
+  快照；ABI `tesslo_paint_*` 22 个导出；Vue 画板（`apps/ui/src/editor/`）
   调用。
 - **SVG**（`core/src/engine/svg.rs`）：resvg 栅格化（等比 contain），读
   固有尺寸；画板 SVG 回填与舞台皮肤共用。
@@ -329,7 +336,7 @@ wasm 导入（核心 → 宿主回调）两组：
 
 - Vue 构建产物与 `tesslo_core.wasm` 由 Tauri WebView 加载；鸿蒙链路
   `pnpm build:ui` → `ohrs build`（Rust 壳编 `.so`，编译期内嵌 UI 产物）→
-  `hvigorw assembleHap`，不经过 Tauri CLI（详见 [../build.md](../build.md)）。
+  `hvigorw assembleHap`，不经过 Tauri CLI（详见 [../build.md](build.md)）。
 - Tauri Rust 侧 pin 社区 fork（`Darkatse/tauri` rev `ed12183`，鸿蒙所需
   wry / tao 配套），`apps/` 是独立 Cargo 工作区（`[patch.crates-io]`），
   与 `core/` 不合并。
@@ -390,7 +397,7 @@ Canvas2D）。UI 只用共同子集 + 特性检测，视觉回归按引擎留基
 | 叶子原语                                                 | 已完成（分发 110 个唯一 opcode）    | `core/src/engine/primitives/`                                                    |
 | 像素颜色侦测                                             | Canvas2D 已实现；WebGL 后端恒 false | `core/src/engine/primitives/sensing.rs` + `apps/ui/src/stage/canvas-renderer.ts` |
 | 帧协议 v10                                               | 已完成（列表内容只给数量）          | `core/src/engine/frame.rs`                                                       |
-| wasm C ABI                                               | 已完成（72 个导出）                 | `core/src/abi/`                                                                  |
+| wasm C ABI                                               | 已完成（98 个导出）                 | `core/src/abi/`                                                                  |
 | 扩展宿主（核心分发 + JSON 回调）                         | 已完成                              | `core/src/abi/host.rs`                                                           |
 | 第三方 JS 扩展加载（`getInfo` / `util` / Worker）        | 未做                                | —                                                                                |
 | 内置扩展 pen                                             | 已完成                              | `core/src/engine/primitives/pen.rs`                                              |
@@ -415,7 +422,7 @@ Canvas2D）。UI 只用共同子集 + 特性检测，视觉回归按引擎留基
       `cargo test` 全绿；核心不依赖 JS 运行时
 - [ ] wasm32 产物经 `WebAssembly.instantiate` 加载；帧协议 magic / version
       校验；产物体积入档
-- [ ] 金标准 29 例回归通过；语料 25 例加载通过；wasm 端到端通过
+- [ ] 金标准 29 例回归通过；语料 24 例加载通过；wasm 端到端通过
 - [ ] 九类积木 + pen 扩展在新运行时下行为正确（真机手工清单）
 - [ ] `.sb3` 双向（导入 / 导出）与 `.tess` 导入通过
 - [ ] Tesslo 私有积木在官方 Scratch 中为灰块，不崩、可保存（降级契约）
@@ -459,7 +466,7 @@ Canvas2D）。UI 只用共同子集 + 特性检测，视觉回归按引擎留基
 - **上游语义演进自担**：官方新增 opcode 或修 bug 时按需跟进；这是自研
   的固有成本。
 - **许可**：引擎 AGPL-3.0-only，与仓库许可一致。
-- **wasm 体积**：resvg SVG 栅格化是产物的主要增量（当前 ≈2.2 MB）；
+- **wasm 体积**：resvg SVG 栅格化是产物的主要增量（当前 ≈2.34 MB）；
   已关闭 resvg 字体子系统裁体积，新增 Rust 依赖要复评产物体积。
 - **Tauri 鸿蒙不在上游主线**：Rust 侧依赖社区 fork；跟踪上游动向，
   fork 升级需整链验证。

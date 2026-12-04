@@ -12,8 +12,11 @@ apps/src             Rust 壳（lib.rs / main.rs / projects.rs），以及 build
                      [package] build = "src/build.rs" 指定，能力文件与图标位置
                      分别由 capabilities_path_pattern 与 bundle.icon 指向 src/ 下
 apps/ui              Vue 3 + TS 编辑器（Vite，npm 包名 @tesslo/ui）
-apps/ohos            鸿蒙壳工程（ArkTS + hvigor；入库并手工维护，BLE 桥等
-                     手写内容在此）
+apps/ohos            鸿蒙壳工程（ArkTS + hvigor；入库并手工维护，BLE 桥与文件桥
+                     等手写内容在此）
+apps/ohos/entry/vendor/ohos-rs-ability
+                     `@ohos-rs/ability` 的本地 vendor 补丁包（`file:` 依赖；
+                     MIT 许可保留；补丁清单见其 README.tesslo.md）
 apps/gen/schemas     tauri-build 生成的 capability schema（gen/ 整体不入库）
 core/Cargo.toml      Rust 引擎 crate 清单（tesslo-core；core/src/ 引擎与
                      wasm ABI，core/src/host/ 宿主能力：项目库 / 素材 / Link）
@@ -41,18 +44,19 @@ resources/media      离线素材源（57 MB，内容寻址）
 依赖安装只装依赖，不检查鸿蒙工具链，也不下载任何工具链：需要时跑
 `pnpm ohos:check`（只读体检），缺什么由使用者自行安装。
 
-## pnpm 脚本（根目录共 17 条）
+## pnpm 脚本（根目录共 18 条）
 
 | 脚本                | 用途                                                                                                                        |
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | `lint`              | `oxfmt --check && oxlint .`：格式检查 + lint                                                                                |
 | `format`            | `oxfmt` 写入格式化                                                                                                          |
 | `typecheck`         | `tsc -p tsconfig.node.json` + `vue-tsc --noEmit`                                                                            |
-| `test`              | `typecheck` → `test:unit` → `test:core` → `check:apps` → `test:runtime`                                                     |
-| `test:unit`         | Node 内置测试跑单元与契约测试（69 个）                                                                                      |
-| `test:core`         | `core/`：`cargo fmt --check`、`clippy --all-targets -D warnings`、`cargo test`（141 个）                                    |
+| `check:styles`      | `node scripts/check-styles.mts`：样式扫描（颜色字面量 / 未定义令牌 / 死令牌）                                               |
+| `test`              | `typecheck` → `check:styles` → `test:unit` → `test:core` → `check:apps` → `test:runtime`                                    |
+| `test:unit`         | Node 内置测试跑单元与契约测试（594 个）                                                                                     |
+| `test:core`         | `core/`：`cargo fmt --check`、`clippy --all-targets -D warnings`、`cargo test`（368 通过 / 9 ignored）                      |
 | `check:apps`        | `apps/`：`cargo fmt --check`、`clippy --all-targets -D warnings`                                                            |
-| `test:runtime`      | 构建 `tesslo-trace` 与 wasm，跑 50 个（金标准 29 + wasm 通路 21）                                                           |
+| `test:runtime`      | 构建 `tesslo-trace` 与 wasm，跑 66 个（金标准 29 + wasm 通路 31 + 音乐互通 6）                                              |
 | `build:ui`          | 同步 wasm 与素材库到 `apps/ui/public/`，再 Vite 构建                                                                        |
 | `dev:ui`            | Vite 开发服务器 `http://localhost:5173`，在桌面浏览器里调前端                                                               |
 | `ohos:check`        | 只读体检：工具链、ohrs、设备、product 与签名、dev profile 有效期与设备授权                                                  |
@@ -101,6 +105,47 @@ target `default`）：build-profile 里挂了签名组的 product 只认 `*-sign
 
 构建顺序：`pnpm ohos:build` 第一步就是 `pnpm build:ui`（可 `--skip-ui` 复用）。
 桌面开发/打包没有仓库级脚本入口，手工命令见下方「说明」。
+
+## 鸿蒙本地依赖：vendor 补丁包
+
+`apps/ohos/entry/vendor/ohos-rs-ability/` 是 `@ohos-rs/ability` 的**整包 vendored
+副本**（上游 `0.4.0-beta.0`，本地版本 `0.4.0-beta.0-tesslo.1`，MIT 许可保留）。
+`apps/ohos/entry/oh-package.json5` 以 `"@ohos-rs/ability":
+"file:./vendor/ohos-rs-ability"` 引用它——**这是本地路径依赖，不升级任何已发布
+依赖版本**，也不会从 ohpm 仓库拉取该包。
+
+- **为什么需要它**：ArkWeb 的 `Web.onPermissionRequest` 是 WebView 内麦克风 /
+  相机能否使用的唯一入口，上游 `0.4.0-beta.0` 的 `WebBuilder` 没有这个回调。
+  补丁包在此副本上补回调（只放行 `AUDIO_CAPTURE` 且系统态 `MICROPHONE` 已授权时
+  才 `grant`，其余 `deny`），并新增 `helper/permission.ets`。`domStorageAccess`
+  **未改动**。
+- **为什么必须放在 `entry/` 内**：ArkTS 编译器的 OhmUrl 解析要求本地 `file:` 依赖的
+  **物理路径**落在模块根（`apps/ohos/entry/`）之内，否则报 `Failed to resolve
+  OhmUrl`；编译器先做 realpath，改目录名或软链接都不解决。
+- **完整补丁清单、许可与真机取值**：`apps/ohos/entry/vendor/ohos-rs-ability/README.tesslo.md`。
+
+`ohpm install`（`pnpm ohos:build` 的第三步，在 `apps/ohos` 目录执行）会按
+`entry/oh-package.json5` 解析该本地依赖，lock 里该条目 `registryType` 为 `local`、
+`resolved` 指向本目录；因此**改补丁后要重跑 `ohpm install`**（`pnpm ohos:build` 会
+自动执行）。上游发新版时需人工比对并重放补丁，本仓不自动跟进。
+
+## 鸿蒙壳内的回环桥（端口占用）
+
+壳内有两个回环 TCP 桥，端口固定、互不重叠，都只监听 `127.0.0.1`：
+
+| 端口  | 桥     | 监听方                     | 用途                                                                  |
+| ----- | ------ | -------------------------- | --------------------------------------------------------------------- |
+| 20113 | BLE 桥 | `ets/ble/BleTcpBridge.ets` | Rust `core/src/host/link` 与系统蓝牙之间的 Scratch Link 命令通道      |
+| 20114 | 文件桥 | `ets/file/FileBridge.ets`  | Rust 宿主与鸿蒙系统文件选择器 / 按 URI 落盘之间的通道（导出保存位置） |
+
+两个桥都在 `EntryAbility` 的 `onCreate` 启动、`onDestroy` 停止。协议一致：行式
+JSON——请求行 `{"op":…,"id":N,…}`，事件行 `{"event":…,"id":N,…}`；20114 的文件桥
+协议与令牌约定见[架构文档](architecture.md)。
+
+**端口占用**：两个端口都必须空闲，否则对应桥起不来（宿主侧表现为该能力回
+`E_UNSUPPORTED` / 通道异常）。改端口要**同时**改 ArkTS 侧常量
+（`BLE_BRIDGE_PORT` / `FILE_BRIDGE_PORT`）与 Rust 侧常量
+（`OHOS_FILE_BRIDGE_PORT`），否则宿主连不上。桌面上这两个桥都不启动。
 
 ## 安装到设备
 

@@ -1,3 +1,6 @@
+> **已归档（2026-12-03）**：本文件为重构前方案，仅保留历史与决策记录；
+> 现行路线图与方案见 [../../roadmap.md](../../roadmap.md) 与 [../README.md](../README.md)。
+
 # P3：Git 项目支持 + 积木与 TypeScript 一体两面
 
 > 优先级 3 · 规模 XL · 前置：无（P1 已交付）
@@ -5,7 +8,7 @@
 > 一体两面的实现依赖自研引擎的 R3/R4。
 > · **本文只讲功能**（Git、积木与代码、界面、C 阶段）。
 > Rust 自研引擎的架构、ABI、R 阶段与验收见
-> [P3-engine.md](P3-engine.md)。
+> [P3-engine.md](../../architecture-engine.md)。
 > · 2026-11-30 从原 `P3-dual-view.md` 拆分：功能留本文，引擎部分移出。
 
 ## 目标
@@ -28,9 +31,9 @@
    一致。任何 Tesslo 私有内容都必须**可降级**——官方 Scratch 打开
    不崩、能运行能保存（未知积木显示为灰块）。
 
-**2026-12-02 修订：Tesslo 不再提供内置快照/历史**，所有作品的版本控制归用户自己的 Git；没有 Git 的作品没有历史（见 [master-parity.md](master-parity.md) §9.2）。
+**2026-12-02 修订：Tesslo 不再提供内置快照/历史**，所有作品的版本控制归用户自己的 Git；没有 Git 的作品没有历史（见 [master-parity.md](../master-parity.md) §9.2）。
 
-自研运行引擎是上述功能的地基，单独成册：[P3-engine.md](P3-engine.md)。
+自研运行引擎是上述功能的地基，单独成册：[P3-engine.md](../../architecture-engine.md)。
 
 差异点：Scratch 官方设计哲学明确拒绝积木与文本代码互通，这是与官方
 正面不同路线的功能，也是家长 / 学校最认的卖点之一。
@@ -42,7 +45,7 @@
 内置快照随 master 对齐 M1 移除：保存只写 `tesslo.json` / `project.json` /
 `assets/`，Tauri command `project_snapshots` / `project_snapshot_read` 与前端
 `listSnapshots` / `readSnapshot` 一并删除，版本控制改由用户自己的 Git 承担
-（见 [master-parity.md](master-parity.md) §9.2）。历史说明：旧实现曾在保存前把
+（见 [master-parity.md](../master-parity.md) §9.2）。历史说明：旧实现曾在保存前把
 两份 JSON 复制到作品目录的 `snapshots/` 并保留最近 10 份；已有用户目录里的
 `snapshots/` 不再读写，也不主动删除。
 
@@ -123,7 +126,7 @@
 | 识别 Git 项目、不破坏仓库、发现外部改动、发现合并冲突 | Tesslo                                                        |
 | `project.json` 的合并冲突                             | 用户自己的 Git 发起合并；Tesslo 提供积木级的解决工具          |
 | 积木编辑、画板、WebGL 渲染                            | Rust 核心（`core/src/engine/`）；`apps/ui`（Vue）只做 UI 呈现 |
-| 运行作品 / 官方兼容裁判                               | 见 [P3-engine.md](P3-engine.md)                               |
+| 运行作品 / 官方兼容裁判                               | 见 [P3-engine.md](../../architecture-engine.md)               |
 
 多设备与多人协作是同一件事：同一仓库的几个副本之间交换提交，全程
 由 Git 完成，异步，不要求同时在线。实时协同不在本方案范围内。
@@ -438,7 +441,7 @@ Git 管理工具第二层的一部分：Git 合并留下冲突时，用它来解
 - **全平台同一套 Web UI（Vue 3 + TS + Vite）**：鸿蒙 ArkWeb 与
   Windows/macOS/Linux 的 Tauri WebView 加载同一份页面；壳只提供窗口、
   文件、权限与生命周期。UI 不写 ArkUI / AppKit / WinUI 业务界面，否则
-  每个平台一份。详见 [P3-engine.md](P3-engine.md) 的"跨平台壳与前端 UI"。
+  每个平台一份。详见 [P3-engine.md](../../architecture-engine.md) 的"跨平台壳与前端 UI"。
 
 ## 已定决策
 
@@ -626,7 +629,7 @@ Git 管理工具第二层的一部分：Git 合并留下冲突时，用它来解
 
 ## 实施状态
 
-> 2026-12-02 重核。引擎侧进度见 [P3-engine.md](P3-engine.md)。
+> 2026-12-02 重核。引擎侧进度见 [P3-engine.md](../../architecture-engine.md)。
 > 2026-11-30 的完成标记基于当时的前端实现；前端重构后，下表只保留
 > 在当前仓库找得到依据的状态，其余标"未验证"。
 
