@@ -330,6 +330,8 @@ pub struct Flags {
     pub mouse_y: f64,
     /// 鼠标是否按下。
     pub mouse_down: bool,
+    /// 宿主注入的麦克风响度（0–100）；-1 表示未接线（无麦克风）。
+    pub loudness: f64,
     /// 本地时区相对 UTC 的偏移（分钟，东八区为 480）。
     pub timezone_offset_min: i32,
     /// 随机源状态；由宿主可选用 `tesslo_seed_random` 覆盖。
@@ -362,6 +364,7 @@ impl Default for Flags {
             mouse_x: 0.0,
             mouse_y: 0.0,
             mouse_down: false,
+            loudness: -1.0,
             timezone_offset_min: 0,
             random_state: 0x9E37_79B9_7F4A_7C15,
             sound_commands: Vec::new(),

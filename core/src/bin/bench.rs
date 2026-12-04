@@ -2,7 +2,7 @@
 //!
 //! 为什么单独一个 bin：R0 要定"单步成本上限"，但计时不能进单元测试
 //! （会随机器抖动）。这里生成一条 N 块的直线脚本，跑一拍，报告
-//! 步数与耗时；numbers 记在 `docs/plans/P3-engine.md` 的 R0 里。
+//! 步数与耗时；numbers 记在 `docs/architecture-engine.md` 的 R0 里。
 //!
 //! stdout 恰好一个 JSON（.agent/rust-rules.md 5.7）。
 

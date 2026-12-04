@@ -2,7 +2,7 @@
 //!
 //! 唯一做文件/网络 IO 的部分，只在原生构建里编译（wasm32 不包含本模块）。
 //!
-//! 布局与现有宿主一致（`docs/plans/P1-works.md` v5）：
+//! 布局与现有宿主一致（`docs/archive/p1-works.md` v5）：
 //!
 //! ```text
 //! <root>/

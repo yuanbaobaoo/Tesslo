@@ -247,6 +247,24 @@ pub extern "C" fn tesslo_mouse(x: f64, y: f64, down: u32) -> i32 {
     })
 }
 
+/// 注入麦克风响度（0–100）。
+///
+/// @param value - 响度读数；-1 表示未接线。
+/// @returns 0 成功；3 表示尚未加载项目。
+#[unsafe(no_mangle)]
+pub extern "C" fn tesslo_set_loudness(value: f64) -> i32 {
+    STATE.with(|state| {
+        let mut state = state.borrow_mut();
+        match state.runtime.as_mut() {
+            Some(runtime) => {
+                runtime.flags.loudness = value;
+                0
+            }
+            None => 3,
+        }
+    })
+}
+
 /// 注入本地时区偏移（分钟，东八区为 480）。
 ///
 /// @param minutes - 相对 UTC 的分钟数。

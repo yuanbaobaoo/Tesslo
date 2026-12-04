@@ -6,6 +6,9 @@ use crate::engine::model::target::Target;
 use crate::engine::primitives::{Args, Flags};
 use crate::engine::value::Value;
 
+/// 「响度 > N」判定的阈值，与官方 `isLoud()` 的 10 一致。
+const LOUDNESS_THRESHOLD: f64 = 10.0;
+
 /// 解析颜色输入（`#rrggbb`、`0xRRGGBB` 或十进制整数）。
 fn parse_color(value: &Value) -> Option<u32> {
     let text = value.to_string_value();
@@ -145,7 +148,7 @@ pub fn username(_args: &Args, _target: &mut Target, _flags: &mut Flags) -> Value
 ///
 /// @param args - `WHENGREATERTHANMENU` / `VALUE`。
 /// @param _target - 当前目标（未使用）。
-/// @param flags - 端上状态（计时器）。
+/// @param flags - 端上状态（计时器与响度）。
 /// @returns 布尔。
 pub fn when_greater_than(args: &Args, _target: &mut Target, flags: &mut Flags) -> Value {
     let option = args
@@ -158,7 +161,8 @@ pub fn when_greater_than(args: &Args, _target: &mut Target, flags: &mut Flags) -
             let seconds = (flags.now_ms - flags.timer_start_ms).max(0.0) / 1000.0;
             Value::Bool(seconds > value)
         }
-        // 没有音频引擎时恒假，与官方 `this.runtime.audioEngine && ...` 一致。
+        // 未接线时读数为 -1，与官方「无音频引擎时恒假」一致。
+        "loudness" => Value::Bool(flags.loudness > value),
         _ => Value::Bool(false),
     }
 }
@@ -202,24 +206,26 @@ pub fn days_since_2000(_args: &Args, _target: &Target, flags: &mut Flags) -> Val
     Value::Num((flags.now_ms - START_2000_MS) / MS_PER_DAY)
 }
 
-/// 响度（`sensing_loudness`）：没有音频引擎时官方返回 -1。
+/// 响度（`sensing_loudness`）：读宿主注入的麦克风响度。
+///
+/// 未接线时宿主保持 -1，与官方「无音频引擎返回 -1」一致。
 ///
 /// @param _args - 无。
 /// @param _target - 当前目标（未使用）。
-/// @param _flags - 端上状态（未使用）。
-/// @returns -1。
-pub fn loudness(_args: &Args, _target: &Target, _flags: &mut Flags) -> Value {
-    Value::Num(-1.0)
+/// @param flags - 端上状态（宿主注入的响度）。
+/// @returns 0–100；未接线时为 -1。
+pub fn loudness(_args: &Args, _target: &Target, flags: &mut Flags) -> Value {
+    Value::Num(flags.loudness)
 }
 
-/// 是否响亮（`sensing_loud`）：响度 > 10；无音频引擎时恒假。
+/// 是否响亮（`sensing_loud`）：响度 > 10。
 ///
 /// @param _args - 无。
 /// @param _target - 当前目标（未使用）。
-/// @param _flags - 端上状态（未使用）。
-/// @returns false。
-pub fn loud(_args: &Args, _target: &Target, _flags: &mut Flags) -> Value {
-    Value::Bool(false)
+/// @param flags - 端上状态（宿主注入的响度）。
+/// @returns 是否响亮。
+pub fn loud(_args: &Args, _target: &Target, flags: &mut Flags) -> Value {
+    Value::Bool(flags.loudness > LOUDNESS_THRESHOLD)
 }
 
 /// 设置拖拽模式（`sensing_setdragmode`）。
@@ -405,5 +411,80 @@ mod tests {
             &mut flags,
         );
         assert!(matches!(miss, Value::Bool(false)));
+    }
+
+    #[test]
+    fn loudness_defaults_to_unwired_minus_one() {
+        let target = Target::new("s", "Sprite1", false);
+        let mut flags = Flags::default();
+        assert_eq!(
+            loudness(&Args::default(), &target, &mut flags),
+            Value::Num(-1.0)
+        );
+    }
+
+    #[test]
+    fn loudness_passes_through_injected_value() {
+        let target = Target::new("s", "Sprite1", false);
+        let mut flags = Flags {
+            loudness: 77.0,
+            ..Flags::default()
+        };
+        assert_eq!(
+            loudness(&Args::default(), &target, &mut flags),
+            Value::Num(77.0)
+        );
+    }
+
+    #[test]
+    fn loud_uses_ten_as_threshold() {
+        let target = Target::new("s", "Sprite1", false);
+        let mut flags = Flags {
+            loudness: 10.0,
+            ..Flags::default()
+        };
+        assert_eq!(
+            loud(&Args::default(), &target, &mut flags),
+            Value::Bool(false)
+        );
+        flags.loudness = 10.5;
+        assert_eq!(
+            loud(&Args::default(), &target, &mut flags),
+            Value::Bool(true)
+        );
+        flags.loudness = -1.0;
+        assert_eq!(
+            loud(&Args::default(), &target, &mut flags),
+            Value::Bool(false)
+        );
+    }
+
+    #[test]
+    fn when_greater_than_loudness_uses_injected_value() {
+        let mut target = Target::new("s", "Sprite1", false);
+        let menu = |option: &str, value: f64| {
+            args(vec![
+                ("WHENGREATERTHANMENU", Value::str(option)),
+                ("VALUE", Value::Num(value)),
+            ])
+        };
+        let mut flags = Flags {
+            loudness: 50.0,
+            ..Flags::default()
+        };
+        assert_eq!(
+            when_greater_than(&menu("LOUDNESS", 10.0), &mut target, &mut flags),
+            Value::Bool(true)
+        );
+        assert_eq!(
+            when_greater_than(&menu("LOUDNESS", 60.0), &mut target, &mut flags),
+            Value::Bool(false)
+        );
+        // 未接线（-1）时恒假，与「无音频引擎」的官方行为一致。
+        flags.loudness = -1.0;
+        assert_eq!(
+            when_greater_than(&menu("LOUDNESS", 10.0), &mut target, &mut flags),
+            Value::Bool(false)
+        );
     }
 }

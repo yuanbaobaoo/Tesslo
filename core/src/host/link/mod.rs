@@ -84,10 +84,39 @@ pub struct Peripheral {
     pub rssi: i32,
 }
 
+/// Link 层稳定错误码（与 `apps/ui/src/platform/errors.ts` 的码表对齐；
+/// 码值是协议字段，不得改名）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LinkErrorCode {
+    /// 权限被拒（蓝牙授权未通过等）。
+    NoAuth,
+}
+
+impl LinkErrorCode {
+    /// 稳定码文本。
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NoAuth => "E_NO_AUTH",
+        }
+    }
+
+    /// 宿主错误文本（`[稳定码] 中文诊断`）；前端按码解析，文本只作兜底。
+    pub fn to_text(self, message: &str) -> String {
+        format!("[{}] {}", self.as_str(), message)
+    }
+}
+
 /// BLE 适配器：扫描、连接与 GATT 操作由平台层实现。
 pub trait BleAdapter {
     /// 按名称/前缀扫描。
-    fn scan(&mut self, name: Option<&str>, name_prefix: Option<&str>) -> Vec<Peripheral>;
+    ///
+    /// 扫不到设备不算失败（返回空列表）；失败时返回宿主错误文本，
+    /// 文本带稳定码前缀（如 `[E_NO_AUTH] 蓝牙权限被拒绝`），供前端按码分流。
+    fn scan(
+        &mut self,
+        name: Option<&str>,
+        name_prefix: Option<&str>,
+    ) -> Result<Vec<Peripheral>, String>;
     /// 连接并返回服务表（UUID → 特征 UUID 列表）。
     fn connect(&mut self, peripheral_id: &str) -> Result<HashMap<String, Vec<String>>, String>;
     /// 断开。
@@ -102,7 +131,11 @@ pub struct FakeAdapter {
 }
 
 impl BleAdapter for FakeAdapter {
-    fn scan(&mut self, name: Option<&str>, name_prefix: Option<&str>) -> Vec<Peripheral> {
+    fn scan(
+        &mut self,
+        name: Option<&str>,
+        name_prefix: Option<&str>,
+    ) -> Result<Vec<Peripheral>, String> {
         let device = Peripheral {
             id: "fake-peripheral".to_string(),
             name: "Fake micro:bit".to_string(),
@@ -110,7 +143,7 @@ impl BleAdapter for FakeAdapter {
         };
         let matches = name.is_none_or(|expected| expected == device.name)
             && name_prefix.is_none_or(|prefix| device.name.starts_with(prefix));
-        if matches { vec![device] } else { Vec::new() }
+        Ok(if matches { vec![device] } else { Vec::new() })
     }
 
     fn connect(&mut self, peripheral_id: &str) -> Result<HashMap<String, Vec<String>>, String> {
@@ -167,13 +200,19 @@ impl<A: BleAdapter> Session<A> {
             "discover" => {
                 let name = request.params.get("name").and_then(Value::as_str);
                 let prefix = request.params.get("namePrefix").and_then(Value::as_str);
-                let peripherals = self
-                    .adapter
-                    .scan(name, prefix)
-                    .into_iter()
-                    .map(|device| json!({"peripheralId": device.id, "name": device.name, "rssi": device.rssi}))
-                    .collect::<Vec<_>>();
-                Response::ok(id, json!({"peripherals": peripherals}))
+                match self.adapter.scan(name, prefix) {
+                    Ok(peripherals) => {
+                        let peripherals = peripherals
+                            .into_iter()
+                            .map(|device| {
+                                json!({"peripheralId": device.id, "name": device.name, "rssi": device.rssi})
+                            })
+                            .collect::<Vec<_>>();
+                        Response::ok(id, json!({"peripherals": peripherals}))
+                    }
+                    // 适配器失败原样上抛：错误文本已带稳定码前缀。
+                    Err(error) => Response::err(id, -32000, error),
+                }
             }
             "connect" => {
                 let Some(peripheral_id) =
@@ -258,6 +297,50 @@ mod tests {
             value["result"]["peripherals"].as_array().map(Vec::len),
             Some(0)
         );
+    }
+
+    #[test]
+    fn stable_code_text_carries_bracket_prefix() {
+        assert_eq!(LinkErrorCode::NoAuth.as_str(), "E_NO_AUTH");
+        assert_eq!(
+            LinkErrorCode::NoAuth.to_text("蓝牙权限被拒绝"),
+            "[E_NO_AUTH] 蓝牙权限被拒绝"
+        );
+    }
+
+    /// 只在测试里用的失败适配器：扫描固定失败。
+    struct FailingAdapter;
+
+    impl BleAdapter for FailingAdapter {
+        fn scan(
+            &mut self,
+            _name: Option<&str>,
+            _name_prefix: Option<&str>,
+        ) -> Result<Vec<Peripheral>, String> {
+            Err(LinkErrorCode::NoAuth.to_text("蓝牙权限被拒绝"))
+        }
+
+        fn connect(
+            &mut self,
+            _peripheral_id: &str,
+        ) -> Result<HashMap<String, Vec<String>>, String> {
+            Ok(HashMap::new())
+        }
+
+        fn disconnect(&mut self, _peripheral_id: &str) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn discover_propagates_adapter_failure_with_stable_code() {
+        // 扫描失败要带着稳定码上抛：宿主命令据此给前端「权限拒绝」而不是空列表。
+        let mut session = Session::new(FailingAdapter);
+        let response =
+            session.handle_text(r#"{"jsonrpc":"2.0","id":6,"method":"discover","params":{}}"#);
+        let error = response.error.expect("错误");
+        assert_eq!(error.code, -32000);
+        assert_eq!(error.message, "[E_NO_AUTH] 蓝牙权限被拒绝");
     }
 }
 
