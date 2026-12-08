@@ -51,19 +51,19 @@ tests/                       跨模块测试与金标准 fixtures
 引擎语义都在 `core/src/engine`，这一层不碰文件与网络，wasm32 与原生都能编译。
 各子模块职责（按源码注释）：
 
-| 模块          | 职责                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `model/`      | 项目模型：目标、积木、变量与列表                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `scheduler/`  | 调度器：节拍与线程推进（`Runtime` / `Thread` / 时钟）                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `compiler/`   | 积木 → IR → 执行体（`Program`）；让出点对齐官方 sequencer                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `primitives/` | 叶子积木行为：data / looks / motion / pen / sensing / sound                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `value/`      | 值语义：`Cast`、数值格式化与比较                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `render.rs`   | 渲染：drawable 账本、图层顺序与平台无关的显示列表；命中测试                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `blocks/`     | 积木排版：把积木 JSON 排成可绘制的显示列表，全部用**内在单位**（行高 50、槽高 32、字号 16、报告器 38、帽区 22，屏幕尺寸 = 内在 × 默认缩放 0.675）；音乐/画笔扩展的积木带左侧图标（40×40 图标 + 1 分隔线，图标行块高 58，对齐 master 的 `blockIconURI`）。文案双语：zh-cn（官方 zh-cn）与 en（master `en.json` + music/pen 扩展默认文案），按 `Locale {ZhCn, En}` 取（缺省 zh-cn）；个别积木英文槽序与 zh-cn 不同（官方 ICU 序，如 `data_deleteoflist`），槽名集合一致由单测强制；另含下拉字段双语映射、监视器名表与分类名表 |
-| `svg.rs`      | SVG 栅格化：矢量造型转 RGBA（resvg）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `paint.rs`    | 画笔 / 画板软件光栅核心：RGBA 画布、圆头线条、矩形/椭圆、油漆桶                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `audio/`      | WAV 解码与软件混音、声音效果                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `frame.rs`    | 二进制帧协议 v1：每拍把目标状态与命令写给宿主                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| 模块          | 职责                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model/`      | 项目模型：目标、积木、变量与列表                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `scheduler/`  | 调度器：节拍与线程推进（`Runtime` / `Thread` / 时钟）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `compiler/`   | 积木 → IR → 执行体（`Program`）；让出点对齐官方 sequencer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `primitives/` | 叶子积木行为：data / looks / motion / pen / sensing / sound；颜色解析（`color`：命名色 → `#rrggbb`）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `value/`      | 值语义：`Cast`、数值格式化与比较                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `render.rs`   | 渲染：drawable 账本、图层顺序与平台无关的显示列表；命中测试                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `blocks/`     | 积木排版：把积木 JSON 排成可绘制的显示列表，全部用**内在单位**（行高 50、槽高 32、字号 16、报告器 38、帽区 22，屏幕尺寸 = 内在 × 默认缩放 0.675）；积木本体带轮廓形状名与 C 形内腔几何（形状与路径由 `apps/ui/src/editor/block-shape.ts` 按上游 zelos 常量生成）；音乐/画笔扩展的积木带左侧图标（40×40 图标 + 1 分隔线，图标行块高 58，对齐 master 的 `blockIconURI`）。文案双语：zh-cn（官方 zh-cn）与 en（master `en.json` + music/pen 扩展默认文案），按 `Locale {ZhCn, En}` 取（缺省 zh-cn）；个别积木英文槽序与 zh-cn 不同（官方 ICU 序，如 `data_deleteoflist`），槽名集合一致由单测强制；另含下拉字段双语映射、监视器名表与分类名表；字段外观按 **(opcode, field)** 分类（`field_class.rs`，依据上游 scratch-blocks / scratch-gui 的字段类型） |
+| `svg.rs`      | SVG 栅格化：矢量造型转 RGBA（resvg）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `paint.rs`    | 画笔 / 画板软件光栅核心：RGBA 画布、圆头线条、矩形/椭圆、油漆桶                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `audio/`      | WAV 解码与软件混音、声音效果                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `frame.rs`    | 二进制帧协议 v1：每拍把目标状态与命令写给宿主                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
 `core/src/host/`（store / assets / link）是唯一做文件与网络 IO 的部分，只在原生
 构建里编译；`core/src/abi/` 是 wasm32 出口，只做 C ABI 与内存视图。
@@ -566,14 +566,33 @@ costumes/sounds 实际引用的 md5ext；官方 Scratch 与本仓 `sb3ToTess` �
 - 引擎每拍产出二进制帧（magic + version + 目标状态 + 命令），TS 侧只解码
   （`apps/ui/src/engine/wasm/`）。
 - 积木工作区/调色板的显示列表（`layoutBlocks`，编码见 `core/src/abi/encode.rs`）
-  逐条以「kind + 几何 + 颜色 + 文本 + 脚本/积木 ID + 槽位 + 图标名」追加编码，
-  末尾的图标名（music/pen，空串 = 无）为最后追加的字段；TS 解码
+  逐条以「kind + 几何 + 颜色 + 文本 + 脚本/积木 ID + 槽位 + 图标名 + 轮廓形状 +
+  内腔」追加编码，末尾依次是图标名（music/pen，空串 = 无）、轮廓形状名
+  （stack / stack-end / hat / bowler-hat / c / c-end / c-head / c-open-foot /
+  reporter / boolean，空串 = 非积木本体）与 C 形内腔列表（每项 4 个 f64 + 1 个
+  标志位）；`stack-end` 与 `c-end` 是上游 `shape_end` 的「结束块」轮廓：底部
+  平齐、不画凸榫（`control_forever` / `control_delete_this_clone` / 默认状态的
+  `control_stop`）；TS 解码
   （`apps/ui/src/engine/wasm/blocks.ts`）按同序读回，并在积木左侧渲染
   `apps/ui/public/icons/<名>-block.svg` 与 1px 竖直分隔线。几何全部是
   master 口径的内在单位，前端以默认缩放 0.675 整体缩放绘制（工作区
   `ZOOM_BASE = 0.675`、调色板预览 SVG 同比例）；槽位分色与描边在 TS 侧按
-  `inputKind`/分类令牌着色（数字/文本槽白底深字、菜单槽分类 quaternary +
-  白 ▾、块轮廓 1px secondary），Rust 协议不变。文案语言由入口参数选择：
+  `inputKind`/分类令牌着色（数字/文本槽白底胶囊 + tertiary 描边 + 深字、
+  颜色槽纯色内接框 + **白**描边（路径 40×32 内在，白环 1 内在落在纯色外侧）、
+  菜单型 secondary 胶囊 + **父块** tertiary 描边 + 白 ▾、
+  字段型下拉块主色底 + tertiary 描边 + 白 ▾、纯文字 getter 无底无描边无箭头、
+  块轮廓 1px tertiary、图标分隔线 1px secondary），Rust 协议不变
+  （槽位类型复用显示列表已有的 `inputKind` 字符串，新增 `colour` / `getter`
+  取值）。`inputKind` 的取值由 core 按 **(opcode, field)** 判定
+  （`core/src/engine/blocks/field_class.rs`，依据上游 scratch-blocks 与
+  scratch-gui 的字段类型）：同一字段名在不同块上可能分别是字段型下拉、菜单
+  或纯文字 getter（`BACKDROP` 在帽子块是下拉、在 `looks_switchbackdropto` 是
+  菜单；`VARIABLE` 在 `data_variable` 是 getter、在 `data_setvariableto` 是
+  下拉）。下拉箭头复用上游 zelos 的 SVG 资源（`public/icons/dropdown-arrow.svg`，
+  高对比换 `icons/high-contrast/` 变体）；下拉打开时该槽底色换成 tertiary
+  （上游 `_selected` 样式 / 边框矩形填 `colourQuaternary ?? colourTertiary`），
+  关闭后恢复。完整分类表见 `docs/plans/block-field-classification.md`。
+  文案语言由入口参数选择：
   `tesslo_blocks_layout(ptr, len, locale_ptr, locale_len)` 与
   `tesslo_music_menu(kind, locale_ptr, locale_len)` 接受 `zh-cn` / `en`
   字符串（TS 封装 `layoutBlocks(json, locale?)` / `musicMenu(kind, locale?)`
@@ -600,6 +619,75 @@ costumes/sounds 实际引用的 md5ext；官方 Scratch 与本仓 `sb3ToTess` �
   `tesslo_running_threads()`（`-1` 未加载）供界面判断是否运行中。TS 封装
   为 `CoreSession` 的 `listLength/listItem/listItems/setListItem/
   deleteListItem/insertListItem/isRunning`。
+- 积木轮廓路径由 `apps/ui/src/editor/block-shape.ts` 按上游 zelos（blockly
+  12.5.1）常量生成，工作区与调色板共用同一函数，保证两处形状一致：
+    - 圆角一律用 `A` 圆弧（上游 `CORNER_RADIUS` = 4），不再用 Q 二次曲线；
+    - 事件帽（cap 帽）路径宽固定 96（上游 `START_HAT_WIDTH`），曲线
+      `c 25,-22 71,-22 96,0`，视觉抬高 22 × 0.75 = 16.5；块原点落在帽顶，
+      帽肩在原点下方 16.5；
+    - 自制积木定义块用圆顶礼帽（上游 `shape_bowler_hat`）：两段 r=20 四分圆 +
+      平直段，帽宽 = 块宽，帽区占位 20（master `BOWLER_HAT_HEIGHT`）；
+    - 报告器端部半径 = min(高, 96) / 2（上游 `makeRounded`，超 96 时两端圆弧
+      之间补直线）；布尔块尖角跨度 = min(高/2, 48)（上游 `makeHexagonal`）；
+    - C 形块是一条连续路径：顶行（含顶凹口）→ 右侧 → 底栏（含底部凸舌）→
+      内腔（嘴部凹口 + 上下各一个 4 半径内圆角）→ 回到顶行；嘴部凹口用上游
+      `makeNotch()` 的 7 段路径（宽 36 / 平底 12 / 深 8），左缘在块左缘起算
+      28（= 竖梁宽 16 + 顶部凹口偏移 12，与内腔子块的顶凹口对齐；改竖梁宽
+      时由常量派生，不会漂移），内圆角用上游 `makeInsideCorners()` 的
+      `a 4 4 0 0,0` 圆弧。
+      形状由 core 按积木规格写入显示列表（`Element.shape` + `Element.cavities`），
+      前端不再按高度猜「圆头报告器」，布尔块在工作区画六边形；
+    - 上游 `shape_end` 的「结束块」轮廓**不画底部凸舌**（zelos 底行按
+      `bottomRow.hasNextConnection` 决定）：`c-end` 是 C 形连续路径但底沿平齐
+      （`control_forever`），`stack-end` 是堆叠块但底沿平齐
+      （`control_delete_this_clone`、默认状态的 `control_stop`）；
+    - 「有没有 next 连接点」与「是不是链尾」是两件事：尾部连接点按形状判定
+      （`Shape::has_next_connection`），上游 `shape_end` 的块无论是不是链尾都
+      不能接下一块；`control_stop` 的 next 由下拉值决定（上游 validator 里
+      `setNextStatement(option === 'other scripts in sprite')`）。
+- 积木**高度与 C 形结构**按上游 zelos（blockly 12.5.1）的行结构口径，
+  常量集中在 `core/src/engine/blocks/mod.rs`：
+    - 堆叠块块体高 48 = 顶行 8 + 顶行间隔 0 + 输入行 32 + 尾间隔 4 + 底行 4
+      （底部凸舌 8 不计入块体高）；
+    - 报告器/布尔块按内容算：顶行 4 + 输入行 + 底行 4，常规输入行 32 → 40；
+      布尔块内嵌 40 高的报告器时输入行 40 → 48（上游 `InlineInput.height` =
+      子积木总高）；行结构按上游 `getInputsInline()` 启发式（相邻两个哑输入
+      ⇒ 不内联；值输入后紧跟哑输入 ⇒ 内联；结尾是哑输入 ⇒ 内联），上游
+      master 的扩展块一律 `setInputsInline(true)` ⇒ 行数只由消息里的输入顺序
+      决定：`sensing_of` / `data_itemoflist` / `data_itemnumoflist` 三块在
+      zh-cn 与 en 下都是单行（块高 40）；
+    - C 形块：头臂 48 + 内腔（空腔 24；有子块时 = 子块链高 − 8）+ 可见底栏
+      32 = 104；块路径宽 ≥ 160（上游 `STATEMENT_INPUT_SPACER_MIN_WIDTH`，
+      与子块宽无关），内腔宽 = 块宽 − 竖梁 16 ≥ 144；尾部 ↻ 图标（上游
+      `args2` 的 `field_image`）落在底栏内的一条哑输入行上（行顶 = 腔底沿 +
+      4、行高 24），图像顶 = 行中线 − (图像高 + 字段下内边距 1) / 2 ⇒ 距底栏
+      上沿 3.5、距块底 4.5（空循环体块体高 104 时图标占 +75.5 → +99.5）；
+    - 图片字段（上游 `field_image`：C 形块尾部 ↻、`motion_turnright` /
+      `motion_turnleft` 的旋转图标、`event_whenflagclicked` 的绿旗）的纵向
+      位置统一按上游口径：字段上报的高 = 图像高 + 1（上游
+      `FieldImage.Y_PADDING` = 1，图像画在字段顶部），绘制时图像顶 =
+      所在行中线 − (图像高 + 1) / 2（上游
+      `core/renderers/common/drawer.ts`）⇒ 图像比「按图像高在行内居中」
+      上移 0.5 内在；
+    - 帽块相对堆叠块的总高增量 16.5（帽顶行 20.5 + 顶行间隔 4 − 堆叠块顶行
+      8 − 顶行间隔 0），礼帽占位 20；
+    - 扩展块图标区 57 = 图标 40 + 元素间距 8 + 分隔线 1 + 元素间距 8，自行
+      内容起点（块左缘 + 8）起排：图标落在 +8、分隔线落在 +56、文本起点
+      +65（前端 `BlockCanvas.vue` / `BlockPreview.vue` 按 `BLOCK_ROW_PADDING`、
+      `BLOCK_ELEMENT_GAP` 定位图标与分隔线）；
+    - 扩展块图标的纵向构成：图标行顶 = 块顶 + 8（`BLOCK_ICON_ROW_TOP` = 上游
+      zelos 顶行高 `NOTCH_HEIGHT` = 2 × `GRID_UNIT`）；图标图顶 = 块顶 + 8 + 4
+      = **块顶 + 12**（`BLOCK_ICON_TOP_OFFSET` = 4 = master `getElemCenterline_()`
+      对 `FieldImage` 的覆写加的 `GRID_UNIT`，图像贴在字段顶部）；分隔线顶 =
+      **块顶 + 8**、高 40（前端 `BlockCanvas.vue` / `BlockPreview.vue` 按
+      `BLOCK_ICON_ROW_TOP` / `BLOCK_ICON_TOP_OFFSET` 定位图标与分隔线）；
+    - 扩展块图标行的口径差：上游 `FieldImage.Y_PADDING` = 1 使该行高为 **41**
+      （图标字段 41 / 分隔线字段 40），本仓按 **40** 计（不画字段下内边距）
+      ⇒ 分隔线落 **8..48**、上游为 **8.5..48.5**，系统性差 **0.5 内在**
+      （低于正式版 PNG 量测分辨率 ±0.78 内在；dev 与正式版实测分隔线中心
+      28.0 vs 27.821，差 0.18）；
+    - 整理积木后相邻顶层脚本的顶边间距 48（上游 `cleanUp()` 用的
+      `MIN_BLOCK_HEIGHT`）。
 - 键盘注入走 `apps/ui/src/stage/player.ts` 的窗口级 `keydown` 监听 →
   `CoreSession.keyPress` → wasm `tesslo_key` → 核心 `key_press`（先启动匹配键名
   的帽子，再启动 `any` 帽子，顺序与官方一致）。注入前过
@@ -979,7 +1067,8 @@ chips + 搜索（master `getFilteredData` 规则），筛选纯逻辑拆
 归一）抽在纯模块 `angle-model.ts`（单测 `tests/angle-model.test.ts`）。五个组件：
 
 - `FieldDropdown.vue`：下拉菜单（props `options/value/anchor`，可选
-  `accent` 积木色），emits `select/close`；↑/↓ 移动高亮、Enter 选中。
+  `accent` 积木色），emits `select/close`；↑/↓ 移动高亮、Enter 选中；
+  **Esc 不关闭面板**（正式版实测：点工作区空白才关）。
 - `FieldNumberEditor.vue`：数值编辑（props `value/anchor` + 可选
   `min/max/precision`），emits `commit/cancel/live-change`；左侧手柄上下
   拖动按像素 ±1 实时预览、松手提交，配置了 min/max 时右侧出现上下箭头。
@@ -998,8 +1087,9 @@ chips + 搜索（master `getFilteredData` 规则），筛选纯逻辑拆
 ±1、Shift ±10 只预览），8（角度）走 `FieldAngle`（提交按 master
 `doClassValidation_` 归一 (-180, 180]，写回保持 angle 影子类型 8，否则再次
 点同一槽位会退化成普通数值输入），9
-（颜色）走 `FieldColour`（提交小写 `#rrggbb`，吸管经浏览器 EyeDropper API
-回填），10（文本）走 `FieldTextInput`；菜单槽与 FIELD 字段走 `FieldDropdown`
+（颜色）走 `FieldColour`（提交小写 `#rrggbb`，命名色先归一化成十六进制再写
+回工程，吸管经浏览器 EyeDropper API 回填），10（文本）走 `FieldTextInput`；
+菜单槽与 FIELD 字段走 `FieldDropdown`
 ——FIELD 菜单提交写 `fields` 表（静态选项取引擎 `field_options` ABI，文案对齐
 core `labels.rs`；广播写回带 ID），影子菜单输入提交写影子块；变量/列表字段
 改走数据下拉（重命名/删除入口）。音符槽（music NOTE）仍走 FieldNote 钢琴
@@ -1012,11 +1102,18 @@ core `labels.rs`；广播写回带 ID），影子菜单输入提交写影子块�
 按落点减抓取偏移新建脚本（换算走 `workspace-model.ts` 的
 `clientToWorkspace`/`grabOffsetInWorkspace`，单测在
 `tests/workspace-model.test.ts`），落到调色板/舞台/其它区域取消，点击仍即添加；
+拖影头部连接点命中连接点/替换目标时同样吸附（判定与阈值与工作区拖拽同口径，目标
+经 `ghostSnap` 传给画布画发光与剪影），建块与插入同一次提交（单步撤销）；帽子
+块只能独立成脚本、报告器与布尔块只进槽位，这三类不参与堆叠吸附；
 工作区积木拖回调色板删除（整段脚本含子树与挂靠注释，一次撤销）。报告器/布尔
 拖拽只找数值/文本槽（颜色槽不收），悬停槽位显示白色替换发光，松手嵌入并保留
 影子（sb3 三元输入，拖出时还原影子）；从槽位拖出报告器落工作区成为顶层积木，
 来源槽位回退影子。堆叠块拖拽沿用连接点吸附（`next`/`substack`/替换目标），拖拽
-中显示黄色/白色发光 + 黑色 20% 插入剪影。积木删除入口：右键菜单「删除」与
+中显示黄色/白色发光 + 黑色 20% 插入剪影；吸附距离按**被拖脚本头部自己的连接点**
+到目标连接点算，不按指针（指针多半落在积木中部，按指针判定等于吸不上）。跟手
+位移由 `block-layout.ts` 的 `translateBlockElement` 统一平移，元素的内腔
+（`cavities`，绝对坐标）与 C 形左竖梁装饰条一起搬——只搬 `x`/`y` 会让外框
+与内腔脱开，轮廓路径自相交后整块塌成细线。积木删除入口：右键菜单「删除」与
 键盘 Delete/Backspace。
 
 注释完整形态（sb3 `target.comments`，M3-A 模型延续）：顶栏黑 10% 可拖动、
@@ -1239,8 +1336,9 @@ FeedbackHarness.vue}`）已完成接线使命并删除。
   之间用相对路径互相 import）：
     - `script-graph.ts`：源级 IR 薄视图。输入是 `Target.blocks` 这棵 sb3 积木树
       （**不是** `compiler::Instr`——那是已下标的执行 IR，从它生成代码等于写反
-      编译器），产出帽子脚本列表、过程定义、变量/列表的「名→ID」表（本地与
-      全局同名时显示键加 `#ID` 后缀消歧）与广播名表。
+      编译器），产出帽子脚本列表、过程定义、独立积木堆列表（顶层但没接事件帽子
+      的积木堆）、变量/列表的「名→ID」表（本地与全局同名时显示键加 `#ID` 后缀
+      消歧）与广播名表。
     - `dialect.ts`：opcode → 方言的单一事实源（是否 await、参数槽名与顺序、
       调用路径、字段分叉），每条标注 Rust 编译器/原语读取该键的来源行号；
       `RUNTIME_OPCODES` 是运行时 165 个唯一 opcode 的全集（调色板 152 + 引擎
@@ -1250,10 +1348,12 @@ FeedbackHarness.vue}`）已完成接线使命并删除。
       转义；下拉字段输出 sb3 **原始存储值**（`_mouse_`、`don't rotate`），不做
       界面标签映射；每条语句上方 `// @b:<encodeURIComponent(ID)>` 锚点，锚点行
       内跟随行内提示；未支持积木打 `// TODO 未支持的积木：<opcode>` 而不静默
-      丢弃。
+      丢弃；顶层但没接事件帽子的独立积木堆也发射（每堆包一个不被调用的 `async`
+      函数，运行时不执行它，但代码视图必须显示）。
     - `header.ts`：每个文件自带固定头（`Value` / `TessloRuntime` 接口 /
       `toNumber`/`toBoolean`/`toString`/`compare`/`listIndex` 声明 / 顶层 `rt`），
-      文件单独拷出去也能过 `tsc --strict`。
+      文件单独拷出去也能过 `tsc --strict`。`TessloRuntime` 接口同时给出方言用到的
+      `rt.listIndex(...)` 成员（列表下标口径）。
     - `line-map.ts`：行号 ↔ 块 ID 双向映射（每个块恰好一个锚点行；语句行归属
       最近的上方锚点），运行高亮按它反查。
     - `CodePanel.vue`：只读侧栏。按行虚拟化渲染（可视区附近 ±12 行）、自写五类

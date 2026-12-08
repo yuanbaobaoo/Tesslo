@@ -5,6 +5,8 @@ import {
     buildSprite3,
     sanitizeExportFileName,
     type BlockElement,
+    type BlockInputCheck,
+    type BlockToolboxShadow,
     type ListItemValue,
     type MusicMenuOption
 } from '@/engine';
@@ -17,12 +19,15 @@ import CodePanel from '../codeview/CodePanel.vue';
 import {codeFileNameOf, emitTargetFile, type EmitHints} from '../codeview/emit-ts.ts';
 import BlockCanvas from './BlockCanvas.vue';
 import BlockPreview from './BlockPreview.vue';
+import {randomPaletteColours} from './block-color';
+import {markBooleanSlots, type SlotAwareElement} from './block-check';
+import {layoutWithTextMetrics} from './block-layout.ts';
 import FieldAngle from './fields/FieldAngle.vue';
 import FieldColour from './fields/FieldColour.vue';
 import FieldDropdown from './fields/FieldDropdown.vue';
 import FieldNumberEditor from './fields/FieldNumberEditor.vue';
 import FieldTextInput from './fields/FieldTextInput.vue';
-import {parseFiniteNumber} from './fields/field-model.ts';
+import {parseFiniteNumber, parseHex} from './fields/field-model.ts';
 import {parseAngleText} from './fields/angle-model.ts';
 import type {AnchorRect} from './fields/anchor.ts';
 import AlertDialog from '../components/AlertDialog.vue';
@@ -79,6 +84,7 @@ import {
     type BlockContextPayload,
     type BlankContextPayload,
     type CleanupScript,
+    type ConnectorTarget,
     type WorkspaceComment
 } from './workspace-model';
 import {useTouchMode, type TouchModeSetting} from './touch/touch-mode.ts';
@@ -329,13 +335,17 @@ let nextTarget = 0;
 let nextBlock = 0;
 // 左侧视图：舞台 / 积木
 // 当前目标的积木显示列表
-const blockElements = ref<readonly BlockElement[]>([]);
+const blockElements = ref<readonly SlotAwareElement[]>([]);
 // 当前选中的积木（点击积木设置）
 const selectedBlock = ref<{blockId: string; scriptId: string; x: number; y: number} | null>(null);
 // 工作区空白处右键/长按菜单（null 关闭）
 const blankMenu = ref<BlankContextPayload | null>(null);
 // 积木右键/长按菜单（null 关闭）
 const blockMenu = ref<BlockContextPayload | null>(null);
+// 紧凑右键菜单的元素（钳位时量菜单的实际尺寸）
+const blankMenuEl = ref<HTMLElement | null>(null);
+const blockMenuEl = ref<HTMLElement | null>(null);
+const commentMenuEl = ref<HTMLElement | null>(null);
 // 「删除 N 积木」二次确认；数值为要删除的积木数（null 关闭）
 const deleteAllConfirm = ref<number | null>(null);
 // 积木画布组件引用（hideChaff 关闭后焦点回工作区）
@@ -344,6 +354,7 @@ const blockCanvas = ref<{
     workspacePointAt: (clientX: number, clientY: number) => {x: number; y: number} | null;
     viewportContains: (clientX: number, clientY: number) => boolean;
     getScale: () => number;
+    snapTargetAt: (x: number, y: number) => ConnectorTarget | null;
 } | null>(null);
 // 撤销历史（工程 JSON 快照）
 const history = ref<readonly string[]>([]);
@@ -379,6 +390,15 @@ interface FieldEditorState {
 }
 // 当前打开的字段编辑器（数字/角度/颜色/文本/下拉；null 关闭）
 const fieldEditor = ref<FieldEditorState | null>(null);
+// 正打开下拉面板的槽：下拉编辑器开着时把这个槽的（块 ID, 输入名）交给画布，
+// 画布按打开态绘制该槽（底色换成 tertiary，关闭后恢复）。
+const openField = computed<{blockId: string; input: string} | null>(() => {
+    const editor = fieldEditor.value;
+    if (editor === null || editor.kind !== 'dropdown') {
+        return null;
+    }
+    return {blockId: editor.blockId, input: editor.input};
+});
 // 注释右键菜单（null 关闭）
 const commentMenu = ref<{id: string; screenX: number; screenY: number} | null>(null);
 // 命名对话框（变量/列表的创建与重命名）
@@ -2225,6 +2245,12 @@ const STATIC_PALETTE = (): readonly PaletteGroup[] => [
 
 /**
  * 画笔扩展分类（仅当 project.extensions 含 "pen" 时进入调色板，决策 D3）。
+ *
+ * 条目顺序取自 master 的画笔扩展 `scratch-vm/src/extensions/scratch3_pen/index.js` 的 `getInfo().blocks`
+ * 源码顺序（13 块）：全部擦除、图章、落笔、抬笔、将笔的颜色设为（颜色选择器）、颜色参数增加、颜色参数设为、 粗细增加、粗细设为、亮度设为、亮度增加、色相设为、色相增加。
+ *
+ * 可见性与上游不同：master 对后 4 块设了 `hideFromPalette: true`（上游调色板只显示前 9 块）， 本仓按
+ * `docs/plans/master-parity.md` 的「pen 补齐」决策补齐这 4 块，保持 13 块可见。
  */
 const PEN_GROUP = (): PaletteGroup => ({
     id: 'pen',
@@ -2233,6 +2259,12 @@ const PEN_GROUP = (): PaletteGroup => ({
         {
             opcode: 'pen_clear',
             label: t('editor.block.pen_clear'),
+            color: BLOCK_COLORS.pen,
+            inputs: {}
+        },
+        {
+            opcode: 'pen_stamp',
+            label: t('editor.block.pen_stamp'),
             color: BLOCK_COLORS.pen,
             inputs: {}
         },
@@ -2255,16 +2287,54 @@ const PEN_GROUP = (): PaletteGroup => ({
             inputs: {}
         },
         {
-            opcode: 'pen_setPenSizeTo',
-            label: t('editor.block.pen_setPenSizeTo'),
+            opcode: 'pen_changePenColorParamBy',
+            label: t('editor.block.pen_changePenColorParamBy'),
             color: BLOCK_COLORS.pen,
-            inputs: {SIZE: [1, [4, '4']]}
+            inputs: {VALUE: [1, [4, '10']]},
+            fields: {COLOR_PARAM: ['color', null]}
+        },
+        {
+            opcode: 'pen_setPenColorParamTo',
+            label: t('editor.block.pen_setPenColorParamTo'),
+            color: BLOCK_COLORS.pen,
+            inputs: {VALUE: [1, [4, '50']]},
+            fields: {COLOR_PARAM: ['color', null]}
         },
         {
             opcode: 'pen_changePenSizeBy',
             label: t('editor.block.pen_changePenSizeBy'),
             color: BLOCK_COLORS.pen,
             inputs: {SIZE: [1, [4, '1']]}
+        },
+        {
+            opcode: 'pen_setPenSizeTo',
+            label: t('editor.block.pen_setPenSizeTo'),
+            color: BLOCK_COLORS.pen,
+            inputs: {SIZE: [1, [4, '4']]}
+        },
+        {
+            opcode: 'pen_setPenShadeToNumber',
+            label: t('editor.block.pen_setPenShadeToNumber'),
+            color: BLOCK_COLORS.pen,
+            inputs: {SHADE: [1, [4, '1']]}
+        },
+        {
+            opcode: 'pen_changePenShadeBy',
+            label: t('editor.block.pen_changePenShadeBy'),
+            color: BLOCK_COLORS.pen,
+            inputs: {SHADE: [1, [4, '1']]}
+        },
+        {
+            opcode: 'pen_setPenHueToNumber',
+            label: t('editor.block.pen_setPenHueToNumber'),
+            color: BLOCK_COLORS.pen,
+            inputs: {HUE: [1, [4, '1']]}
+        },
+        {
+            opcode: 'pen_changePenHueBy',
+            label: t('editor.block.pen_changePenHueBy'),
+            color: BLOCK_COLORS.pen,
+            inputs: {HUE: [1, [4, '1']]}
         }
     ]
 });
@@ -2933,12 +3003,41 @@ function penColorInput(): LiteralInput {
 }
 
 /**
- * 颜色输入的默认色：调色板在挂载后求值，延迟读取 CSS 令牌。
+ * 本次打开编辑器的三个颜色槽默认色。
+ *
+ * 上游 `colour_picker` 是影子块：每次生成 toolbox XML 时每个影子块实例各 `init()` 一次、 各取一个随机色（master
+ * `scratch-blocks/src/blocks/colour.ts` 的 `randomColour()`）， 此后该实例固定。本仓 `palette` 是
+ * computed，若在求值里随机，依赖一变色值就跳变 （渲染抖动，且拖出的积木与调色板看到的颜色对不上），所以在编辑器初始化时取一次并固定 —— 对应「每次打开编辑器重新随机、打开之后稳定」。
+ */
+const paletteColours = randomPaletteColours();
+
+/**
+ * 「碰到颜色」的颜色槽默认色。
+ *
+ * 用随机色而非分类主色：主色是块体色，用作颜色值会把颜色槽画成块色胶囊。
  *
  * @returns 侦测类颜色槽的字面量输入。
  */
 function sensingColorInput(): LiteralInput {
-    return [1, [9, readTokenColor('--t-block-motion')]];
+    return [1, [9, paletteColours.touching]];
+}
+
+/**
+ * 「颜色碰到颜色」的第一个颜色槽默认色（上游是独立的影子块实例，取自己的随机色）。
+ *
+ * @returns 颜色槽的字面量输入。
+ */
+function sensingColorFirstInput(): LiteralInput {
+    return [1, [9, paletteColours.first]];
+}
+
+/**
+ * 「颜色碰到颜色」的第二个颜色槽默认色（上游是独立的影子块实例，取自己的随机色）。
+ *
+ * @returns 颜色槽的字面量输入。
+ */
+function sensingColorSecondInput(): LiteralInput {
+    return [1, [9, paletteColours.second]];
 }
 
 /**
@@ -3037,7 +3136,10 @@ const palette = computed<readonly PaletteGroup[]>(() => {
                 if (entry.opcode === 'sensing_coloristouchingcolor') {
                     return {
                         ...entry,
-                        inputs: {COLOR: sensingColorInput(), COLOR2: sensingColorInput()}
+                        inputs: {
+                            COLOR: sensingColorFirstInput(),
+                            COLOR2: sensingColorSecondInput()
+                        }
                     };
                 }
                 return entry;
@@ -3050,7 +3152,7 @@ const palette = computed<readonly PaletteGroup[]>(() => {
 /**
  * 调色板积木的 Rust 布局预览（key = 分类:opcode）。
  */
-const palettePreviews = ref<Record<string, readonly BlockElement[]>>({});
+const palettePreviews = ref<Record<string, readonly SlotAwareElement[]>>({});
 
 /**
  * 调色板预览键：同一分类里的变量/自制积木可能有相同 opcode，必须带下标。
@@ -3070,7 +3172,7 @@ const refreshPalettePreviews = (): void => {
     if (player === null) {
         return;
     }
-    const next: Record<string, readonly BlockElement[]> = {};
+    const next: Record<string, readonly SlotAwareElement[]> = {};
     for (const group of palette.value) {
         for (const row of rowsOf(group)) {
             if (row.kind !== 'entries') {
@@ -3089,6 +3191,72 @@ const refreshPalettePreviews = (): void => {
 };
 
 /**
+ * 影子块 opcode → 字面量类型（sb3 input type）。
+ *
+ * 只有数值 / 文本影子能套到调色板条目的字面量输入上；菜单影子（`*_menu`）与 造型 / 背景选择器由条目的 `menus` / `fields` 单独处理，不走这条路。
+ */
+const SHADOW_LITERAL_TYPES: Readonly<Record<string, number>> = {
+    math_number: 4,
+    math_integer: 4,
+    math_whole_number: 4,
+    math_positive_number: 4,
+    math_angle: 8,
+    text: 10
+};
+
+/**
+ * 取上游 toolbox 的默认影子登记表。
+ *
+ * @returns 登记表条目；引擎未就绪或核心报错时返回空表（按没有影子处理）。
+ */
+function toolboxShadows(): readonly BlockToolboxShadow[] {
+    const session = player?.getCoreSession() ?? null;
+    if (session === null) {
+        return [];
+    }
+    try {
+        return session.blockToolboxShadows();
+    } catch {
+        return [];
+    }
+}
+
+/**
+ * 把上游 toolbox 的默认影子套到调色板条目的输入上。
+ *
+ * 只改**文字**：输入类型保持条目自己的（影子的字面量类型必须与条目一致， 不一致就跳过这条）。上游 toolbox 给的默认文字才是权威值—— 例如 `operator_add` 的两个
+ * `math_number` 影子是空 `<field>`， 被上游 `core/field_number.ts` 的 `doClassValidation_()` 折成 0，显示「0」。
+ *
+ * @param opcode - 调色板条目的 opcode。
+ * @param inputs - 条目声明的输入。
+ * @param shadows - 上游 toolbox 影子登记表。
+ * @returns 套好默认文字的输入。
+ */
+function withToolboxShadows(
+    opcode: string,
+    inputs: Readonly<Record<string, LiteralInput>>,
+    shadows: readonly BlockToolboxShadow[]
+): Record<string, LiteralInput> {
+    const result: Record<string, LiteralInput> = {...inputs};
+    for (const shadow of shadows) {
+        if (shadow.opcode !== opcode) {
+            continue;
+        }
+        const literalType = SHADOW_LITERAL_TYPES[shadow.shadow];
+        const current = result[shadow.input];
+        if (literalType === undefined || current === undefined) {
+            continue;
+        }
+        const [, [type, text]] = current;
+        if (type !== literalType) {
+            continue;
+        }
+        result[shadow.input] = [1, [type, shadow.text]];
+    }
+    return result;
+}
+
+/**
  * 生成一个条目的布局预览；布局失败时回退到文字按钮。
  *
  * @param next - 预览表（就地写入）。
@@ -3097,7 +3265,7 @@ const refreshPalettePreviews = (): void => {
  * @param index - 条目下标。
  */
 function buildPalettePreview(
-    next: Record<string, readonly BlockElement[]>,
+    next: Record<string, readonly SlotAwareElement[]>,
     groupId: string,
     entry: PaletteEntry,
     index: number
@@ -3110,7 +3278,9 @@ function buildPalettePreview(
         opcode: entry.opcode,
         next: null,
         parent: null,
-        inputs: JSON.parse(JSON.stringify(entry.inputs)) as Record<string, unknown>,
+        inputs: JSON.parse(
+            JSON.stringify(withToolboxShadows(entry.opcode, entry.inputs, toolboxShadows()))
+        ) as Record<string, unknown>,
         fields: JSON.parse(JSON.stringify(entry.fields ?? {})) as Record<string, unknown>,
         shadow: false,
         topLevel: true,
@@ -3148,9 +3318,14 @@ function buildPalettePreview(
         };
     }
     try {
-        next[paletteKey(groupId, entry, index)] = player.layoutBlocks(
-            JSON.stringify(blocks),
-            locale.value
+        const elements = layoutWithTextMetrics(
+            metrics => player?.layoutBlocks(JSON.stringify(blocks), locale.value, metrics) ?? []
+        );
+        // 调色板预览只有一个积木（id 固定为 preview-block），opcode 就是条目的。
+        next[paletteKey(groupId, entry, index)] = markBooleanSlots(
+            elements,
+            () => entry.opcode,
+            inputChecks()
         );
     } catch {
         // 布局失败时回退到文字按钮
@@ -3212,15 +3387,26 @@ const previewHasText = (elements: readonly BlockElement[]): boolean =>
  */
 const paletteScroll = ref<HTMLElement | null>(null);
 /**
- * 跳到分类。
+ * 跳到分类：只滚调色板容器自身。
+ *
+ * `scrollIntoView` 会把所有可滚祖先（含 window）一起滚，点分类会把整页带走， 顶栏与页签行被滚出视口；这里改成自己算目标分组在调色板内的偏移， 只写调色板的
+ * scrollTop，window 的滚动位置不动。
  *
  * @param id - 分类稳定 id。
  */
-const jumpToGroup = (id: string): void => {
+function jumpToGroup(id: string): void {
     activeGroup.value = id;
-    const target = paletteScroll.value?.querySelector(`[data-group="${id}"]`);
-    target?.scrollIntoView({block: 'start'});
-};
+    const scroller = paletteScroll.value;
+    if (scroller === null) {
+        return;
+    }
+    const target = scroller.querySelector(`[data-group="${id}"]`);
+    if (target === null) {
+        return;
+    }
+    const offset = target.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+    scroller.scrollTop += offset;
+}
 
 /**
  * 扩展库页是否打开（全屏覆盖编辑器）。
@@ -4198,10 +4384,44 @@ const hatBlockIds = computed<ReadonlySet<string>>(
 );
 
 /**
+ * 积木实例 id → opcode（工程 JSON 里带着）。
+ *
+ * 显示列表只有积木实例 id，空槽的 Boolean 检查要靠 opcode 查上游登记表。
+ *
+ * @param blockId - 积木实例 id。
+ * @returns Opcode；查不到时 undefined。
+ */
+function opcodeOfBlock(blockId: string): string | undefined {
+    const blocks = (selected.value?.blocks ?? {}) as Record<string, {opcode?: unknown}>;
+    const opcode = blocks[blockId]?.opcode;
+    return typeof opcode === 'string' ? opcode : undefined;
+}
+
+/**
+ * 上游输入槽 check 登记表（wasm ABI 给出）。
+ *
+ * @returns 登记表条目；引擎未就绪或核心报错时返回空表（按没有 Boolean 检查处理）。
+ */
+function inputChecks(): readonly BlockInputCheck[] {
+    const session = player?.getCoreSession() ?? null;
+    if (session === null) {
+        return [];
+    }
+    try {
+        return session.blockInputChecks();
+    } catch {
+        return [];
+    }
+}
+
+/**
  * 刷新积木显示列表。
  */
 const refreshBlocks = (): void => {
-    blockElements.value = player?.layoutBlocks(selectedBlocksJson.value, locale.value) ?? [];
+    const elements = layoutWithTextMetrics(
+        metrics => player?.layoutBlocks(selectedBlocksJson.value, locale.value, metrics) ?? []
+    );
+    blockElements.value = markBooleanSlots(elements, opcodeOfBlock, inputChecks());
 };
 
 watch(selectedBlocksJson, refreshBlocks);
@@ -4255,8 +4475,11 @@ let codeDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 let codeGlowTimer: ReturnType<typeof setInterval> | null = null;
 // 编辑列宽度观察器（覆盖模式判定）
 let codeWidthObserver: ResizeObserver | null = null;
-// 分栏 / 覆盖切换的列宽阈值（px）
-const CODE_SPLIT_MIN_WIDTH = 720;
+// 分栏 / 覆盖切换的列宽阈值（px）：分栏模式要把分类栏 60px、调色板 250px、
+// 最低可读工作区（约 18rem）与最低可读代码列（工具行一行放得下）一起放下，
+// 低于阈值就由覆盖模式接管（代码面板盖住工作区列），不再出现
+// 「分栏装不下、覆盖又没接管」的空档。
+const CODE_SPLIT_MIN_WIDTH = 960;
 // 积木编辑后的重算防抖（毫秒）
 const CODE_RECOMPUTE_DEBOUNCE_MS = 150;
 // 运行高亮轮询间隔（毫秒）
@@ -5200,27 +5423,37 @@ const closeWorkspaceChaff = (): void => {
     costumeDeletePrompt.value = null;
 };
 
-// 触屏长按菜单的钳位尺寸：面板宽（.menu 208px）、触屏行高下的高度估算
-// （最多 5 项 × 触摸目标 48px + 内衬）、距视口边缘的留白
+// 右键/长按菜单的钳位尺寸：面板宽按文案自适应（这里只作量不到时的兜底估算）、
+// 高度按最多 5 项估算、距视口边缘的留白
 const CONTEXT_MENU_WIDTH_PX = 208;
 const CONTEXT_MENU_MAX_HEIGHT_PX = 280;
 const CONTEXT_MENU_EDGE_GAP_PX = 8;
 
 /**
- * 触屏长按菜单位置钳位：弹出位置不超出视口（鼠标路径不钳位，保持现状）。
+ * 菜单位置钳位：菜单整体留在视口内（鼠标与触屏同一口径）。
  *
+ * 尺寸按菜单的实际渲染结果算（紧凑菜单宽随文案、高随条目数）， 量不到时才退回估算常量；触发点在视口外时也照常钳进视口。
+ *
+ * @param element - 已渲染的菜单元素（null 表示还没渲染）。
  * @param screenX - 屏幕坐标 X。
  * @param screenY - 屏幕坐标 Y。
  * @returns 钳位后的屏幕坐标。
  */
-function clampMenuPosition(screenX: number, screenY: number): {x: number; y: number} {
+function clampMenuPosition(
+    element: HTMLElement | null,
+    screenX: number,
+    screenY: number
+): {x: number; y: number} {
+    const rect = element?.getBoundingClientRect();
+    const width = rect?.width ?? CONTEXT_MENU_WIDTH_PX;
+    const height = rect?.height ?? CONTEXT_MENU_MAX_HEIGHT_PX;
     const maxLeft = Math.max(
         CONTEXT_MENU_EDGE_GAP_PX,
-        window.innerWidth - CONTEXT_MENU_WIDTH_PX - CONTEXT_MENU_EDGE_GAP_PX
+        window.innerWidth - width - CONTEXT_MENU_EDGE_GAP_PX
     );
     const maxTop = Math.max(
         CONTEXT_MENU_EDGE_GAP_PX,
-        window.innerHeight - CONTEXT_MENU_MAX_HEIGHT_PX - CONTEXT_MENU_EDGE_GAP_PX
+        window.innerHeight - height - CONTEXT_MENU_EDGE_GAP_PX
     );
     return {
         x: Math.min(Math.max(CONTEXT_MENU_EDGE_GAP_PX, screenX), maxLeft),
@@ -5229,22 +5462,24 @@ function clampMenuPosition(screenX: number, screenY: number): {x: number; y: num
 }
 
 /**
- * 空白处菜单事件：收起其它弹层并打开菜单；触屏下位置钳位进视口。
+ * 空白处菜单事件：收起其它弹层并打开菜单；位置钳位进视口。
  *
  * @param payload - 工作区坐标与屏幕坐标。
  */
 const handleBlankContext = (payload: BlankContextPayload): void => {
     closeWorkspaceChaff();
-    if (!touchEnabled.value) {
-        blankMenu.value = payload;
-        return;
-    }
-    const clamped = clampMenuPosition(payload.screenX, payload.screenY);
-    blankMenu.value = {...payload, screenX: clamped.x, screenY: clamped.y};
+    blankMenu.value = payload;
+    void nextTick(() => {
+        if (blankMenu.value === null) {
+            return;
+        }
+        const clamped = clampMenuPosition(blankMenuEl.value, payload.screenX, payload.screenY);
+        blankMenu.value = {...blankMenu.value, screenX: clamped.x, screenY: clamped.y};
+    });
 };
 
 /**
- * 积木菜单事件：先选中该积木，再收起其它弹层并打开菜单；触屏下位置钳位进视口。
+ * 积木菜单事件：先选中该积木，再收起其它弹层并打开菜单；位置钳位进视口。
  *
  * @param payload - 命中积木与位置。
  */
@@ -5256,12 +5491,14 @@ const handleBlockContext = (payload: BlockContextPayload): void => {
         x: payload.blockX,
         y: payload.blockY
     };
-    if (!touchEnabled.value) {
-        blockMenu.value = payload;
-        return;
-    }
-    const clamped = clampMenuPosition(payload.screenX, payload.screenY);
-    blockMenu.value = {...payload, screenX: clamped.x, screenY: clamped.y};
+    blockMenu.value = payload;
+    void nextTick(() => {
+        if (blockMenu.value === null) {
+            return;
+        }
+        const clamped = clampMenuPosition(blockMenuEl.value, payload.screenX, payload.screenY);
+        blockMenu.value = {...blockMenu.value, screenX: clamped.x, screenY: clamped.y};
+    });
 };
 
 /**
@@ -6163,8 +6400,14 @@ const addSound = async (sound: LibrarySound): Promise<void> => {
  * @param entry - 调色板条目。
  * @param x - 顶层块 X。
  * @param y - 顶层块 Y。
+ * @param snap - 吸附目标；给了就把新块插进目标位置，与建块同一次提交（单步撤销）。
  */
-const addBlockAt = (entry: PaletteEntry, x: number, y: number): void => {
+const addBlockAt = (
+    entry: PaletteEntry,
+    x: number,
+    y: number,
+    snap: ConnectorTarget | null = null
+): void => {
     const project = cloneProject();
     const target = project.targets[selectedIndex.value];
     if (target === undefined) {
@@ -6210,6 +6453,9 @@ const addBlockAt = (entry: PaletteEntry, x: number, y: number): void => {
     }
     blocks[id] = block;
     target.blocks = blocks;
+    if (snap !== null) {
+        applyInsertScript(project, id, snap.blockId, snap.role);
+    }
     commit(project);
 };
 
@@ -6252,7 +6498,7 @@ const addBlock = (entry: PaletteEntry): void => {
  */
 interface PaletteDragState {
     entry: PaletteEntry;
-    preview: readonly BlockElement[];
+    preview: readonly SlotAwareElement[];
     hat: boolean;
     reporter: boolean;
     boolean: boolean;
@@ -6274,6 +6520,10 @@ interface PaletteDragState {
      * 触屏长按判定计时器；0 表示无（鼠标路径恒为 0）。
      */
     longPressTimer: number;
+    /**
+     * 拖影当前命中的吸附目标（连接点 / 替换目标）；null 表示没有。
+     */
+    snap: ConnectorTarget | null;
 }
 
 // 调色板拖出状态；null 表示没在拖
@@ -6392,7 +6642,8 @@ function startPaletteDrag(entry: PaletteEntry, key: string, event: PointerEvent)
         clientY: event.clientY,
         moved: false,
         pending: touchGesture,
-        longPressTimer: 0
+        longPressTimer: 0,
+        snap: null
     };
     if (touchGesture) {
         // 长按成立（容差内未动）直接判拖出
@@ -6437,6 +6688,40 @@ function onPaletteDragMove(event: PointerEvent): void {
             Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) >
             MOUSE_THRESHOLDS.PALETTE_DRAG_RADIUS_PX;
     }
+    drag.snap = paletteSnapTarget(drag);
+}
+
+/**
+ * 调色板拖影当前的吸附目标：按拖影头部连接点找连接点 / 替换目标。
+ *
+ * 帽子块只能独立成脚本，报告器与布尔块只进槽位，这三类都不参与堆叠吸附。
+ *
+ * @param drag - 调色板拖出状态。
+ * @returns 吸附目标；不参与吸附或阈值内没有为 null。
+ */
+function paletteSnapTarget(drag: PaletteDragState): ConnectorTarget | null {
+    if (drag.moved !== true || drag.hat || drag.reporter || drag.boolean) {
+        return null;
+    }
+    const canvas = blockCanvas.value;
+    if (canvas === null) {
+        return null;
+    }
+    const scale = canvas.getScale();
+    const point = canvas.workspacePointAt(
+        drag.clientX - drag.offsetX * scale,
+        drag.clientY - drag.offsetY * scale
+    );
+    if (point === null) {
+        return null;
+    }
+    const target = canvas.snapTargetAt(point.x, point.y);
+    if (target === null) {
+        return null;
+    }
+    // 剪影宽度取拖影头部块宽，指示图形与落下后的块等宽。
+    const head = drag.preview.find(element => element.kind === 'block');
+    return {...target, width: head?.w ?? target.width};
 }
 
 /**
@@ -6464,7 +6749,7 @@ function endPaletteDrag(event: PointerEvent): void {
     if (!inside || point === null) {
         return;
     }
-    addBlockAt(drag.entry, point.x - drag.offsetX, point.y - drag.offsetY);
+    addBlockAt(drag.entry, point.x - drag.offsetX, point.y - drag.offsetY, drag.snap);
 }
 
 /**
@@ -6572,7 +6857,7 @@ function staticFieldOptions(input: string): readonly FieldMenuOption[] {
 interface SlotPayload {
     blockId: string;
     input: string;
-    kind: 'literal' | 'menu' | 'reporter' | '';
+    kind: 'literal' | 'colour' | 'menu' | 'reporter' | 'dropdown' | 'getter' | '';
     text: string;
     inputType: number;
     childBlockId: string;
@@ -6581,14 +6866,14 @@ interface SlotPayload {
 }
 
 /**
- * 槽位要打开的编辑器类别：FIELD/菜单走下拉，字面量按 inputType 分派。
+ * 槽位要打开的编辑器类别：FIELD 字段 / 菜单 / 字段型下拉走下拉，字面量按 inputType 分派。
  *
  * @param slot - 槽位负载。
- * @param isFieldMenu - 是否 FIELD 菜单（fields 里同名输入）。
+ * @param isFieldMenu - 是否 FIELD 字段（值写在宿主块的 fields 里）。
  * @returns 编辑器类别。
  */
 function slotEditorKind(slot: SlotPayload, isFieldMenu: boolean): FieldEditorState['kind'] {
-    if (isFieldMenu || slot.kind === 'menu') {
+    if (isFieldMenu || slot.kind === 'menu' || slot.kind === 'dropdown') {
         return 'dropdown';
     }
     if (slot.inputType >= INPUT_TYPE_NUMBER_MIN && slot.inputType <= INPUT_TYPE_NUMBER_MAX) {
@@ -6753,7 +7038,9 @@ const openSlot = (slot: SlotPayload): void => {
         }
     }
     const fields = (currentBlocks()?.[slot.blockId]?.['fields'] ?? {}) as Record<string, unknown>;
-    const isFieldMenu = slot.kind === 'literal' && fields[slot.input] !== undefined;
+    // 值写在宿主块的 fields 里就是字段（字段型下拉 / getter / 菜单型字段）；
+    // 值在输入槽的影子块里才是影子菜单（写回时要建影子块而不是改字段）。
+    const isFieldMenu = fields[slot.input] !== undefined;
     // 变量/列表字段走数据下拉（带重命名/删除）。
     if (isFieldMenu && (slot.input === 'VARIABLE' || slot.input === 'LIST')) {
         const entry = fields[slot.input] as readonly [string, string | null];
@@ -6843,6 +7130,8 @@ function openAngleKeypad(value: string): void {
 /**
  * 颜色槽提交：小写 #rrggbb（inputType 9）。
  *
+ * 命名色（如 `red`）先归一化成十六进制再写进工程数据，避免工程里留下 引擎与界面都要额外解释的写法（core 的 engine/primitives/color.rs 同表）。
+ *
  * @param hex - 编辑器提交的颜色。
  */
 function commitFieldColour(hex: string): void {
@@ -6850,7 +7139,8 @@ function commitFieldColour(hex: string): void {
     if (editor === null) {
         return;
     }
-    setLiteral(editor.blockId, editor.input, hex.toLowerCase(), INPUT_TYPE_COLOUR);
+    const normalized = parseHex(hex) ?? hex.toLowerCase();
+    setLiteral(editor.blockId, editor.input, normalized, INPUT_TYPE_COLOUR);
     closeFieldEditor();
 }
 
@@ -7086,12 +7376,12 @@ const embedReporterInSlot = (
     }
     // 新槽位：[3, 子块, 影子] 三元结构，拖出时可还原。
     const ownerInputs = (owner['inputs'] ?? {}) as Record<string, unknown>;
-    // 颜色槽的影子默认值读令牌（颜色字面量只允许出现在 _tokens.scss）。
+    // 颜色槽的影子默认值用随机色（颜色值不能取分类主色，否则颜色槽会变成块色胶囊）。
     const shadowDefault =
         shadowType >= INPUT_TYPE_NUMBER_MIN && shadowType <= INPUT_TYPE_NUMBER_MAX
             ? [shadowType, '0']
             : shadowType === INPUT_TYPE_COLOUR
-              ? [INPUT_TYPE_COLOUR, readTokenColor('--t-block-sensing')]
+              ? [INPUT_TYPE_COLOUR, paletteColours.touching]
               : [10, ''];
     ownerInputs[input] = [3, childId, shadowDefault];
     owner['inputs'] = ownerInputs;
@@ -7184,6 +7474,13 @@ const handleCommentMinimize = (id: string, minimized: boolean): void => {
 const handleCommentContext = (payload: {id: string; screenX: number; screenY: number}): void => {
     closeWorkspaceChaff();
     commentMenu.value = payload;
+    void nextTick(() => {
+        if (commentMenu.value === null) {
+            return;
+        }
+        const clamped = clampMenuPosition(commentMenuEl.value, payload.screenX, payload.screenY);
+        commentMenu.value = {...commentMenu.value, screenX: clamped.x, screenY: clamped.y};
+    });
 };
 
 /**
@@ -7402,31 +7699,33 @@ const moveScript = (scriptId: string, x: number, y: number): void => {
 };
 
 /**
- * 把拖动的脚本插到另一个积木下面（吸附）。
+ * 把一个脚本插到目标积木的连接位置（原地改工程，不提交）。
  *
- * @param scriptId - 被拖脚本的顶层块 ID。
+ * @param project - 待改的工程 JSON。
+ * @param scriptId - 被插脚本的顶层块 ID。
  * @param blockId - 目标连接点所属积木。
- * @param role - `next` 追加到堆叠；`substack` 放进 C 形嘴部。
+ * @param role - `next` 追加到堆叠；`substack` 放进 C 形嘴部；`before` 插到目标之前。
+ * @returns 改动是否成立（帽子块、目标已占用、成环等都不成立）。
  */
-const insertScript = (
+function applyInsertScript(
+    project: ProjectJson,
     scriptId: string,
     blockId: string,
     role: 'next' | 'substack' | 'before'
-): void => {
-    const project = cloneProject();
+): boolean {
     const target = project.targets[selectedIndex.value];
     const blocks = target?.blocks as Record<string, Record<string, unknown>> | undefined;
     if (blocks === undefined) {
-        return;
+        return false;
     }
     const root = blocks[scriptId];
     const container = blocks[blockId];
     if (root === undefined || container === undefined) {
-        return;
+        return false;
     }
     // 帽子块只能独立成脚本。
     if (/^(event_when|control_start_as_clone|procedures_definition)/.test(String(root['opcode']))) {
-        return;
+        return false;
     }
     if (role === 'before') {
         // 插到目标积木前面：把目标接到被拖脚本的末尾。
@@ -7435,7 +7734,7 @@ const insertScript = (
                 String(container['opcode'])
             )
         ) {
-            return;
+            return false;
         }
         let tailId = scriptId;
         const visited = new Set<string>();
@@ -7451,7 +7750,7 @@ const insertScript = (
         const parentId = typeof container['parent'] === 'string' ? container['parent'] : undefined;
         const topLevel = container['topLevel'] === true;
         if (tail === undefined) {
-            return;
+            return false;
         }
         if (topLevel) {
             root['topLevel'] = true;
@@ -7461,7 +7760,7 @@ const insertScript = (
         } else if (parentId !== undefined) {
             const parent = blocks[parentId];
             if (parent === undefined) {
-                return;
+                return false;
             }
             if (parent['next'] === blockId) {
                 parent['next'] = scriptId;
@@ -7477,7 +7776,7 @@ const insertScript = (
                     }
                 }
                 if (!spliced) {
-                    return;
+                    return false;
                 }
             }
             root['topLevel'] = false;
@@ -7485,24 +7784,23 @@ const insertScript = (
             delete root['x'];
             delete root['y'];
         } else {
-            return;
+            return false;
         }
         tail['next'] = blockId;
         container['parent'] = tailId;
         delete container['topLevel'];
         delete container['x'];
         delete container['y'];
-        commit(project);
         selectedBlock.value = null;
-        return;
+        return true;
     }
     if (role === 'next' && container['next'] != null) {
-        return;
+        return false;
     }
     if (role === 'substack' && container['inputs'] !== undefined) {
         const inputs = container['inputs'] as Record<string, unknown>;
         if (inputs['SUBSTACK'] !== undefined) {
-            return;
+            return false;
         }
     }
     // 防环：容器的祖先链里不能有被拖脚本。
@@ -7510,7 +7808,7 @@ const insertScript = (
     const seen = new Set<string>();
     while (cursor !== undefined && !seen.has(cursor)) {
         if (cursor === scriptId) {
-            return;
+            return false;
         }
         seen.add(cursor);
         const parent: unknown = blocks[cursor]?.['parent'];
@@ -7528,7 +7826,25 @@ const insertScript = (
             SUBSTACK: [2, scriptId]
         };
     }
-    commit(project);
+    return true;
+}
+
+/**
+ * 把拖动的脚本插到另一个积木下面（吸附）。
+ *
+ * @param scriptId - 被拖脚本的顶层块 ID。
+ * @param blockId - 目标连接点所属积木。
+ * @param role - `next` 追加到堆叠；`substack` 放进 C 形嘴部。
+ */
+const insertScript = (
+    scriptId: string,
+    blockId: string,
+    role: 'next' | 'substack' | 'before'
+): void => {
+    const project = cloneProject();
+    if (applyInsertScript(project, scriptId, blockId, role)) {
+        commit(project);
+    }
 };
 
 /**
@@ -8585,6 +8901,8 @@ const changeRotationStyle = (style: string): void => {
                             :selected-block-id="selectedBlockId"
                             :hat-block-ids="hatBlockIds"
                             :comments="currentComments"
+                            :open-field="openField"
+                            :ghost-snap="paletteDrag?.snap ?? null"
                             @move-script="moveScript"
                             @insert-script="insertScript"
                             @select-block="selectBlock"
@@ -8725,6 +9043,7 @@ const changeRotationStyle = (style: string): void => {
             />
             <div
                 v-if="blankMenu !== null"
+                ref="blankMenuEl"
                 class="scratch-context-menu menu menu--compact"
                 :style="{left: `${blankMenu.screenX}px`, top: `${blankMenu.screenY}px`}"
                 @click.stop
@@ -8773,6 +9092,7 @@ const changeRotationStyle = (style: string): void => {
             />
             <div
                 v-if="blockMenu !== null"
+                ref="blockMenuEl"
                 class="scratch-context-menu menu menu--compact"
                 :style="{left: `${blockMenu.screenX}px`, top: `${blockMenu.screenY}px`}"
                 @click.stop
@@ -8799,6 +9119,7 @@ const changeRotationStyle = (style: string): void => {
             />
             <div
                 v-if="commentMenu !== null"
+                ref="commentMenuEl"
                 class="scratch-context-menu menu menu--compact"
                 :style="{left: `${commentMenu.screenX}px`, top: `${commentMenu.screenY}px`}"
                 @click.stop

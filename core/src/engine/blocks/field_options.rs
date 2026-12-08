@@ -8,6 +8,9 @@
 //! 两处与官方 palette 的偏差（运行期 `to_lowercase` 等价，且与本仓既有
 //! 工程/EditorView 口径一致）：EFFECT 用小写值（官方 scratch-blocks 定义
 //! 为大写 `COLOR` 等）；WHENGREATERTHANMENU 保持官方序（LOUDNESS 在前）。
+//!
+//! 本文件只管「选项有哪些、顺序如何」；字段的外观类别（字段型下拉 / 菜单 /
+//! 纯文字 getter）在 `field_class.rs` 里按 (opcode, field) 判定。
 
 use super::labels::field_label;
 use super::locale::Locale;

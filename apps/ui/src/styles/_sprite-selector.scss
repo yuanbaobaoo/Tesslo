@@ -524,7 +524,8 @@
 
 .scratch-stage-selector__label {
     margin: 0.75rem 0 0.25rem;
-    font-size: 0.6rem;
+    /* FB-6：次要标注字号下限 0.625rem（10px），0.6rem = 9.6px 越界。 */
+    font-size: 0.625rem;
     text-align: center;
     user-select: none;
 }

@@ -4,7 +4,14 @@
 // GUI 门面（VmFacade）在它之上，按 `vm.*` 的形状暴露成员。
 
 import {decodeFrame, type Frame, type MusicCommand} from './frame.ts';
-import {decodeBlockLayout, type BlockElement} from './blocks.ts';
+import {
+    decodeBlockInputChecks,
+    decodeBlockLayout,
+    decodeBlockToolboxShadows,
+    type BlockElement,
+    type BlockInputCheck,
+    type BlockToolboxShadow
+} from './blocks.ts';
 import {decodeRenderList, type RenderOp} from './render.ts';
 import {DEFAULT_LOCALE, type CategoryName, type FieldMenuOption, type Locale} from './locale.ts';
 
@@ -403,13 +410,15 @@ export interface CoreExports {
         length: number
     ): number;
     /**
-     * 排布目标积木（locale 为语言标识字节，空指针/空串按 zh-cn）。
+     * 排布目标积木（locale 为语言标识字节，空指针/空串按 zh-cn；metrics 为 文本宽度表 JSON，零长度表示没有实测宽度）。
      */
     tesslo_blocks_layout(
         pointer: number,
         length: number,
         localePointer: number,
-        localeLength: number
+        localeLength: number,
+        metricsPointer: number,
+        metricsLength: number
     ): number;
     /**
      * 积木显示列表指针。
@@ -419,6 +428,30 @@ export interface CoreExports {
      * 积木显示列表长度。
      */
     tesslo_blocks_len(): number;
+    /**
+     * 生成输入槽 check 登记表（写入独立缓冲）。
+     */
+    tesslo_blocks_input_checks(): number;
+    /**
+     * 输入槽 check 登记表地址。
+     */
+    tesslo_blocks_input_checks_ptr(): number;
+    /**
+     * 输入槽 check 登记表长度。
+     */
+    tesslo_blocks_input_checks_len(): number;
+    /**
+     * 生成调色板影子块登记表（写入独立缓冲）。
+     */
+    tesslo_blocks_toolbox_shadows(): number;
+    /**
+     * 调色板影子块登记表地址。
+     */
+    tesslo_blocks_toolbox_shadows_ptr(): number;
+    /**
+     * 调色板影子块登记表长度。
+     */
+    tesslo_blocks_toolbox_shadows_len(): number;
     /**
      * 生成监视器显示名（UTF-8 写入 l10n 缓冲）。
      */
@@ -1720,13 +1753,39 @@ export class CoreSession {
      *
      * @param blocksJson - 目标 JSON 里的 `blocks` 对象。
      * @param locale - 文案语言；缺省 zh-cn（既有调用点不改即保持原行为）。
+     * @param metrics - 文本实测宽度表（文本 → advance 宽）；缺省则按字形估算。
      * @returns 显示元素。
      */
-    layoutBlocks(blocksJson: string, locale: Locale = DEFAULT_LOCALE): BlockElement[] {
+    layoutBlocks(
+        blocksJson: string,
+        locale: Locale = DEFAULT_LOCALE,
+        metrics?: Readonly<Record<string, number>>
+    ): BlockElement[] {
+        const metricsJson = metrics ? JSON.stringify(metrics) : '';
         const code = this.withText(blocksJson, (pointer, length) =>
-            this.withText(locale, (localePointer, localeLength) =>
-                this.exports.tesslo_blocks_layout(pointer, length, localePointer, localeLength)
-            )
+            this.withText(locale, (localePointer, localeLength) => {
+                // 空宽度表不占核心内存：零长度指针让核心按字形估算宽度。
+                if (metricsJson === '') {
+                    return this.exports.tesslo_blocks_layout(
+                        pointer,
+                        length,
+                        localePointer,
+                        localeLength,
+                        0,
+                        0
+                    );
+                }
+                return this.withText(metricsJson, (metricsPointer, metricsLength) =>
+                    this.exports.tesslo_blocks_layout(
+                        pointer,
+                        length,
+                        localePointer,
+                        localeLength,
+                        metricsPointer,
+                        metricsLength
+                    )
+                );
+            })
         );
         if (code !== 0) {
             throw new CoreError(`积木布局失败（返回码 ${code}）`, code);
@@ -1734,6 +1793,43 @@ export class CoreSession {
         const start = this.exports.tesslo_blocks_ptr();
         const length = this.exports.tesslo_blocks_len();
         return decodeBlockLayout(new Uint8Array(this.exports.memory.buffer, start, length));
+    }
+
+    /**
+     * 输入槽 check 登记表：声明了 `check: 'Boolean'` 的输入槽。
+     *
+     * 上游只有 10 个输入槽带这个检查；前端用它判定空槽画六边形还是圆头 （上游 master `renderer/constants.ts` 的 `shapeFor()` 覆写：输入槽一律
+     * 按 check 判定外形）。
+     *
+     * @returns 登记表条目；核心没输出时返回空数组。
+     */
+    public blockInputChecks(): readonly BlockInputCheck[] {
+        const code = this.exports.tesslo_blocks_input_checks();
+        if (code !== 0) {
+            throw new CoreError(`生成输入槽 check 登记表失败（返回码 ${code}）`, code);
+        }
+        const pointer = this.exports.tesslo_blocks_input_checks_ptr();
+        const length = this.exports.tesslo_blocks_input_checks_len();
+        return decodeBlockInputChecks(new Uint8Array(this.exports.memory.buffer, pointer, length));
+    }
+
+    /**
+     * 调色板影子块登记表：上游 toolbox 给每个输入槽配的默认影子。
+     *
+     * 前端用它给调色板预览补上影子块内容（如「＋」的两个 `math_number` 显示「0」）。
+     *
+     * @returns 登记表条目；核心没输出时返回空数组。
+     */
+    public blockToolboxShadows(): readonly BlockToolboxShadow[] {
+        const code = this.exports.tesslo_blocks_toolbox_shadows();
+        if (code !== 0) {
+            throw new CoreError(`生成调色板影子块登记表失败（返回码 ${code}）`, code);
+        }
+        const pointer = this.exports.tesslo_blocks_toolbox_shadows_ptr();
+        const length = this.exports.tesslo_blocks_toolbox_shadows_len();
+        return decodeBlockToolboxShadows(
+            new Uint8Array(this.exports.memory.buffer, pointer, length)
+        );
     }
 
     /**

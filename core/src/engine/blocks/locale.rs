@@ -214,11 +214,13 @@ fn param_is(params: &HashMap<String, String>, name: &str, expected: &str) -> boo
 /// 表外报告器的兜底：用积木规格模板 + 字段参数拼显示名。
 fn reporter_fallback(opcode: &str, params: &HashMap<String, String>, locale: Locale) -> String {
     let spec = spec_of(opcode, locale);
+    // 监视器名是单行文案：模板里的行分隔（上游多行报告器的行边界）换成空格。
+    let template = spec.template.replace('\n', " ");
     if spec.shape != Shape::Reporter && spec.shape != Shape::Boolean {
-        return spec.template;
+        return template;
     }
     let mut text = String::new();
-    for (index, part) in spec.template.split("{}").enumerate() {
+    for (index, part) in template.split("{}").enumerate() {
         text.push_str(part);
         let Some(name) = spec.slots.get(index) else {
             continue;

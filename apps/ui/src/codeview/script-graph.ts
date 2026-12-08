@@ -271,6 +271,10 @@ export interface ScriptGraph {
      */
     readonly procedureIds: readonly string[];
     /**
+     * 顶层独立积木堆 ID（插入序）：没有事件帽子，运行时不自动执行。
+     */
+    readonly looseIds: readonly string[];
+    /**
      * 变量表（本地 + 全局）。
      */
     readonly variables: NameTable;
@@ -606,6 +610,7 @@ export function buildScriptGraph(
         stage === null || stage === target ? [] : collectEntries(stage.lists, 'global');
     const hatIds: string[] = [];
     const procedureIds: string[] = [];
+    const looseIds: string[] = [];
     const broadcastNames: string[] = [];
     for (const [id, block] of Object.entries(blocks)) {
         if (block.topLevel !== true || block.shadow === true) {
@@ -617,6 +622,9 @@ export function buildScriptGraph(
         }
         if (isHatOpcode(block.opcode ?? '')) {
             hatIds.push(id);
+        } else {
+            // 其余顶层积木是独立积木堆：没有事件帽子，运行时不自动执行，代码视图仍要显示。
+            looseIds.push(id);
         }
         // 广播名表：接收帽子的 BROADCAST_OPTION 与发送块的菜单值。
         if (block.opcode === 'event_whenbroadcastreceived') {
@@ -632,6 +640,7 @@ export function buildScriptGraph(
         blocks,
         hatIds,
         procedureIds,
+        looseIds,
         variables: new NameTable([...localVariables, ...globalVariables]),
         lists: new NameTable([...localLists, ...globalLists]),
         broadcastNames

@@ -20,7 +20,7 @@ export interface InteractionThresholds {
      */
     readonly PALETTE_DRAG_RADIUS_PX: number;
     /**
-     * 连接点吸附半径（工作区单位）：松手落点距连接点小于此值才吸附。
+     * 连接点吸附半径（工作区单位）：被拖脚本头部连接点距目标连接点小于此值才吸附。
      */
     readonly SNAP_RADIUS: number;
     /**

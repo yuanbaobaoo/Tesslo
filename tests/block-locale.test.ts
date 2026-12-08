@@ -86,13 +86,17 @@ const BLOCKS = {
  * @returns 拼接文本。
  */
 function joinedText(elements: readonly BlockElement[], blockId: string): string {
+    // 用 `|` 分隔分片而不是直接相连：上游 `core/block.ts` 的 `stringToFieldJson()`
+    // 会把每个消息分片 `trim()`，分片首尾空格不参与绘制，间隙由行内元素间距
+    // （`MEDIUM_PADDING` = 8）承担。直接相连会把「分片被裁掉」与「分片被合并」
+    // 混成同一种失败，分隔符让断言落在分词序列上。
     return elements
         .filter(
             element =>
                 element.blockId === blockId && (element.kind === 'text' || element.kind === 'slot')
         )
         .map(element => element.text)
-        .join('');
+        .join('|');
 }
 
 test('同一工程 zh-cn / en 布局骨架一致，仅文案不同', async t => {
@@ -110,25 +114,65 @@ test('同一工程 zh-cn / en 布局骨架一致，仅文案不同', async t => 
     const zhSkeleton = skeletonOf(zh);
     const enSkeleton = skeletonOf(en);
     assert.equal(enSkeleton.length, zhSkeleton.length, '骨架元素数量应一致');
-    for (let index = 0; index < zhSkeleton.length; index += 1) {
-        const a = zhSkeleton[index]!;
-        const b = enSkeleton[index]!;
+    // 槽位按（积木, 输入名）对齐：官方 ICU 槽序随语言不同（如 sensing_of 的
+    // OBJECT / PROPERTY 顺序），同一个槽在显示列表里的下标会跟着换，但槽的
+    // 类别与几何必须一致。
+    const slotKey = (element: BlockElement): string => `${element.blockId}:${element.input}`;
+    const slotsOf = (elements: readonly BlockElement[]): Map<string, BlockElement> =>
+        new Map(
+            elements
+                .filter(element => element.kind === 'slot')
+                .map(element => [slotKey(element), element])
+        );
+    const zhSlots = slotsOf(zhSkeleton);
+    const enSlots = slotsOf(enSkeleton);
+    assert.equal(enSlots.size, zhSlots.size, '槽位数量应一致');
+    // 行结构按上游 `getInputsInline()` 启发式（blockly 12.5.1）：相邻两个哑
+    // 输入 ⇒ 不内联；值输入后紧跟哑输入 ⇒ 内联；结尾是哑输入 ⇒ 内联。上游
+    // master 的扩展块一律 `setInputsInline(true)` ⇒ 行数只由消息里的输入顺序
+    // 决定。`sensing_of` 的 zh 消息 "%2 的 %1" 命中「值输入后跟哑输入」⇒ 内联；
+    // en 消息 "%1 of %2" 以输入结尾 ⇒ 上游不补哑输入、只有一个输入 ⇒ 也是
+    // 一行。行数按该块槽位出现的不同 y 计数。
+    const rowCountOf = (elements: readonly BlockElement[], blockId: string): number =>
+        new Set(
+            elements
+                .filter(element => element.kind === 'slot' && element.blockId === blockId)
+                .map(element => element.y)
+        ).size;
+    for (const [key, a] of zhSlots) {
+        const b = enSlots.get(key);
+        assert.ok(b !== undefined, `槽位 ${key} 在 en 侧缺失`);
+        const blockId = key.slice(0, key.lastIndexOf(':'));
+        // 槽位 x 在同一行内随前缀文案宽度平移，只锁类别与 y/高。
+        assert.equal(b.inputKind, a.inputKind, `槽位 ${key} 的类型应一致`);
+        assert.equal(b.h, a.h, `槽位 ${key} 的高应一致`);
+        if (rowCountOf(zh, blockId) === rowCountOf(en, blockId)) {
+            assert.equal(b.y, a.y, `槽位 ${key} 的 y 应一致`);
+        }
+        // 相同文本的槽（字面量不翻译）宽度一致；字段槽的文案随语言变化。
+        if (a.text === b.text) {
+            assert.equal(b.w, a.w, `槽位 ${key} 相同文本的槽宽应一致`);
+        }
+    }
+    // 非槽位的骨架元素（块 / 连接点）逐条一致：类别、几何与归属。
+    const nonSlotOf = (elements: readonly BlockElement[]): BlockElement[] =>
+        elements.filter(element => element.kind !== 'text' && element.kind !== 'slot');
+    const zhNonSlot = nonSlotOf(zhSkeleton);
+    const enNonSlot = nonSlotOf(enSkeleton);
+    assert.equal(enNonSlot.length, zhNonSlot.length, '非槽位骨架元素数量应一致');
+    for (let index = 0; index < zhNonSlot.length; index += 1) {
+        const a = zhNonSlot[index]!;
+        const b = enNonSlot[index]!;
         assert.equal(b.kind, a.kind, `第 ${index} 条骨架元素类别应一致`);
-        assert.equal(b.y, a.y, `第 ${index} 条骨架元素 y 应一致`);
-        assert.equal(b.h, a.h, `第 ${index} 条骨架元素高应一致`);
+        // 行结构相同的块，其高与连接点 y 也应一致（见上）。
+        if (rowCountOf(zh, a.blockId) === rowCountOf(en, b.blockId)) {
+            assert.equal(b.y, a.y, `第 ${index} 条骨架元素 y 应一致`);
+            assert.equal(b.h, a.h, `第 ${index} 条骨架元素高应一致`);
+        }
         if (a.kind === 'block') {
             // 块本体 x 固定（顶层块坐标 / 缩进），宽随文案长度变化。
             assert.equal(b.x, a.x, `第 ${index} 条积木 x 应一致`);
             assert.equal(b.icon, a.icon, '图标名应一致');
-        }
-        if (a.kind === 'slot') {
-            // 槽位 x 在同一行内随前缀文案宽度平移，只锁 y/高与归属。
-            assert.equal(b.inputKind, a.inputKind, '槽位类型应一致');
-            assert.equal(b.blockId, a.blockId, '槽位归属的积木应一致');
-            // 相同文本的槽（字面量不翻译）宽度一致；字段槽的文案随语言变化。
-            if (a.text === b.text) {
-                assert.equal(b.w, a.w, '相同文本的槽宽应一致');
-            }
         }
     }
     // 每个积木的槽名集合一致（输入/字段数一致；槽序可随官方 ICU 显示序
@@ -146,16 +190,21 @@ test('同一工程 zh-cn / en 布局骨架一致，仅文案不同', async t => 
         );
     }
     // 文案：zh 保持原文，en 是官方英文；槽位里的字面量不翻译。
-    assert.equal(joinedText(zh, 'move'), '移动 10 步');
-    assert.equal(joinedText(en, 'move'), 'move 10 steps');
-    assert.equal(joinedText(zh, 'style'), '将旋转方式设为 左右翻转');
-    assert.equal(joinedText(en, 'style'), 'set rotation style left-right');
-    assert.equal(joinedText(zh, 'of'), '舞台 的 x 坐标');
+    // 分片已按上游 `stringToFieldJson()` 裁掉首尾空格，分片内部的空格保留。
+    assert.equal(joinedText(zh, 'move'), '移动|10|步');
+    assert.equal(joinedText(en, 'move'), 'move|10|steps');
+    assert.equal(joinedText(zh, 'style'), '将旋转方式设为|左右翻转');
+    assert.equal(joinedText(en, 'style'), 'set rotation style|left-right');
+    assert.equal(joinedText(zh, 'of'), '舞台|的|x 坐标');
     // sensing_of 英文是 PROPERTY 在前（官方 ICU 序）。
-    assert.equal(joinedText(en, 'of'), 'x position of Stage');
-    assert.equal(joinedText(zh, 'del'), '删除 清单 的第 1 项');
+    assert.equal(joinedText(en, 'of'), 'x position|of|Stage');
+    // 行结构按上游 `getInputsInline()` 启发式：zh 与 en 的 sensing_of 都是一行
+    //（zh 是 OBJECT / 的 / PROPERTY，en 是 PROPERTY / of / OBJECT）。
+    assert.equal(rowCountOf(zh, 'of'), 1, 'zh 的 sensing_of 应是一行');
+    assert.equal(rowCountOf(en, 'of'), 1, 'en 的 sensing_of 应是一行');
+    assert.equal(joinedText(zh, 'del'), '删除|清单|的第|1|项');
     // data_deleteoflist 英文是 INDEX 在前。
-    assert.equal(joinedText(en, 'del'), 'delete 1 of 清单');
+    assert.equal(joinedText(en, 'del'), 'delete|1|of|清单');
     // 缺省 locale = zh-cn，向后兼容既有调用点。
     const defaulted = session.layoutBlocks(blocksJson);
     assert.deepEqual(

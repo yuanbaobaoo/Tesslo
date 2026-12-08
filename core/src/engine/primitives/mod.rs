@@ -4,6 +4,7 @@
 //! 做这一块积木的事。控制流（repeat / forever / if）不在这里，它们在
 //! `compiler` 里展开成指令。
 
+pub mod color;
 pub mod data;
 pub mod looks;
 pub mod motion;

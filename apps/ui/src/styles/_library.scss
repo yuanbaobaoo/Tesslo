@@ -408,13 +408,22 @@
     z-index: var(--t-z-dropdown);
 }
 
+/* 桌面「更多」下拉：master launcher.css 的 .tesslo-card-menu.is-dropdown ——
+   position: fixed + 宽 12.5rem（200px）；坐标由脚本按锚点算好后用 :style 绑定。
+   菜单随组件 Teleport 到 body（master project-card-menu.tsx 的 createPortal），
+   避免被卡片裁切；宽度下限与 width 同值，避免 .menu 基座的 min-width 把它撑宽。 */
 .project-card__menu {
-    position: absolute;
-    top: calc(100% + var(--t-space-sm));
-    right: 0;
+    position: fixed;
     z-index: var(--t-z-popover);
     width: var(--t-library-menu-width);
+    min-width: var(--t-library-menu-width);
     max-width: calc(100vw - 2 * var(--t-page-padding));
+}
+
+/* 下拉项：master .tesslo-card-menu-item 的 min-height: 3rem（48px 触控目标，
+   FB-13 / FB-15）。 */
+.project-card__menu .menu__item {
+    min-height: 3rem;
 }
 
 /* —— 触屏底部动作面板（更多/导出共用） —— */
@@ -619,6 +628,8 @@
     align-items: center;
     gap: var(--t-space);
     margin-top: var(--t-space-md);
+    /* FB-15：勾选行最小触控目标 2.5rem（40px，--t-touch-target）。 */
+    min-height: var(--t-touch-target);
     color: var(--t-text-secondary);
     font-size: var(--t-font-size-md);
     cursor: pointer;

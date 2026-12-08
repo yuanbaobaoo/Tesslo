@@ -2,34 +2,13 @@
 //!
 //! 计时器状态在 `Flags` 里，由绿旗重置；时钟由调度器注入，测试可复现。
 
+use super::color;
 use crate::engine::model::target::Target;
 use crate::engine::primitives::{Args, Flags};
 use crate::engine::value::Value;
 
 /// 「响度 > N」判定的阈值，与官方 `isLoud()` 的 10 一致。
 const LOUDNESS_THRESHOLD: f64 = 10.0;
-
-/// 解析颜色输入（`#rrggbb`、`0xRRGGBB` 或十进制整数）。
-fn parse_color(value: &Value) -> Option<u32> {
-    let text = value.to_string_value();
-    let trimmed = text.trim();
-    if let Some(hex) = trimmed
-        .strip_prefix('#')
-        .or_else(|| trimmed.strip_prefix("0x"))
-        .or_else(|| trimmed.strip_prefix("0X"))
-    {
-        return u32::from_str_radix(hex, 16)
-            .ok()
-            .map(|value| value & 0xFFFFFF);
-    }
-    if let Ok(value) = trimmed.parse::<f64>()
-        && value.is_finite()
-        && value >= 0.0
-    {
-        return Some((value as u32) & 0xFFFFFF);
-    }
-    None
-}
 
 /// 碰到颜色（`sensing_touchingcolor`）：交给宿主做像素判断。
 ///
@@ -38,7 +17,7 @@ fn parse_color(value: &Value) -> Option<u32> {
 /// @param flags - 端上状态。
 /// @returns 是否碰到。
 pub fn touching_color(args: &Args, target: &mut Target, flags: &mut Flags) -> Value {
-    let color = parse_color(&args.get("COLOR")).unwrap_or(0);
+    let color = color::parse_color(&args.get("COLOR").to_string_value()).unwrap_or(0);
     let hit = flags
         .color_probe
         .map(|probe| probe(target, color, 0, 5))
@@ -53,8 +32,8 @@ pub fn touching_color(args: &Args, target: &mut Target, flags: &mut Flags) -> Va
 /// @param flags - 端上状态。
 /// @returns 是否碰到。
 pub fn color_is_touching_color(args: &Args, target: &mut Target, flags: &mut Flags) -> Value {
-    let color = parse_color(&args.get("COLOR")).unwrap_or(0);
-    let other = parse_color(&args.get("COLOR2")).unwrap_or(0);
+    let color = color::parse_color(&args.get("COLOR").to_string_value()).unwrap_or(0);
+    let other = color::parse_color(&args.get("COLOR2").to_string_value()).unwrap_or(0);
     let hit = flags
         .color_probe
         .map(|probe| probe(target, color, other, 5))

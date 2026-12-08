@@ -12,8 +12,9 @@
 pub(crate) fn en_spec(opcode: &str) -> Option<(&'static str, &'static [&'static str])> {
     match opcode {
         // ==================== 事件 ====================
-        // EVENT_WHENFLAGCLICKED "when %1 clicked"：%1 是绿旗图标，两种语言都折进文本。
-        "event_whenflagclicked" => Some(("when 🏳 clicked", &[])),
+        // EVENT_WHENFLAGCLICKED "when %1 clicked"：%1 是 24 × 24 的绿旗图片
+        // 字段（上游 `field_image`），故模板里写成图片字段标记。
+        "event_whenflagclicked" => Some(("when {{green-flag}} clicked", &[])),
         "event_whenkeypressed" => Some(("when {} key pressed", &["KEY_OPTION"])),
         "event_whenthisspriteclicked" => Some(("when this sprite clicked", &[])),
         "event_whenbackdropswitchesto" => Some(("when backdrop switches to {}", &["BACKDROP"])),
@@ -23,9 +24,10 @@ pub(crate) fn en_spec(opcode: &str) -> Option<(&'static str, &'static [&'static 
         }
         // ==================== 运动 ====================
         "motion_movesteps" => Some(("move {} steps", &["STEPS"])),
-        // MOTION_TURNRIGHT "turn %1 %2 degrees"：%1 是方向图标（↻），折进文本。
-        "motion_turnright" => Some(("turn ↻ {} degrees", &["DEGREES"])),
-        "motion_turnleft" => Some(("turn ↺ {} degrees", &["DEGREES"])),
+        // MOTION_TURNRIGHT "turn %1 %2 degrees"：%1 是 24 × 24 的方向图标
+        // （上游 field_image），故模板里写成图片字段标记。
+        "motion_turnright" => Some(("turn {{rotate-right}} {} degrees", &["DEGREES"])),
+        "motion_turnleft" => Some(("turn {{rotate-left}} {} degrees", &["DEGREES"])),
         "motion_goto" => Some(("go to {}", &["TO"])),
         "motion_gotoxy" => Some(("go to x: {} y: {}", &["X", "Y"])),
         "motion_glideto" => Some(("glide {} secs to {}", &["SECS", "TO"])),
@@ -109,7 +111,11 @@ pub(crate) fn en_spec(opcode: &str) -> Option<(&'static str, &'static [&'static 
         "sensing_loudness" => Some(("loudness", &[])),
         "sensing_timer" => Some(("timer", &[])),
         "sensing_resettimer" => Some(("reset timer", &[])),
-        // SENSING_OF "%1 of %2"：%1=PROPERTY、%2=OBJECT，英文是 PROPERTY 在前。
+        // SENSING_OF "%1 of %2"：%1=PROPERTY（下拉字段）、%2=OBJECT（值输入）。
+        // 上游 `interpolate()` 按消息顺序建输入表：字段攒着等下一个输入，消息末尾
+        // 已是输入 ⇒ 不补哑输入。inputList = [值输入(OBJECT + PROPERTY + of)]，
+        // 只有一个输入 ⇒ **一行**（`getInputsInline()` 此时返回 false，但上游
+        // `createRows_()` 只按「有没有下一个输入」分行，单输入块仍是一行）。
         "sensing_of" => Some(("{} of {}", &["PROPERTY", "OBJECT"])),
         "sensing_current" => Some(("current {}", &["CURRENTMENU"])),
         "sensing_dayssince2000" => Some(("days since 2000", &[])),
@@ -157,8 +163,12 @@ pub(crate) fn en_spec(opcode: &str) -> Option<(&'static str, &'static [&'static 
         "data_replaceitemoflist" => {
             Some(("replace item {} of {} with {}", &["INDEX", "LIST", "ITEM"]))
         }
+        // DATA_ITEMOFLIST "item %1 of %2"：%1=INDEX（值输入）、%2=LIST（变量字段）。
+        // 上游 inputList = [值输入(INDEX + item), 哑输入(of + LIST)]，命中
+        // `getInputsInline()` 第二条规则 ⇒ **一行**。
         "data_itemoflist" => Some(("item {} of {}", &["INDEX", "LIST"])),
-        // DATA_ITEMNUMOFLIST "item # of %1 in %2"：英文序 ITEM, LIST。
+        // DATA_ITEMNUMOFLIST "item # of %1 in %2"：%1=ITEM（值输入）、%2=LIST（变量字段）。
+        // 上游 inputList = [值输入(ITEM + item # of), 哑输入(in + LIST)] ⇒ **一行**。
         "data_itemnumoflist" => Some(("item # of {} in {}", &["ITEM", "LIST"])),
         "data_lengthoflist" => Some(("length of {}", &["LIST"])),
         "data_listcontainsitem" => Some(("{} contains {}?", &["LIST", "ITEM"])),

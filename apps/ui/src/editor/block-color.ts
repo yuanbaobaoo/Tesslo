@@ -1,8 +1,8 @@
 // 积木颜色映射：Rust 布局以 0xRRGGBBAA 返回分类 primary（槽位为 darken 值）。
-// 这里把 primary 对到 --t-block-* 令牌；描边/图标分隔线用 secondary、菜单槽
-// 用 quaternary（master settings/color-mode/default 的 blockColors 成组定义，
-// tertiary 与 quaternary 同值且无独立消费点，不设令牌）。令牌名必须整串出现
-// 在源码里（check-styles 静态扫描），所以下面的映射不用模板拼接。
+// 这里把 primary 对到 --t-block-* 令牌；块体描边与 tertiary 槽位用 tertiary、
+// 扩展块图标分隔线用 secondary（master settings/color-mode/default 的
+// blockColors 成组定义）。令牌名必须整串出现在源码里（check-styles 静态
+// 扫描），所以下面的映射不用模板拼接。
 // 高对比主题在 _tokens.scss 覆盖同名令牌，整体切换浅色盘。
 // 数值与 core/src/engine/blocks/spec.rs 一致；音乐扩展与画笔同值，共用 pen。
 
@@ -53,9 +53,9 @@ const BLOCK_PRIMARY_BY_DARKEN: ReadonlyMap<number, number> = new Map(
 );
 
 /**
- * Primary 填充色 → 描边/图标分隔线（secondary）令牌样式。
+ * Primary 填充色 → 图标分隔线（secondary）令牌样式。
  */
-const BLOCK_STROKE_STYLES: ReadonlyMap<number, string> = new Map([
+const BLOCK_SEPARATOR_STYLES: ReadonlyMap<number, string> = new Map([
     [0x4c97ffff, 'var(--t-block-motion-secondary)'],
     [0x9966ffff, 'var(--t-block-looks-secondary)'],
     [0xcf63cfff, 'var(--t-block-sound-secondary)'],
@@ -74,19 +74,19 @@ const BLOCK_STROKE_STYLES: ReadonlyMap<number, string> = new Map([
 const BLOCK_TOKEN_NAMES: ReadonlyMap<number, string> = new Map(BLOCK_FILL_TOKENS);
 
 /**
- * Primary 填充色 → 菜单槽底色（quaternary）令牌样式。
+ * Primary 填充色 → 块描边与 tertiary 槽位（菜单胶囊底、字段型下拉描边）令牌样式。
  */
-const BLOCK_QUATERNARY_STYLES: ReadonlyMap<number, string> = new Map([
-    [0x4c97ffff, 'var(--t-block-motion-quaternary)'],
-    [0x9966ffff, 'var(--t-block-looks-quaternary)'],
-    [0xcf63cfff, 'var(--t-block-sound-quaternary)'],
-    [0xffbf00ff, 'var(--t-block-events-quaternary)'],
-    [0xffab19ff, 'var(--t-block-control-quaternary)'],
-    [0x5cb1d6ff, 'var(--t-block-sensing-quaternary)'],
-    [0x59c059ff, 'var(--t-block-operators-quaternary)'],
-    [0xff8c1aff, 'var(--t-block-variables-quaternary)'],
-    [0xff6680ff, 'var(--t-block-procedures-quaternary)'],
-    [0x0fbd8cff, 'var(--t-block-pen-quaternary)']
+const BLOCK_TERTIARY_STYLES: ReadonlyMap<number, string> = new Map([
+    [0x4c97ffff, 'var(--t-block-motion-tertiary)'],
+    [0x9966ffff, 'var(--t-block-looks-tertiary)'],
+    [0xcf63cfff, 'var(--t-block-sound-tertiary)'],
+    [0xffbf00ff, 'var(--t-block-events-tertiary)'],
+    [0xffab19ff, 'var(--t-block-control-tertiary)'],
+    [0x5cb1d6ff, 'var(--t-block-sensing-tertiary)'],
+    [0x59c059ff, 'var(--t-block-operators-tertiary)'],
+    [0xff8c1aff, 'var(--t-block-variables-tertiary)'],
+    [0xff6680ff, 'var(--t-block-procedures-tertiary)'],
+    [0x0fbd8cff, 'var(--t-block-pen-tertiary)']
 ]);
 
 /**
@@ -97,6 +97,92 @@ const BLOCK_QUATERNARY_STYLES: ReadonlyMap<number, string> = new Map([
  */
 export function blockPrimaryOf(value: number): number {
     return BLOCK_PRIMARY_BY_DARKEN.get(value) ?? value;
+}
+
+/**
+ * 命名色 → `#rrggbb`（CSS 基础色 16 项 + orange，grey 是 gray 的别名）。
+ *
+ * 与 core 的 `engine/primitives/color.rs` 同表：工程里的颜色值可能是命名色 （典型如 `red`），引擎与界面必须归一化成同一张十六进制。
+ */
+export const NAMED_COLOURS: ReadonlyMap<string, string> = new Map([
+    ['black', '#000000'],
+    ['silver', '#c0c0c0'],
+    ['gray', '#808080'],
+    ['grey', '#808080'],
+    ['white', '#ffffff'],
+    ['maroon', '#800000'],
+    ['red', '#ff0000'],
+    ['purple', '#800080'],
+    ['fuchsia', '#ff00ff'],
+    ['green', '#008000'],
+    ['lime', '#00ff00'],
+    ['olive', '#808000'],
+    ['yellow', '#ffff00'],
+    ['navy', '#000080'],
+    ['blue', '#0000ff'],
+    ['teal', '#008080'],
+    ['aqua', '#00ffff'],
+    ['orange', '#ffa500']
+]);
+
+/**
+ * 命名色 → `#rrggbb`（忽略大小写与首尾空白）。
+ *
+ * @param name - 颜色名。
+ * @returns 规范化十六进制；未收录返回 null。
+ */
+export function namedColourHex(name: string): string | null {
+    return NAMED_COLOURS.get(name.trim().toLowerCase()) ?? null;
+}
+
+/**
+ * 随机颜色值：与上游 `colour_picker` 的 `randomColour()` 同语义 —— 取 24 位随机数， 拼成 `#` + 6 位小写十六进制（不足补 0）。
+ *
+ * 对应 master `packages/engine/scratch/scratch-blocks/src/blocks/colour.ts`。
+ *
+ * 这是**颜色值**，不能借用分类主色：借主色会让颜色槽被画成块色胶囊。
+ *
+ * @returns `#rrggbb` 随机颜色值。
+ */
+export function randomColourHex(): string {
+    const num = Math.floor(Math.random() * Math.pow(2, 24));
+    return `#${num.toString(16).padStart(6, '0')}`;
+}
+
+/**
+ * 调色板「侦测」类三个颜色槽的默认色。
+ */
+export interface PaletteColours {
+    /**
+     * 「碰到颜色」的颜色槽默认色。
+     */
+    readonly touching: string;
+    /**
+     * 「颜色碰到颜色」的 COLOR 槽默认色。
+     */
+    readonly first: string;
+    /**
+     * 「颜色碰到颜色」的 COLOR2 槽默认色。
+     */
+    readonly second: string;
+}
+
+/**
+ * 取一组随机颜色槽默认色：三个槽各自独立随机。
+ *
+ * 上游的颜色槽是影子块 `colour_picker`：每次生成 toolbox XML 时每个影子块实例各 `init()`
+ * 一次、各取一个随机色，此后该实例固定。`sensing_touchingcolor` 的 COLOR 与 `sensing_coloristouchingcolor` 的 COLOR /
+ * COLOR2 是三个独立影子块（master `scratch-gui/src/lib/make-toolbox-xml.js` 的三处 `<shadow
+ * type="colour_picker"/>`）， 因此是三个互不相关的随机值，正式版不存在固定色。
+ *
+ * @returns 三个颜色槽的随机默认色。
+ */
+export function randomPaletteColours(): PaletteColours {
+    return {
+        touching: randomColourHex(),
+        first: randomColourHex(),
+        second: randomColourHex()
+    };
 }
 
 /**
@@ -161,29 +247,50 @@ export function blockFillStyle(value: number): string {
 }
 
 /**
- * 积木描边色的可主题化样式（secondary）：未知色回退为填充色加深 70%。
+ * 积木描边色的可主题化样式（tertiary）。
+ *
+ * 正式版块体描边用 tertiary（upstream `core/renderers/common/path_object.ts` 的 `applyColour()`：`stroke` =
+ * colourTertiary、`fill` = colourPrimary）； secondary 只留给扩展块的图标分隔线。
  *
  * @param fill - 积木填充色（0xRRGGBBAA）。
- * @returns CSS 颜色或 `var(--t-block-*-secondary)`。
+ * @returns CSS 颜色或 `var(--t-block-*-tertiary)`。
  */
 export function blockStrokeStyle(fill: number): string {
     const primary = blockPrimaryOf(fill);
     return (
-        BLOCK_STROKE_STYLES.get(primary) ??
+        BLOCK_TERTIARY_STYLES.get(primary) ??
         `color-mix(in srgb, ${blockFillStyle(primary)} 70%, var(--t-ui-black))`
     );
 }
 
 /**
- * 菜单槽底色的可主题化样式（quaternary）：未知色回退为填充色加深 70%。
+ * 分类 tertiary 的可主题化填充样式：下拉字段打开态用（上游 scratch_field_dropdown 的 `showEditor_` 把边框矩形填成
+ * `colourQuaternary ?? colourTertiary`，默认盘里 两者同值，因此打开态就是 tertiary）。
  *
- * @param fill - 所属积木的填充色（0xRRGGBBAA）。
- * @returns CSS 颜色或 `var(--t-block-*-quaternary)`。
+ * @param fill - 积木填充色（0xRRGGBBAA）。
+ * @returns CSS 颜色或 `var(--t-block-*-tertiary)`。
  */
-export function blockQuaternaryStyle(fill: number): string {
+export function blockTertiaryFillStyle(fill: number): string {
     const primary = blockPrimaryOf(fill);
     return (
-        BLOCK_QUATERNARY_STYLES.get(primary) ??
+        BLOCK_TERTIARY_STYLES.get(primary) ??
+        `color-mix(in srgb, ${blockFillStyle(primary)} 70%, var(--t-ui-black))`
+    );
+}
+
+/**
+ * 扩展块图标分隔线色的可主题化样式（secondary）。
+ *
+ * 正式版的 `field_vertical_separator` 用 secondary 描边（master
+ * `fields/field_vertical_separator.ts`），与块体描边的 tertiary 不同。
+ *
+ * @param fill - 积木填充色（0xRRGGBBAA）。
+ * @returns CSS 颜色或 `var(--t-block-*-secondary)`。
+ */
+export function blockSeparatorStyle(fill: number): string {
+    const primary = blockPrimaryOf(fill);
+    return (
+        BLOCK_SEPARATOR_STYLES.get(primary) ??
         `color-mix(in srgb, ${blockFillStyle(primary)} 70%, var(--t-ui-black))`
     );
 }

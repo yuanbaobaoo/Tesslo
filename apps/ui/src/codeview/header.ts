@@ -167,6 +167,8 @@ interface TessloRuntime {
         contents(key: string): Value;
         contains(key: string, value: Value): Value;
     };
+    // 列表下标：接受 1 基数字与 all / last / random / any 哨兵（方言表的 listIndex 口径）
+    listIndex(value: Value): string;
 
     // 画笔
     readonly pen: {

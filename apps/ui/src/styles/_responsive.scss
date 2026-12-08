@@ -4,8 +4,20 @@
    1200/900 是本仓库的编辑器布局增强断点（master 无对应规则，保留）。 */
 
 @media (max-width: 1200px) {
+    /* 分类栏 60px / 调色板 250px 与宽档同口径（GAP-P01 / GAP-P02）：
+       固定宽度列不随窄档压缩，调色板内容在自己的轨道内滚动，工作区列吃掉差额。
+       三个变体都要显式写全：分栏模式多一列代码面板，少写一列会让它落到隐式行里
+       被压成竖条（见 .scratch-editor__main--code）。 */
     .scratch-editor__main {
-        grid-template-columns: 3.5rem 11.5rem minmax(0, 1fr);
+        grid-template-columns: 3.75rem 15.625rem minmax(0, 1fr);
+    }
+
+    .scratch-editor__main--code {
+        grid-template-columns: 3.75rem 15.625rem minmax(0, 1fr) minmax(18rem, 38%);
+    }
+
+    .scratch-editor__main--code-overlay {
+        grid-template-columns: 3.75rem 15.625rem minmax(0, 1fr);
     }
 
     .scratch-stage-column {

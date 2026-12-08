@@ -155,6 +155,16 @@ test('hex 解析与规范化', () => {
     assert.equal(parseHex('zzzzzz'), null);
 });
 
+test('命名色归一化成 #rrggbb（与 core 的 color.rs 同表）', () => {
+    assert.equal(parseHex('red'), '#ff0000');
+    assert.equal(parseHex('RED'), '#ff0000');
+    assert.equal(parseHex(' blue '), '#0000ff');
+    assert.equal(parseHex('grey'), '#808080');
+    assert.equal(parseHex('orange'), '#ffa500');
+    // 未收录的名字仍返回 null（不静默当黑色）。
+    assert.equal(parseHex('chartreuse'), null);
+});
+
 test('hex ↔ HSV 往返', () => {
     assert.equal(hsvToHex({h: 0, s: 1, v: 1}), '#ff0000');
     assert.equal(hsvToHex({h: 120, s: 1, v: 1}), '#00ff00');

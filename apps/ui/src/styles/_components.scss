@@ -86,6 +86,13 @@
     border-radius: var(--t-radius-lg);
     background: var(--t-ui-white);
     box-shadow: var(--t-shadow-pop);
+    /* 长菜单兜底（FB-5 / GAP-D06）：master settings-menu.css 的
+       max-height: calc(100dvh - 5rem) —— 菜单超出视口时内部纵向滚动，
+       不裁切也不删菜单项。5rem 按字面量写死（= 顶栏 3rem + 2rem 余量），
+       不用 var(--t-menu-bar-height) 派生：顶栏高度一变限高就变，反而偏离正式版。 */
+    max-height: calc(100dvh - 5rem);
+    overflow-y: auto;
+    overflow-x: hidden;
 }
 
 /* 表单控件：2.5rem 高、4px 圆角、1px 浅色描边、2px 焦点环。 */

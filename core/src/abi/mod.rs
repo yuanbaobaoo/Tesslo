@@ -42,6 +42,10 @@ struct State {
     hit: Vec<u8>,
     /// 最近一次积木布局的显示列表。
     blocks_layout: Vec<u8>,
+    /// 输入槽 check 登记表（JSON）。
+    input_checks: Vec<u8>,
+    /// 调色板影子块登记表（JSON）。
+    toolbox_shadows: Vec<u8>,
     /// 当前等待回答的问题（UTF-8）。
     ask: Vec<u8>,
     /// 最近一次列表项读取的文本（UTF-8）。

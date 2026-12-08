@@ -2,7 +2,7 @@
 
 ## 准备
 
-- HarmonyOS 7 设备（真机优先；模拟器只能验界面，见文末限制）。
+- HarmonyOS 7 设备（真机优先；模拟器的验收范围见「渲染后端」一节）。
 - 开启开发者模式与 USB 调试，`hdc list targets` 能看到序列号。
 - HarmonyOS Command Line Tools（API 26）、JDK（本机 OpenJDK 25 实测可用，
   其它版本未验证）、Rust 工具链就绪。
@@ -13,6 +13,13 @@ pnpm ohos:run [--device <serial>]
 ```
 
 产物：`apps/ohos/entry/build/dev/outputs/dev/entry-dev-signed.hap`（dev 调试包）。
+
+**dev 包必须带 `--debug` 构建**：不带 `--debug` 的构建不产生 ArkWeb devtools
+socket，CDP 不可用（无法做无损 DOM 量测）。
+
+```sh
+pnpm ohos:build --app.product dev --debug
+```
 
 ## 安装与启动（手动等价操作）
 
@@ -59,6 +66,33 @@ node tests/cdp-arkweb.mjs http://127.0.0.1:9222 '<js 表达式>'
 
 注意 `hdc` 服务重启后端口转发表会被清空，每步之前用 `hdc fport ls` 确认。
 
+旧转发没删就重建会报 `[Fail]TCP Port listen failed at 9222`，先删旧转发再重建：
+
+```sh
+hdc -t <serial> fport ls
+hdc -t <serial> fport rm tcp:9222
+hdc -t <serial> fport tcp:9222 localabstract:webview_devtools_remote_<pid>
+```
+
+dev 应用重启后 pid 会变，转发目标要跟着换。
+
+## 无损量测口径（dev ↔ 正式版对照）
+
+两侧的墨迹量法必须先统一，否则会得出「图形不同 / 尺寸不同」的假结论。
+
+| 侧     | 取图方式                                 | 墨迹判定                                 |
+| ------ | ---------------------------------------- | ---------------------------------------- |
+| dev 包 | CDP 读 DOM，SVG 画进 canvas 后逐像素扫描 | `alpha > 16` 即算墨迹（含 10% 透明描边） |
+| 正式版 | 无损 PNG（`snapshot_display -t png`）    | 与块填充色不同即算墨迹（不吃掉抗锯齿边） |
+
+- 截图必须是**无损 PNG**：默认的 JPEG 有 4:2:0 色度抽样，不能用于量测。
+- 两侧数值**不可直接比较**：同一个图标 dev 侧量得 34.0 内在、正式版按严格白像素
+  阈值量得 30.564 内在，差异来自阈值而不是图形；统一成上表的判定后两侧只差
+  0.48 内在。
+- 正式版侧**没有 CDP**（见「页面级调试」），只能用 PNG 像素量测；模拟器上的正式版
+  是 v1.1.2 源码 debug 未签名构建（含 2 处补丁，缺 `static/blocks-media/default/`），
+  图片字段块是破图占位符，任何「正式版」结论都要带上这个前提。
+
 ## 验收清单
 
 | 项     | 通过标准                                               |
@@ -75,8 +109,14 @@ node tests/cdp-arkweb.mjs http://127.0.0.1:9222 '<js 表达式>'
 
 ## 渲染后端
 
-真机 ArkWeb 支持 WebGL，模拟器不支持：模拟器上 `webgl` 与 `webgl2` 上下文创建
-失败，渲染自动回退 Canvas2D，界面可用但舞台不渲染。**视觉验收一律用真机。**
+- **真机**：ArkWeb 支持 WebGL，渲染后端为 `webgl`。
+- **模拟器 + dev 包**：`webgl` 与 `webgl2` 上下文创建失败，渲染自动回退
+  Canvas2D，**舞台可渲染**；界面与积木几何均可在模拟器验收。
+- **模拟器 + 正式版 debug 构建**：正式版（v1.1.2 源码的 debug 构建）没有
+  Canvas2D 兜底，**舞台空白**；只能验界面与积木几何，不能验舞台画面。
+
+舞台画面的视觉验收以真机为准（模拟器走的是 Canvas2D 兜底，与真机的 WebGL
+路径不同）；模拟器上的 dev 包可用于界面与积木几何验收。
 
 ## 外设（Scratch Link）
 
@@ -99,7 +139,7 @@ hdc -t <serial> shell pidof io.github.yuanbaobaoo.tesslo.dev
 
 ## 已知限制
 
-- 模拟器无 WebGL、无蓝牙，只适合验界面与模拟外设。
+- 模拟器无 WebGL、无蓝牙：dev 包自动回退 Canvas2D 后舞台可渲染，正式版 debug 构建没有兜底（舞台空白）；外设只能用内置模拟外设。
 - ArkWeb 在本窗口形态下不派发 `requestAnimationFrame`，播放循环用 `setTimeout(16ms)`
   驱动；帧率由核心 `stepTime` 决定。
 - 系统文件选择器、权限弹窗需要真人点击。

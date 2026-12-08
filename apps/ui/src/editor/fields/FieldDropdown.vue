@@ -45,8 +45,6 @@ import {fieldPalette} from './field-model';
 
 // Enter 键名常量（KeyboardEvent.key）
 const KEY_ENTER = 'Enter';
-// Esc 键名常量（KeyboardEvent.key）
-const KEY_ESCAPE = 'Escape';
 // ↑ 键名常量（KeyboardEvent.key）
 const KEY_UP = 'ArrowUp';
 // ↓ 键名常量（KeyboardEvent.key）
@@ -133,7 +131,9 @@ function choose(value: string): void {
 }
 
 /**
- * 键盘导航：↑/↓ 移动高亮（循环）、Enter 选中、Esc 关闭。
+ * 键盘导航：↑/↓ 移动高亮（循环）、Enter 选中。
+ *
+ * Esc 不关闭面板：正式版实测 Esc 不会收起下拉（点工作区空白才关），这里保持一致。
  *
  * @param event - 键盘事件。
  */
@@ -150,9 +150,6 @@ function handleKeydown(event: KeyboardEvent): void {
         if (option !== undefined) {
             choose(option.value);
         }
-    } else if (event.key === KEY_ESCAPE) {
-        event.preventDefault();
-        emit('close');
     }
 }
 

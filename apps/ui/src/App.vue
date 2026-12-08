@@ -1396,6 +1396,8 @@ onBeforeUnmount(() => {
     display: flex;
     flex-direction: column;
     height: 100dvh;
+    /* 工作台是固定一屏的界面：外壳内的任何溢出都不许把整页顶出视口 */
+    overflow: hidden;
 }
 
 .editor-shell :deep(.scratch-shell) {

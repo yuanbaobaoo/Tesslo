@@ -9,7 +9,7 @@
  * - 颜色照 field_colour_slider.ts（HSV 三滑杆，hex 输出小写）。
  */
 
-import {blockTokenNameOf} from '../block-color.ts';
+import {blockTokenNameOf, namedColourHex} from '../block-color.ts';
 import {readTokenColor} from '../../styles/token-color.ts';
 
 /**
@@ -316,15 +316,18 @@ export function angleGaugePath(degrees: number): string {
 }
 
 /**
- * 解析十六进制颜色文本：接受 `#abc`、`#aabbcc` 与不带 `#` 的写法， 输出统一为小写 `#rrggbb`；非法输入返回 null。
+ * 解析颜色文本：接受 `#abc`、`#aabbcc`、不带 `#` 的写法与命名色（`red`）， 输出统一为小写 `#rrggbb`；非法输入返回 null。
+ *
+ * 命名色表与 core 的 `engine/primitives/color.rs` 同源（见 block-color.ts）。
  *
  * @param text - 颜色文本。
  * @returns 规范化的 `#rrggbb`；非法时 null。
  */
 export function parseHex(text: string): string | null {
-    const match = /^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.exec(text.trim());
+    const trimmed = text.trim();
+    const match = /^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.exec(trimmed);
     if (match === null || match[1] === undefined) {
-        return null;
+        return namedColourHex(trimmed);
     }
     let digits = match[1];
     // 三位简写展开成六位。

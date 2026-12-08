@@ -132,9 +132,10 @@ export const GRID_SIZE = 40;
  */
 export const ZOOM_WHEEL_STEP = 50;
 /**
- * 整理积木后的垂直间距：Blockly 核心渲染常量 `MIN_BLOCK_HEIGHT`。
+ * 整理积木后的垂直间距：上游 zelos `MIN_BLOCK_HEIGHT` = 12 × `GRID_UNIT` = 48 （`core/workspace_svg.ts` 的
+ * `cleanUp()` 用它作为相邻顶层脚本的顶边间距）。
  */
-export const CLEANUP_GAP = 24;
+export const CLEANUP_GAP = 48;
 /**
  * 复制落点相对原件的偏移：Blockly 粘贴防重叠位移（snapRadius, snapRadius*2）。
  */
@@ -168,6 +169,32 @@ export const PALETTE_DRAG_RADIUS = 4;
 export function nextZoom(scale: number, amount: number): number {
     const raw = scale * Math.pow(ZOOM_SPEED, amount);
     return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, raw));
+}
+
+/**
+ * 吸附目标：连接点所属积木与落点类型。
+ */
+export interface ConnectorTarget {
+    /**
+     * 目标连接点所属积木。
+     */
+    readonly blockId: string;
+    /**
+     * 落点类型：`next` 追加到堆叠、`substack` 放进 C 形嘴部、`before` 插到目标之前。
+     */
+    readonly role: 'next' | 'substack' | 'before';
+    /**
+     * 落点 X（工作区坐标）。
+     */
+    readonly x: number;
+    /**
+     * 落点 Y（工作区坐标）。
+     */
+    readonly y: number;
+    /**
+     * 落点处要显示的剪影宽（工作区单位）。
+     */
+    readonly width: number;
 }
 
 /**

@@ -141,7 +141,8 @@
 
 .asset-selector__details {
     margin-top: 0.125rem;
-    font-size: 0.5rem;
+    /* FB-6：次要标注字号下限 0.625rem（10px），0.5rem = 8px 越界。 */
+    font-size: 0.625rem;
 }
 
 /* 删除角标（master delete-button：右上 -.625rem 偏移）。 */

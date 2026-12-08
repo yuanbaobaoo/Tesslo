@@ -8,7 +8,7 @@
     position: relative;
     height: min(60vh, 40rem);
     border-radius: var(--t-radius-lg);
-    background-color: var(--t-ui-tertiary);
+    background-color: var(--t-workspace-bg);
     background-image: radial-gradient(var(--t-ui-black-transparent-10) 1px, transparent 1px);
     /* 点阵间距：内在 40 × 默认缩放 0.675 ≈ 27px（真机 ≈26.6px）；
        运行时由组件按缩放级别覆盖。 */
@@ -33,9 +33,12 @@
     position: relative;
 }
 
+/* 工作区 SVG 会被 focusWorkspace() 聚焦（舞台按键转发要求焦点停在 SVG 上），
+   浏览器默认焦点轮廓会在内容盒外画一圈黑框；画布不需要焦点环，去掉。 */
 .block-canvas svg {
     display: block;
     cursor: grab;
+    outline: none;
 }
 
 /* 块文字字重 500（css.ts .blocklyText font-weight: 500）。 */
@@ -43,6 +46,14 @@
     font-family: var(--t-font-family);
     font-weight: 500;
     user-select: none;
+}
+
+/* 调色板里的积木预览：字重同样是 500（master 的 .blocklyText 规则覆盖飞轮
+   预览里的积木文字，正式版调色板里的积木文字与工作区同为 500）。
+   预览按钮本身的 700 不该被 svg 内文字继承——否则预览比工作区粗，
+   也会与按 500 度量出来的块宽对不上。 */
+.block-preview text {
+    font-weight: 500;
 }
 
 /* —— 积木画布状态 —— */

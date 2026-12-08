@@ -3,6 +3,7 @@
 //! 状态挂在目标上、惰性初始化（第一次用画笔积木才创建），与官方的
 //! `_getPenState` 一致。真正的落笔轨迹由渲染器画，核心只维护状态。
 
+use super::color;
 use crate::engine::model::target::{PenState, Target};
 use crate::engine::primitives::{Args, Flags, PenCommand, PenCommandKind};
 use crate::engine::value::Value;
@@ -163,7 +164,7 @@ pub fn change_pen_size(args: &Args, target: &mut Target, flags: &mut Flags) -> V
 pub fn set_pen_color_to_color(args: &Args, target: &mut Target, flags: &mut Flags) -> Value {
     if flags.pen_enabled {
         let text = args.get("COLOR").to_string_value();
-        if let Some((r, g, b)) = parse_rgb(&text) {
+        if let Some((r, g, b)) = color::parse_color_rgb(&text) {
             let (hue, saturation, brightness) = rgb_to_hsv(r, g, b);
             let state = pen_state(target);
             state.color = hue * 100.0;
@@ -175,36 +176,6 @@ pub fn set_pen_color_to_color(args: &Args, target: &mut Target, flags: &mut Flag
         }
     }
     Value::Num(0.0)
-}
-
-/// 解析 `#rrggbb` / `0xRRGGBB` / 十进制整数颜色。
-fn parse_rgb(text: &str) -> Option<(f64, f64, f64)> {
-    let trimmed = text.trim();
-    let hex = trimmed
-        .strip_prefix('#')
-        .or_else(|| trimmed.strip_prefix("0x"))
-        .or_else(|| trimmed.strip_prefix("0X"));
-    if let Some(hex) = hex {
-        if hex.len() == 6 && hex.chars().all(|c| c.is_ascii_hexdigit()) {
-            let value = u32::from_str_radix(hex, 16).ok()?;
-            return Some((
-                (value >> 16) as f64,
-                ((value >> 8) & 0xff) as f64,
-                (value & 0xff) as f64,
-            ));
-        }
-        return None;
-    }
-    let value: f64 = trimmed.parse().ok()?;
-    if !value.is_finite() || value < 0.0 {
-        return None;
-    }
-    let value = value as u32;
-    Some((
-        (value >> 16) as f64,
-        ((value >> 8) & 0xff) as f64,
-        (value & 0xff) as f64,
-    ))
 }
 
 /// RGB（0..255）→ HSV（h 0..1，s 0..1，v 0..1）。

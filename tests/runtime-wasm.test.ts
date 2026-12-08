@@ -407,7 +407,7 @@ test('wasm 通路：说…秒气泡写进帧（sb3 TEXT 与编辑器 MESSAGE 两
     }
 });
 
-test('wasm 通路：重复执行是开放 C 形（无底栏），重复执行 10 次仍有底栏', async () => {
+test('wasm 通路：重复执行与重复执行 10 次都有底栏，重复执行无底部凸榫无尾部连接点', async () => {
     const makeProject = (opcode: string): string =>
         JSON.stringify({
             targets: [
@@ -458,11 +458,10 @@ test('wasm 通路：重复执行是开放 C 形（无底栏），重复执行 10
             ]
         });
     const session = await CoreSession.create(readFileSync(wasmPath));
-    const FOOTER_HEIGHT = 16; // C_FOOTER（packages/blocks）
-    const BEAM_WIDTH = 16; // BEAM_WIDTH（packages/blocks）
-    for (const [opcode, hasFooter] of [
-        ['control_forever', false],
-        ['control_repeat', true]
+    const BEAM_WIDTH = 16; // 内腔左竖梁宽（上游 zelos `BEAM_WIDTH`）
+    for (const [opcode, shape] of [
+        ['control_forever', 'c-end'],
+        ['control_repeat', 'c']
     ] as const) {
         const spriteBlocks: unknown = (
             JSON.parse(makeProject(opcode)) as {
@@ -470,35 +469,58 @@ test('wasm 通路：重复执行是开放 C 形（无底栏），重复执行 10
             }
         ).targets[1]?.blocks;
         const elements = session.layoutBlocks(JSON.stringify(spriteBlocks));
-        const footers = elements.filter(
-            element =>
-                element.kind === 'block' &&
-                element.h === FOOTER_HEIGHT &&
-                element.blockId === 'loop'
+        const loop = elements.find(
+            element => element.kind === 'block' && element.blockId === 'loop'
         );
+        assert.ok(loop, `${opcode} 的积木本体缺失`);
+        // 轮廓形状：重复执行是 c-end（上游 `shape_end`：有底栏、无底部凸榫），
+        // 重复执行 10 次是 c（有底栏、有底部凸榫）。
+        assert.equal(loop.shape, shape, `${opcode} 的轮廓形状`);
+        assert.equal(loop.cavities.length, 1, 'C 形块应有一个内腔');
+        // 开放 C 形（Rust `Shape::COpen`）当前无使用者，不应有竖梁收尾元素。
         assert.equal(
-            footers.length > 0,
-            hasFooter,
-            `${opcode} 的底栏应为 ${hasFooter ? '有' : '无'}`
+            elements.find(element => element.kind === 'c-open-foot'),
+            undefined,
+            `${opcode} 不应有开放 C 形竖梁收尾元素`
         );
-        const beam = elements.find(element => element.kind === 'c-open-foot');
+        // 底栏：内腔下沿到块底之间的全宽横条；尾部图片字段落在底栏内的一条
+        // 哑输入行上（不占满整条底栏）。
+        const cavity = loop.cavities[0];
+        assert.ok(cavity, `${opcode} 的内腔缺失`);
+        assert.equal(loop.h - (cavity.y + cavity.h), 32, '底栏厚应为 32');
+        const tailImage = elements.find(
+            element => element.kind === 'image-field' && element.blockId === 'loop'
+        );
+        assert.ok(tailImage, `${opcode} 的尾部图标缺失`);
+        assert.equal(tailImage.text, 'repeat', '尾部图标应是 repeat');
+        // 上游几何：图片字段上报的字段高 = 图像高 + `FieldImage.Y_PADDING`(=1)，
+        // 绘制时图像顶 = 行中线 − 字段高 / 2（上游
+        // `core/renderers/common/drawer.ts`），输入行的行中线 =
+        // `row.yPos + row.height / 2`。尾部图片所在的哑输入行是「非首行 +
+        // 行内只有单个 FieldImage」⇒ 上游 zelos `finalizeVerticalAlignment_()`
+        // 把上下间隔行各收紧 `SMALL_PADDING`(=4)、行高收紧 `MEDIUM_PADDING`(=8)：
+        // 行顶 = 腔底沿 + 4、行高 = 哑输入下限 32 − 8 = 24 ⇒ 行中线 = 腔底沿 + 16。
+        // 于是图像顶 = 腔底沿 + 16 − 12.5 = 腔底沿 + 3.5、图像底 = 块底沿 − 4.5。
+        assert.equal(tailImage.y, cavity.y + cavity.h + 3.5, '尾部图标顶离底栏上沿 3.5 内在');
+        assert.equal(tailImage.y + tailImage.h, loop.h - 4.5, '尾部图标底离块底 4.5 内在');
+        // 尾部连接点：重复执行没有（上游 `setPreviousStatement(true, null)` 不设 next），
+        // 重复执行 10 次有。
+        const tail = elements.find(
+            element => element.kind === 'next-connector' && element.blockId === 'loop'
+        );
         if (opcode === 'control_forever') {
-            assert.ok(beam, '重复执行应有竖梁收尾元素');
-            assert.equal(beam.w, BEAM_WIDTH, '竖梁收尾宽度应等于竖梁宽');
-            assert.equal(beam.y, 50, '竖梁收尾应从头部底下开始');
-            assert.ok(
-                !elements.some(
-                    element => element.kind === 'next-connector' && element.blockId === 'loop'
-                ),
-                '重复执行底部不应有连接点'
-            );
+            assert.equal(tail, undefined, '重复执行底部不应有连接点');
         } else {
-            assert.equal(beam, undefined, '重复执行 10 次不应有竖梁收尾元素');
+            assert.ok(tail, '重复执行 10 次底部应有连接点');
+            assert.equal(tail.y, loop.h, '尾部连接点应贴在块底');
         }
         // 两种 C 形块的循环体子块定位一致。
-        const body = elements.find(element => element.kind === 'block' && element.y === 50);
+        const body = elements.find(
+            element => element.kind === 'block' && element.blockId === 'move'
+        );
         assert.ok(body, '循环体子块缺失');
         assert.equal(body.x, BEAM_WIDTH, '循环体子块应缩进竖梁宽');
+        assert.equal(body.y, 48, '循环体子块应从头部底下开始');
     }
 });
 
@@ -1628,9 +1650,13 @@ test('帧 v12 图章：pen_stamp 产出一条 stamp 画笔命令，pen_clear 清
 
 test('wasm 通路：音乐/画笔积木显示列表带左侧图标，核心积木不带', async () => {
     // 与 master 一致：music_* / pen_* 每个积木（含隐藏 midi 变体）带 blockIconURI，
-    // 运动等核心积木不带；带图标块的文本从图标区（40 图标 + 1 分隔线 + 13 间距）之后开始。
-    const ICON_RESERVED = 54; // ICON_RESERVED（packages/blocks）
-    const PADDING = 12; // PADDING（packages/blocks）
+    // 运动等核心积木不带；带图标块的文本从图标区（图标 40 + 间距 8 + 分隔线 1 + 间距 8）之后开始。
+    // 图标区宽度：Rust `ICON_SIZE`（40）+ `ELEMENT_GAP`（8）+ `ICON_SEPARATOR`（1）+ `ELEMENT_GAP`（8）。
+    const ICON_RESERVED = 40 + 8 + 1 + 8;
+    // 堆叠块行首 / 行尾留白：上游 zelos `MEDIUM_PADDING`（Rust `STACK_ROW_PADDING`）。
+    const STACK_ROW_PADDING = 8;
+    // 行内相邻元素的间距：上游 zelos `MEDIUM_PADDING`（Rust `ELEMENT_GAP`）。
+    const ELEMENT_GAP = 8;
     const spriteBlocks = {
         drum: {
             opcode: 'music_playDrumForBeats',
@@ -1705,15 +1731,22 @@ test('wasm 通路：音乐/画笔积木显示列表带左侧图标，核心积�
         elements.filter(element => element.kind !== 'block').every(element => element.icon === ''),
         '只有积木本体带图标'
     );
-    // 带图标块的槽位从图标区之后开始：休止块同构的击打块槽位在
-    // PADDING + 图标区 + 「击打 」文本宽之后。
-    const slot = elements.find(element => element.kind === 'slot' && element.blockId === 'drum');
-    assert.ok(slot, '击打块槽位缺失');
+    // 文本宽估算：ASCII 按 0.56 × 16、CJK 按 1.0 × 16（与 Rust 的退回口径一致）。
     const textWidth = (text: string): number =>
         [...text].reduce((sum, ch) => sum + (/[\x20-\x7e]/.test(ch) ? 0.56 : 1) * 16, 0);
+    // 带图标块：文案从图标区之后开始。
+    const label = elements.find(
+        element => element.kind === 'text' && element.blockId === 'drum' && element.text === '击打'
+    );
+    assert.ok(label, '击打块文案缺失');
+    assert.equal(label.x, STACK_ROW_PADDING + ICON_RESERVED, '带图标块的文案应从图标区之后开始');
+    // 带图标块的槽位在文案之后：行首留白 + 图标区 + 文案宽 + 行内间距
+    // （同 Rust 用例 `icon_blocks_reserve_icon_room_before_text`）。
+    const slot = elements.find(element => element.kind === 'slot' && element.blockId === 'drum');
+    assert.ok(slot, '击打块槽位缺失');
     assert.equal(
         slot.x,
-        PADDING + ICON_RESERVED + textWidth('击打 '),
+        STACK_ROW_PADDING + ICON_RESERVED + textWidth('击打') + ELEMENT_GAP,
         '带图标块的槽位应从图标区之后开始'
     );
 });
@@ -1780,4 +1813,120 @@ test('wasm 通路：宿主注入麦克风响度后「响度」积木读到该读
     session.tick(0);
     const stage = session.frame().targets.find(target => target.id === 'stage');
     assert.equal(stage?.variables['g1'], '77', '响度积木应读到宿主注入的读数');
+});
+
+test('wasm 通路：显示列表几何按上游 zelos 行结构（1:1 口径）', async () => {
+    // 逐项钉住本波次敲定的几何口径（数值来源见 docs/architecture.md 的积木高度小节）：
+    // 堆叠块 48 = 顶行 8 + 间隔 0 + 输入行 32 + 间隔 4 + 底行 4；
+    // 报告器/布尔 4 + 32 + 4 = 40；C 形 头臂 48 + 空腔 24 + 可见底栏 32 = 104；
+    // 有子块时内腔 = 子块链高 − 8；帽块相对堆叠块 +16.5；
+    // 有 statement input 的块路径宽 ≥ 160、内腔宽 = 块宽 − 竖梁 16。
+    const spriteBlocks = {
+        move: {
+            opcode: 'motion_movesteps',
+            next: null,
+            parent: null,
+            topLevel: true,
+            x: 0,
+            y: 0,
+            inputs: {STEPS: [1, [4, '10']]},
+            fields: {}
+        },
+        add: {
+            opcode: 'operator_add',
+            next: null,
+            parent: null,
+            topLevel: true,
+            x: 0,
+            y: 100,
+            inputs: {},
+            fields: {}
+        },
+        gt: {
+            opcode: 'operator_gt',
+            next: null,
+            parent: null,
+            topLevel: true,
+            x: 0,
+            y: 200,
+            inputs: {},
+            fields: {}
+        },
+        gtNested: {
+            opcode: 'operator_gt',
+            next: null,
+            parent: null,
+            topLevel: true,
+            x: 0,
+            y: 300,
+            inputs: {OPERAND1: [3, 'add']},
+            fields: {}
+        },
+        hat: {
+            opcode: 'event_whenflagclicked',
+            next: null,
+            parent: null,
+            topLevel: true,
+            x: 0,
+            y: 400,
+            inputs: {},
+            fields: {}
+        },
+        repeat: {
+            opcode: 'control_repeat',
+            next: null,
+            parent: null,
+            topLevel: true,
+            x: 0,
+            y: 500,
+            inputs: {TIMES: [1, [4, '10']], SUBSTACK: [2, 'child']},
+            fields: {}
+        },
+        child: {
+            opcode: 'motion_movesteps',
+            next: null,
+            parent: 'repeat',
+            inputs: {STEPS: [1, [4, '5']]},
+            fields: {}
+        },
+        ifBlock: {
+            opcode: 'control_if',
+            next: null,
+            parent: null,
+            topLevel: true,
+            x: 0,
+            y: 700,
+            inputs: {CONDITION: [1, [2, '']]},
+            fields: {}
+        }
+    };
+    const session = await CoreSession.create(readFileSync(wasmPath));
+    const elements = session.layoutBlocks(JSON.stringify(spriteBlocks));
+    const bodyOf = (id: string) => {
+        const element = elements.find(item => item.kind === 'block' && item.blockId === id);
+        assert.ok(element, id + ' 的积木本体缺失');
+        return element;
+    };
+    // 堆叠块 48（底部凸舌 8 不计入块体高）。
+    assert.equal(bodyOf('move').h, 48, '堆叠块块体高应为 48');
+    // 报告器 / 布尔块 40。
+    assert.equal(bodyOf('add').h, 40, '报告器块高应为 40');
+    assert.equal(bodyOf('gt').h, 40, '布尔块块高应为 40');
+    // 布尔块里嵌一个 40 高的报告器：输入行 = 子积木总高 → 整块 48。
+    assert.equal(bodyOf('gtNested').h, 48, '内嵌报告器的布尔块块高应为 48');
+    // 帽块 = 堆叠块 + 16.5 = 64.5。
+    assert.equal(bodyOf('hat').h, 64.5, '帽块块体高应为 64.5');
+    // C 形块：头臂 48 + 内腔（子块链高 48 − 8 = 40）+ 可见底栏 32 = 120。
+    const repeat = bodyOf('repeat');
+    assert.equal(repeat.h, 120, '有子块的 C 形块块体高应为 120');
+    assert.equal(repeat.cavities.length, 1, 'C 形块应有一个内腔');
+    assert.equal(repeat.cavities[0].y - repeat.y, 48, '内腔顶在头臂之下');
+    assert.equal(repeat.cavities[0].h, 40, '内腔高应为子块链高减 8');
+    assert.equal(repeat.cavities[0].x - repeat.x, 16, '内腔左缘是竖梁右侧');
+    assert.ok(repeat.w >= 160, 'C 形块路径宽应不小于 160');
+    assert.equal(repeat.cavities[0].w, repeat.w - 16, '内腔宽 = 块宽 − 竖梁');
+    assert.ok(repeat.cavities[0].w >= 144, '内腔宽应不小于 144');
+    // 内容窄的 C 形块（「如果…那么」）走 160 的宽度下限。
+    const ifBlock = bodyOf('ifBlock');
+    assert.equal(ifBlock.w, 160, '「如果…那么」块宽应为 160');
 });

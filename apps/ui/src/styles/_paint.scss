@@ -73,8 +73,11 @@
     border-bottom: 1px dashed var(--t-ui-pane-border);
 }
 
+/* 窄窗口放不下时整组换行（不压扁标签）：标签 nowrap + 子项不收缩，
+   换行后每个标签仍完整可读，不出现逐字竖排。 */
 .paint-header-row {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.75rem;
     align-items: center;
     min-height: 2.25rem;
@@ -85,20 +88,29 @@
 }
 
 .paint-header__label {
+    flex: none;
     color: var(--t-text-primary);
     font-size: var(--t-font-size-sm);
     font-weight: 700;
+    white-space: nowrap;
 }
 
 .paint-header__group {
     display: flex;
+    flex: none;
     gap: 0.375rem;
     align-items: center;
     padding-right: 0.5rem;
     border-right: 1px dashed var(--t-ui-pane-border);
 }
 
+/* 头部里的额外按钮组（组合/拆散、前移/后移）：整组不收缩，放不下就换行。 */
+.paint-header__extras {
+    flex: none;
+}
+
 .paint-name-input {
+    flex: none;
     width: 8rem;
     height: 1.75rem;
     padding: 0 0.375rem;
@@ -118,6 +130,7 @@
 /* 撤销/重做：官方 fixed-tools 的连排按钮组 */
 .paint-button-group {
     display: flex;
+    flex: none;
     align-items: center;
 }
 
@@ -295,6 +308,7 @@
 .paint-more-dropdown {
     position: relative;
     display: flex;
+    flex: none;
     align-items: center;
 }
 
@@ -303,6 +317,7 @@
    窄屏收进「更多」。两套 DOM 常驻，仅由本媒体查询切换显隐。 */
 .paint-layer-order {
     display: flex;
+    flex: none;
     gap: 0.25rem;
     align-items: center;
 }
@@ -357,6 +372,7 @@
 /* 选择工具的图标+文字按钮（官方 labeled-icon-button） */
 .paint-labeled-button {
     display: inline-flex;
+    flex: none;
     flex-direction: column;
     gap: 0.125rem;
     align-items: center;
@@ -385,6 +401,11 @@
     width: 1.25rem;
     height: 1.25rem;
     object-fit: contain;
+}
+
+/* 图标下的文字不换行（窄窗口靠整组换行，不靠逐字竖排）。 */
+.paint-labeled-button span {
+    white-space: nowrap;
 }
 
 /* —— 颜色面板（官方 color-picker 位图分支：HSV 三滑杆 + 透明/吸管） —— */
@@ -607,13 +628,14 @@
 
 /* —— top-align-row：工具条（mode-selector）+ 画布区（controls-container） —— */
 
+/* min-width 不超过容器宽度：窄窗口下画布区跟着收窄，不再把画布顶出视口。 */
 .paint-top-align-row {
     display: flex;
     flex: 1;
     flex-direction: row;
     min-height: 0;
     padding-top: 1.25rem;
-    min-width: 524px;
+    min-width: min(524px, 100%);
 }
 
 .paint-mode-selector {

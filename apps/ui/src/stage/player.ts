@@ -769,17 +769,19 @@ export class Player {
      *
      * @param blocksJson - 目标 JSON 里的 `blocks` 对象。
      * @param locale - 文案语言；缺省 zh-cn（既有调用点保持原行为）。
+     * @param metrics - 文本实测宽度表（文本 → advance 宽）；缺省则按字形估算。
      * @returns 显示元素；核心未加载时为空。
      */
     public layoutBlocks(
         blocksJson: string,
-        locale: Locale = DEFAULT_LOCALE
+        locale: Locale = DEFAULT_LOCALE,
+        metrics?: Readonly<Record<string, number>>
     ): readonly BlockElement[] {
         if (this.session === null) {
             return [];
         }
         try {
-            return this.session.layoutBlocks(blocksJson, locale);
+            return this.session.layoutBlocks(blocksJson, locale, metrics);
         } catch {
             return [];
         }

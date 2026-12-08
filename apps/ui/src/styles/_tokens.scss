@@ -102,34 +102,37 @@ $z-toast: 1100;
     --t-block-pen: #0fbd8c;
     /* 音乐扩展：与画笔同为官方扩展绿（core spec.rs 的 MUSIC_COLOR 同源） */
     --t-block-music: #0fbd8c;
-    /* —— 积木 secondary/quaternary 成组色（master
-       settings/color-mode/default 的 blockColors）：描边与图标分隔线用
-       secondary、菜单槽/选中态用 quaternary；tertiary 与 quaternary 同值
-       且无独立消费点，不设令牌；音乐扩展沿用画笔令牌。 —— */
+    /* —— 积木 secondary/tertiary 成组色（master
+       settings/color-mode/default 的 blockColors）：扩展块图标分隔线用
+       secondary，块体描边、菜单胶囊底与字段型下拉描边用 tertiary；音乐扩展
+       沿用画笔令牌。 —— */
     --t-block-motion-secondary: #4280d7;
-    --t-block-motion-quaternary: #3373cc;
+    --t-block-motion-tertiary: #3373cc;
     --t-block-looks-secondary: #855cd6;
-    --t-block-looks-quaternary: #774dcb;
+    --t-block-looks-tertiary: #774dcb;
     --t-block-sound-secondary: #c94fc9;
-    --t-block-sound-quaternary: #bd42bd;
+    --t-block-sound-tertiary: #bd42bd;
     --t-block-events-secondary: #e6ac00;
-    --t-block-events-quaternary: #cc9900;
+    --t-block-events-tertiary: #cc9900;
     --t-block-control-secondary: #ec9c13;
-    --t-block-control-quaternary: #cf8b17;
+    --t-block-control-tertiary: #cf8b17;
     --t-block-sensing-secondary: #47a8d1;
-    --t-block-sensing-quaternary: #2e8eb8;
+    --t-block-sensing-tertiary: #2e8eb8;
     --t-block-operators-secondary: #46b946;
-    --t-block-operators-quaternary: #389438;
+    --t-block-operators-tertiary: #389438;
     --t-block-variables-secondary: #ff8000;
-    --t-block-variables-quaternary: #db6e00;
+    --t-block-variables-tertiary: #db6e00;
     --t-block-procedures-secondary: #ff4d6a;
-    --t-block-procedures-quaternary: #ff3355;
+    --t-block-procedures-tertiary: #ff3355;
     --t-block-pen-secondary: #0da57a;
-    --t-block-pen-quaternary: #0b8e69;
+    --t-block-pen-tertiary: #0b8e69;
     /* —— 积木槽位/交互态（scratch-blocks colours.ts + 真机实测） —— */
-    /* 数字/文本槽白底与深字（真机 (248,248,248) / textFieldText #575E75） */
-    --t-block-slot-bg: #fcfcfc;
+    /* 数字/文本槽白底与深字（真机实测槽内白区 #ffffff / textFieldText #575E75） */
+    --t-block-slot-bg: #ffffff;
     --t-block-slot-text: #575e75;
+    /* 工作区画布底色（master color-mode/default 的 workspace #F9F9F9，
+       真机实测 #f9f9f9）；点阵仍由 .block-canvas 的 radial-gradient 绘制。 */
+    --t-workspace-bg: #f9f9f9;
     /* 积木文字色（默认白字；高对比换黑字） */
     --t-block-text: #ffffff;
     /* 菜单槽文字与 ▾ 箭头：coloured 下拉默认白字（scratch_field_dropdown），
@@ -227,7 +230,9 @@ $z-toast: 1100;
     --t-library-hover-lift: -3px;
     --t-library-sheet-overlay: rgba(20, 30, 45, 0.35);
     --t-library-sheet-max-width: 28rem;
-    --t-library-menu-width: 13rem;
+    /* 作品卡「更多」下拉宽度：master launcher.css 的 .tesslo-card-menu.is-dropdown
+       为 width: 12.5rem（200px），与 FB-13 的下拉宽度判据同值。 */
+    --t-library-menu-width: 12.5rem;
 
     /* 播放器页深色底 */
     --t-player-bg: #12121a;
@@ -344,40 +349,40 @@ $z-toast: 1100;
    菜单悬停底、监视器数值底/文字与 blocks-media 图标变体。 */
 [data-theme='high-contrast'] {
     /* 高对比积木色盘：master settings/color-mode/high-contrast 的独立浅色盘
-       （primary 浅、secondary 更浅、quaternary 最浅底；master 的 tertiary
-       深色无消费点，不设令牌）；积木文字同主题换黑字
+       （primary 浅、secondary 更浅；tertiary 是深色档，与默认盘同值，作块描边
+       环；quaternary 最浅，仅作背景层）。积木文字同主题换黑字
        （css.ts HC .blocklyText fill #000）。默认主题仍使用 _tokens.scss
        顶部的官方色值。 */
     --t-block-motion: #80b5ff;
     --t-block-motion-secondary: #b3d2ff;
-    --t-block-motion-quaternary: #cce1ff;
+    --t-block-motion-tertiary: #3373cc;
     --t-block-looks: #ccb3ff;
     --t-block-looks-secondary: #ddccff;
-    --t-block-looks-quaternary: #eee5ff;
+    --t-block-looks-tertiary: #774dcb;
     --t-block-sound: #e19de1;
     --t-block-sound-secondary: #ffb3ff;
-    --t-block-sound-quaternary: #ffccff;
+    --t-block-sound-tertiary: #bd42bd;
     --t-block-events: #ffd966;
     --t-block-events-secondary: #ffecb3;
-    --t-block-events-quaternary: #fff2cc;
+    --t-block-events-tertiary: #cc9900;
     --t-block-control: #ffbe4c;
     --t-block-control-secondary: #ffda99;
-    --t-block-control-quaternary: #ffe3b3;
+    --t-block-control-tertiary: #cf8b17;
     --t-block-sensing: #85c4e0;
     --t-block-sensing-secondary: #aed8ea;
-    --t-block-sensing-quaternary: #c2e2f0;
+    --t-block-sensing-tertiary: #2e8eb8;
     --t-block-operators: #7ece7e;
     --t-block-operators-secondary: #b5e3b5;
-    --t-block-operators-quaternary: #daf1da;
+    --t-block-operators-tertiary: #389438;
     --t-block-variables: #ffa54c;
     --t-block-variables-secondary: #ffcc99;
-    --t-block-variables-quaternary: #ffe5cc;
+    --t-block-variables-tertiary: #db6e00;
     --t-block-procedures: #ff99aa;
     --t-block-procedures-secondary: #ffccd5;
-    --t-block-procedures-quaternary: #ffe5ea;
+    --t-block-procedures-tertiary: #ff3355;
     --t-block-pen: #13ecaf;
     --t-block-pen-secondary: #75f0cd;
-    --t-block-pen-quaternary: #a3f5de;
+    --t-block-pen-tertiary: #0b8e69;
     --t-block-music: #13ecaf;
     /* HC 主题的积木文字与槽位文字：text / textFieldText / blocklyDropdownText
        换黑（css.ts HC .blocklyText 与 .blocklyEditableField .blocklyDropdownText

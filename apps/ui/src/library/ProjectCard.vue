@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, onBeforeUnmount, onMounted, ref} from 'vue';
+import {computed, onBeforeUnmount, onMounted, ref, type CSSProperties} from 'vue';
 
 import type {DesktopGitInfo, DesktopProjectSummary} from '@/platform';
 import {useI18n, type MessageKey} from '@/i18n';
@@ -20,6 +20,29 @@ interface CardMenuItem {
     readonly labelKey: MessageKey;
     readonly icon: LibraryIconName;
     readonly danger?: boolean;
+}
+
+// 桌面下拉的宽度：master project-card-menu.tsx 的 DROPDOWN_WIDTH。
+const DROPDOWN_WIDTH = 200;
+// 桌面下拉的高度估算：master DROPDOWN_HEIGHT（4 个条目 × 48px + 内衬）。
+const DROPDOWN_HEIGHT = 224;
+// 下拉与视口边缘的最小间距：master 内为字面量 8。
+const VIEWPORT_MARGIN = 8;
+// 下拉与锚点按钮之间的间隙：master 内为字面量 6。
+const ANCHOR_GAP = 6;
+
+/**
+ * 桌面下拉的视口坐标（左上角）。
+ */
+interface DropdownPosition {
+    /**
+     * 距视口左边缘的距离（px）。
+     */
+    readonly left: number;
+    /**
+     * 距视口上边缘的距离（px）。
+     */
+    readonly top: number;
 }
 
 // 当前语言与翻译函数。
@@ -47,6 +70,19 @@ const emit = defineEmits<{
 const activeMenu = ref<CardMenuKind | null>(null);
 // 是否使用触屏底部面板。
 const sheet = ref(false);
+// 「更多」按钮元素：桌面下拉按它定位。
+const moreAnchorRef = ref<HTMLButtonElement | null>(null);
+// 桌面下拉的视口坐标；null 表示未打开。
+const dropdownPosition = ref<DropdownPosition | null>(null);
+// 桌面下拉的定位样式：坐标由脚本算好后绑定，模板内不写带单位的字面量。
+const dropdownStyle = computed<CSSProperties>(() => {
+    const position = dropdownPosition.value;
+    if (position === null) {
+        return {};
+    }
+    return {left: `${position.left}px`, top: `${position.top}px`};
+});
+
 // 无缩略图时的封面首字。
 const coverLetter = computed(() => Array.from(props.item.name.trim())[0] ?? 'T');
 // 「更多」菜单四项，收藏文案随状态切换。
@@ -105,6 +141,30 @@ function isCoarsePointer(): boolean {
 }
 
 /**
+ * 算桌面下拉的视口坐标：贴锚点右下，放不下就翻到上方，并夹在视口内。
+ *
+ * 几何逐项对齐 master project-card-menu.tsx（宽 200 / 高 224 / 视口边距 8 / 锚点间隙 6），翻到上方时同样保留 8px 视口边距。
+ *
+ * @param anchor - 「更多」按钮元素。
+ * @returns 视口坐标；锚点缺失时返回 null。
+ */
+function resolveDropdownPosition(anchor: HTMLElement | null): DropdownPosition | null {
+    if (anchor === null) {
+        return null;
+    }
+    const rect = anchor.getBoundingClientRect();
+    const left = Math.min(
+        Math.max(VIEWPORT_MARGIN, rect.right - DROPDOWN_WIDTH),
+        window.innerWidth - DROPDOWN_WIDTH - VIEWPORT_MARGIN
+    );
+    const fitsBelow = rect.bottom + DROPDOWN_HEIGHT + VIEWPORT_MARGIN <= window.innerHeight;
+    const top = fitsBelow
+        ? rect.bottom + ANCHOR_GAP
+        : Math.max(VIEWPORT_MARGIN, rect.top - DROPDOWN_HEIGHT - ANCHOR_GAP);
+    return {left, top};
+}
+
+/**
  * 打开或切换卡片菜单。
  *
  * @param kind - 菜单类型。
@@ -113,6 +173,9 @@ function openMenu(kind: CardMenuKind): void {
     const next = activeMenu.value === kind ? null : kind;
     activeMenu.value = next;
     sheet.value = next !== null && isCoarsePointer();
+    // 桌面下拉按锚点定位；触屏面板与收起状态不需要坐标。
+    dropdownPosition.value =
+        next === null || sheet.value ? null : resolveDropdownPosition(moreAnchorRef.value);
 }
 
 /**
@@ -121,6 +184,7 @@ function openMenu(kind: CardMenuKind): void {
 function closeMenu(): void {
     activeMenu.value = null;
     sheet.value = false;
+    dropdownPosition.value = null;
 }
 
 /**
@@ -163,12 +227,25 @@ function handleKeydown(event: KeyboardEvent): void {
     }
 }
 
+/**
+ * 视口滚动或缩放时关闭桌面下拉：锚点位置随之失效，留在原处会错位 （master project-card-menu.tsx 同款，触屏面板不受影响）。
+ */
+function handleViewportChange(): void {
+    if (activeMenu.value !== null && !sheet.value) {
+        closeMenu();
+    }
+}
+
 onMounted(() => {
     document.addEventListener('keydown', handleKeydown);
+    window.addEventListener('resize', handleViewportChange);
+    window.addEventListener('scroll', handleViewportChange, true);
 });
 
 onBeforeUnmount(() => {
     document.removeEventListener('keydown', handleKeydown);
+    window.removeEventListener('resize', handleViewportChange);
+    window.removeEventListener('scroll', handleViewportChange, true);
 });
 </script>
 
@@ -222,36 +299,43 @@ onBeforeUnmount(() => {
                 <LibraryIcon name="export" />
                 <span>{{ t('library.card.export') }}</span>
             </button>
-            <button type="button" class="project-card__tool" @click="openMenu('more')">
+            <button
+                ref="moreAnchorRef"
+                type="button"
+                class="project-card__tool"
+                @click="openMenu('more')"
+            >
                 <LibraryIcon name="more" />
                 <span>{{ t('library.card.more') }}</span>
             </button>
         </div>
 
-        <div
-            v-if="activeMenu !== null && !sheet"
-            class="project-card__menu-backdrop"
-            @click="closeMenu"
-        />
-        <div
-            v-if="activeMenu !== null && !sheet"
-            class="menu project-card__menu"
-            role="menu"
-            @click.stop
-        >
-            <button
-                v-for="entry in activeItems"
-                :key="entry.id"
-                type="button"
-                class="menu__item"
-                :class="{'menu__item--danger': entry.danger}"
-                role="menuitem"
-                @click="handleMenuAction(entry.id)"
+        <Teleport to="body">
+            <div
+                v-if="activeMenu !== null && !sheet"
+                class="project-card__menu-backdrop"
+                @click="closeMenu"
+            />
+            <div
+                v-if="activeMenu !== null && !sheet && dropdownPosition !== null"
+                class="menu project-card__menu"
+                role="menu"
+                :style="dropdownStyle"
             >
-                <LibraryIcon class="project-card__menu-icon" :name="entry.icon" />
-                <span>{{ t(entry.labelKey) }}</span>
-            </button>
-        </div>
+                <button
+                    v-for="entry in activeItems"
+                    :key="entry.id"
+                    type="button"
+                    class="menu__item"
+                    :class="{'menu__item--danger': entry.danger}"
+                    role="menuitem"
+                    @click="handleMenuAction(entry.id)"
+                >
+                    <LibraryIcon class="project-card__menu-icon" :name="entry.icon" />
+                    <span>{{ t(entry.labelKey) }}</span>
+                </button>
+            </div>
+        </Teleport>
 
         <Teleport to="body">
             <Transition name="project-sheet">

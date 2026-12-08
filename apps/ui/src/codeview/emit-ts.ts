@@ -10,6 +10,9 @@
 //   `| @ + /`，用 encodeURIComponent 编码），锚点行内跟随行内提示；
 // - 未支持的积木不静默丢弃：语句位打 `// TODO 未支持的积木：<opcode>`，
 //   表达式位打 `/* TODO 未支持的积木：<opcode> */ 0`。
+// - 顶层但没接事件帽子的独立积木堆也发射（每堆包一个不被调用的 async 函数）：
+//   运行时不执行这类堆，但代码视图必须显示，否则工作区摆着积木、代码面板却说
+//   「没有积木脚本」。
 //
 // 生成物从不执行；Rust VM 是唯一执行器。
 
@@ -161,6 +164,7 @@ export function emitTargetFile(input: EmitTargetInput): EmittedCode {
     const body: string[] = [];
     emitProcedures(context, body);
     emitHats(context, body);
+    emitLooseStacks(context, body);
     if (body.length === 0) {
         body.push(`// ${input.name}：没有积木脚本。`);
     }
@@ -290,6 +294,34 @@ function emitHats(context: EmitContext, out: string[]): void {
         out.push(`rt.${entry.method}(${args.join(', ')}`);
         emitChain(context, hat.next ?? null, 1, out);
         out.push('});');
+        out.push('');
+    }
+}
+
+/**
+ * 发射独立积木堆（顶层但没接事件帽子的积木堆）。
+ *
+ * 运行时不执行这类堆（引擎只展开帽子脚本），但代码视图必须把它们显示出来，否则工作区明明摆着积木、代码面板却说「没有积木脚本」；每堆单独包一个不被调用的 async 函数，模块顶层不能出现
+ * await / return，包起来后生成物才能单独过 `tsc --strict`。
+ *
+ * @param context - 上下文。
+ * @param out - 输出行。
+ */
+function emitLooseStacks(context: EmitContext, out: string[]): void {
+    if (context.graph.looseIds.length === 0) {
+        return;
+    }
+    out.push('// 独立积木堆（没有事件帽子，不会自动运行）');
+    let index = 0;
+    for (const id of context.graph.looseIds) {
+        const block = context.graph.blocks[id];
+        if (block === undefined) {
+            continue;
+        }
+        index += 1;
+        out.push(`async function looseStack${index}(rt: TessloRuntime): Promise<void> {`);
+        emitChain(context, id, 1, out);
+        out.push('}');
         out.push('');
     }
 }

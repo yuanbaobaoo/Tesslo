@@ -74,7 +74,8 @@ const lineMap = computed(() => buildLineMap(props.code));
 // 全部行文本
 const lines = computed(() => props.code.split('\n'));
 
-// 没有任何锚点即「没有积木」的空态
+// 空态：发射器给每一段脚本都打锚点（帽子事件 / 自定义积木 / 独立积木堆），
+// 所以锚点数为 0 就等于「这个角色确实没有任何积木脚本」。
 const isEmpty = computed(() => lineMap.value.blockToLine.size === 0);
 
 // 发光行集合（块 ID → 锚点行）
@@ -517,6 +518,8 @@ onBeforeUnmount(() => {
             </span>
         </header>
         <div ref="bodyEl" class="code-panel__body" @scroll="onScroll">
+            <!-- 空态提示占正文区顶部一条，不叠在代码行上（叠字会让两行都读不清） -->
+            <p v-if="isEmpty" class="code-panel__empty">{{ t('codeView.empty') }}</p>
             <div class="code-panel__canvas" :style="{height: `${totalHeight}px`}">
                 <div
                     v-for="row in visibleRows"
@@ -535,7 +538,6 @@ onBeforeUnmount(() => {
                     </span>
                 </div>
             </div>
-            <p v-if="isEmpty" class="code-panel__empty">{{ t('codeView.empty') }}</p>
         </div>
     </section>
 </template>
@@ -623,6 +625,19 @@ onBeforeUnmount(() => {
     background: var(--t-ui-white);
 }
 
+/* 代码正文滚动条：窄档一行代码比面板宽，横向可滚；滚动条常显，
+   免得「行被切在面板边缘」被看成截断（滚动是这一处的兜底办法）。 */
+.code-panel__body::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+    border-radius: 4px;
+}
+
+.code-panel__body::-webkit-scrollbar-thumb {
+    background: var(--t-paint-scrollbar);
+    border-radius: 4px;
+}
+
 .code-panel__canvas {
     position: relative;
     min-width: max-content;
@@ -659,15 +674,12 @@ onBeforeUnmount(() => {
     color: var(--t-text-primary);
 }
 
+/* 空态提示：占正文区顶部一条（不叠在代码行上）。 */
 .code-panel__empty {
-    position: absolute;
-    top: 50%;
-    left: 50%;
     margin: 0;
-    transform: translate(-50%, -50%);
+    padding: var(--t-space-sm) var(--t-space-md);
     color: var(--t-text-secondary);
     font-size: var(--t-font-size-md);
-    white-space: nowrap;
 }
 
 .code-tok-comment {

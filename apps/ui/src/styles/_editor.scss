@@ -231,8 +231,11 @@
 .scratch-editor__main {
     position: relative;
     display: grid;
-    /* 分类栏 60px / flyout 250px（master checkable_continuous_flyout.getWidth()） */
-    grid-template-columns: 3.75rem 15.625rem minmax(0, 1fr);
+    /* 分类栏 60px / flyout 250px（master checkable_continuous_flyout.getWidth()）；
+       第 2 列用 minmax(250px, 15.625rem) 兜底（FB-2 / GAP-P07）：轨道本身
+       不被压到 250px 以下。注意 _responsive.scss 的 ≤1200 断点会整条覆盖
+       grid-template-columns，那条覆盖属 GAP-P01（P0，3C-1 波次），本波次不动。 */
+    grid-template-columns: 3.75rem minmax(250px, 15.625rem) minmax(0, 1fr);
     flex: 1;
     min-height: 0;
     overflow: hidden;
@@ -243,11 +246,11 @@
 /* 只读代码侧栏（N3-C2）：分栏模式在画布右侧加一列（约 38%，下限 18rem）；
    覆盖模式不加列，面板自身 absolute 盖住画布列（画布 / 代码二选一）。 */
 .scratch-editor__main--code {
-    grid-template-columns: 3.75rem 15.625rem minmax(0, 1fr) minmax(18rem, 38%);
+    grid-template-columns: 3.75rem minmax(250px, 15.625rem) minmax(0, 1fr) minmax(18rem, 38%);
 }
 
 .scratch-editor__main--code-overlay {
-    grid-template-columns: 3.75rem 15.625rem minmax(0, 1fr);
+    grid-template-columns: 3.75rem minmax(250px, 15.625rem) minmax(0, 1fr);
 }
 
 .scratch-categories {
@@ -331,11 +334,13 @@
     border-right: 1px solid var(--t-ui-black-transparent);
 }
 
+/* gap 是块盒之间的间距：积木预览盒按**实际绘制几何**取界（上下各留 4 内在），
+   盒高比块外形高 8 内在，块间距要相应收窄 5.5px 才与正式版一致（真机实测 13px）。 */
 .scratch-palette__group {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 0.5rem;
+    gap: 2.5px;
     margin-bottom: 0.75rem;
 }
 

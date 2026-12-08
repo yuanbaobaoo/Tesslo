@@ -1568,9 +1568,11 @@ watch(
     display: none;
 }
 
-/* 行骨架：master sound-editor.css 的 .row；行距 calc(2 * $space) = 1rem。 */
+/* 行骨架：master sound-editor.css 的 .row；行距 calc(2 * $space) = 1rem。
+   窄窗口放不下时整组换行（不裁切）：工具钮是定宽 60px 的列，宁可换行也不压扁。 */
 .sound-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     min-width: 0;
 }
@@ -1698,6 +1700,7 @@ watch(
 .sound-tool > span {
     margin-top: 0.5rem;
     text-align: center;
+    white-space: nowrap;
 }
 
 /* master IconButton .disabled：整钮 0.5。 */
@@ -1767,6 +1770,7 @@ watch(
 .sound-effect > span {
     margin-top: 0.5rem;
     text-align: center;
+    white-space: nowrap;
 }
 
 .sound-effect:disabled {

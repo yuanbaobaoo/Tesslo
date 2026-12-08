@@ -29,27 +29,46 @@ import {
     nextZoom,
     type BlankContextPayload,
     type BlockContextPayload,
-    type CommentItem
+    type CommentItem,
+    type ConnectorTarget
 } from './workspace-model';
 
 import {
     blockFillFallback,
     blockFillStyle,
     blockPrimaryOf,
-    blockQuaternaryStyle,
+    blockSeparatorStyle,
     blockStrokeStyle,
-    cssColor,
-    blockTextColorStyle
+    cssColor
 } from './block-color';
+import {isBooleanSlotElement, type SlotAwareElement} from './block-check';
+import {translateBlockElement} from './block-layout';
+import {
+    hasSlotArrow,
+    isColorSlot,
+    isGetterSlot,
+    slotColourFill,
+    slotFillStyle,
+    slotRadiusOf,
+    slotStrokeStyle,
+    slotTextFill
+} from './block-slot';
 import {activeColorMode} from './preferences.ts';
 import {
     blockIconSrc,
+    blockImageFieldSrc,
     blockPath,
-    slotArrowPoints,
-    slotRadius,
+    slotArrowRect,
+    slotArrowSrc,
+    slotHexPath,
+    slotTextOffset,
     BLOCK_BEAM_WIDTH,
+    BLOCK_ELEMENT_GAP,
+    BLOCK_ICON_ROW_TOP,
     BLOCK_ICON_SEPARATOR_WIDTH,
     BLOCK_ICON_SIZE,
+    BLOCK_ICON_TOP_OFFSET,
+    BLOCK_ROW_PADDING,
     BLOCK_ROW_HEIGHT,
     type BlockShape
 } from './block-shape';
@@ -69,12 +88,22 @@ const COMMENT_BAR_PX = 24;
  * 注释文本区底部留白（屏幕 px）。
  */
 const COMMENT_BOTTOM_PAD_PX = 8;
+// 调色板拖影不属于任何脚本：找连接点时要排除「自身脚本」，用一个不可能出现的 ID 占位。
+const GHOST_SCRIPT_ID = '__palette_ghost__';
 
 const props = defineProps<{
-    elements: readonly BlockElement[];
+    elements: readonly SlotAwareElement[];
     selectedBlockId?: string;
     hatBlockIds?: ReadonlySet<string>;
     comments?: readonly CommentItem[];
+    /**
+     * 正打开下拉面板的槽（块 ID + 输入名）：该槽按打开态绘制（底色换成 tertiary）。
+     */
+    openField?: {blockId: string; input: string} | null;
+    /**
+     * 调色板拖影的吸附目标：拖影不在画布内拖拽，目标由编辑器算好传进来；null 表示没有。
+     */
+    ghostSnap?: ConnectorTarget | null;
 }>();
 
 const emit = defineEmits<{
@@ -85,7 +114,7 @@ const emit = defineEmits<{
         slot: {
             blockId: string;
             input: string;
-            kind: 'literal' | 'menu' | 'reporter' | '';
+            kind: 'literal' | 'colour' | 'menu' | 'reporter' | 'dropdown' | 'getter' | '';
             text: string;
             inputType: number;
             childBlockId: string;
@@ -115,17 +144,6 @@ const emit = defineEmits<{
     'comment-delete': [id: string];
     'comment-context': [payload: {id: string; screenX: number; screenY: number}];
 }>();
-
-/**
- * 吸附目标：连接点所属积木与类型。
- */
-interface ConnectorTarget {
-    readonly blockId: string;
-    readonly role: 'next' | 'substack' | 'before';
-    readonly x: number;
-    readonly y: number;
-    readonly width: number;
-}
 
 // 当前拖拽状态；null 表示没在拖
 const drag = ref<{
@@ -293,7 +311,7 @@ const deleteZoneVisible = computed(() => touchEnabled.value && drag.value !== nu
 /**
  * 拖拽时给跟随指针的元素加位移：普通拖拽按脚本，槽位子块拖拽按子树集合。
  */
-const rendered = computed<readonly BlockElement[]>(() => {
+const rendered = computed<readonly SlotAwareElement[]>(() => {
     const state = drag.value;
     if (state === null) {
         return props.elements;
@@ -303,7 +321,8 @@ const rendered = computed<readonly BlockElement[]>(() => {
             state.fromSlot === null
                 ? element.scriptId === state.scriptId
                 : state.childIds.has(element.blockId);
-        return follows ? {...element, x: element.x + state.dx, y: element.y + state.dy} : element;
+        // 平移必须连内腔一起搬：cavities 是绝对坐标，只搬 x/y 会让 C 形块外框与内腔脱开。
+        return follows ? translateBlockElement(element, state.dx, state.dy) : element;
     });
 });
 
@@ -350,6 +369,40 @@ function commentBoxStyle(entry: CommentItem): Record<string, string> {
  */
 function iconUrl(name: string): string {
     return new URL(`icons/${name}`, document.baseURI).href;
+}
+
+/**
+ * 槽位是否正处于打开态（字段编辑器正开着这个槽）：打开时底色换成 tertiary。
+ *
+ * @param element - 积木元素。
+ * @returns 打开中返回 true。
+ */
+function isOpenSlot(element: BlockElement): boolean {
+    const open = props.openField;
+    return (
+        open !== undefined &&
+        open !== null &&
+        element.kind === 'slot' &&
+        element.blockId === open.blockId &&
+        element.input === open.input
+    );
+}
+
+/**
+ * 下拉箭头图片的属性：上游 zelos 的 SVG 资源（高对比主题换黑色变体）。
+ *
+ * @param element - 积木元素。
+ * @returns SVG `<image>` 的属性。
+ */
+function slotArrowAttrs(element: BlockElement): {
+    href: string;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+} {
+    const rect = slotArrowRect(element.x, element.y, element.w, element.h, element.inputKind);
+    return {href: slotArrowSrc(), ...rect};
 }
 
 /**
@@ -433,18 +486,20 @@ const dropIndicator = computed<{
     marker: {x: number; y: number; w: number; h: number};
 } | null>(() => {
     const state = drag.value;
-    if (state === null) {
+    // 调色板拖影不经过画布内拖拽，吸附目标由编辑器经 props 传进来。
+    const ghost = state === null ? (props.ghostSnap ?? null) : null;
+    if (state === null && ghost === null) {
         return null;
     }
     // 报告器拖到槽位上方：白色发光包住槽位，剪影落在同一位置。
-    const slot = slotTargetElement.value;
+    const slot = state === null ? null : slotTargetElement.value;
     if (slot !== null) {
         return {
             glow: {x: slot.x - 2, y: slot.y - 2, w: slot.w + 4, h: slot.h + 4, replacement: true},
             marker: {x: slot.x, y: slot.y, w: slot.w, h: slot.h}
         };
     }
-    const target = state.target;
+    const target = state === null ? ghost : state.target;
     if (target === null) {
         return null;
     }
@@ -461,16 +516,17 @@ const dropIndicator = computed<{
             marker: {x: target.x, y: target.y, w: target.width, h: BLOCK_ROW_HEIGHT}
         };
     }
-    // 追加/嵌套：黄色发光包住落下位置，剪影用拖拽脚本的头部块宽。
+    // 追加/嵌套：黄色发光包住落下位置，剪影用被拖脚本的头部块宽。
+    const headWidth = state === null ? target.width : dragHeadSize.value.w;
     return {
         glow: {
             x: target.x - 4,
             y: target.y - 4,
-            w: dragHeadSize.value.w + 8,
+            w: headWidth + 8,
             h: BLOCK_ROW_HEIGHT + 8,
             replacement: false
         },
-        marker: {x: target.x, y: target.y, w: dragHeadSize.value.w, h: BLOCK_ROW_HEIGHT}
+        marker: {x: target.x, y: target.y, w: headWidth, h: BLOCK_ROW_HEIGHT}
     };
 });
 
@@ -503,6 +559,17 @@ function blockBefore(x: number, y: number, scriptId: string): ConnectorTarget | 
         }
     }
     return null;
+}
+
+/**
+ * 调色板拖影的吸附目标：按拖影头部连接点找最近的连接点或替换目标。
+ *
+ * @param x - 拖影头部左上角的工作区 X。
+ * @param y - 拖影头部左上角的工作区 Y。
+ * @returns 目标；阈值内没有为 null。
+ */
+function snapTargetAt(x: number, y: number): ConnectorTarget | null {
+    return nearestConnector(x, y, GHOST_SCRIPT_ID) ?? blockBefore(x, y, GHOST_SCRIPT_ID);
 }
 
 /**
@@ -603,13 +670,17 @@ function childSubtreeIds(rootId: string): ReadonlySet<string> {
 }
 
 /**
- * 判断一个积木元素是否是报告器/布尔（高度小于行高，M3-D 口径）。
+ * 判断一个积木元素是否是报告器/布尔（上游口径：带输出连接点的块）。
+ *
+ * 用形状名判定而不是按高度猜：布尔块里嵌了 40 高的报告器时整块高 48， 与普通堆叠块的行高相同，按高度判定会漏判。
  *
  * @param element - 积木元素。
  * @returns 报告器形状返回 true。
  */
 function isReporterElement(element: BlockElement): boolean {
-    return element.kind === 'block' && element.h > 0 && element.h < BLOCK_ROW_HEIGHT;
+    return (
+        element.kind === 'block' && (element.shape === 'reporter' || element.shape === 'boolean')
+    );
 }
 
 /**
@@ -1060,9 +1131,12 @@ function onPointerMove(event: PointerEvent): void {
         state.target = null;
         return;
     }
+    // 吸附按**被拖脚本自己的头部连接点**判定，不按指针：指针多半落在积木中部，
+    // 离目标连接点几十像素，按指针算等于永远吸不上（上游 Blockly 同口径）。
+    const headX = state.originX + state.dx;
+    const headY = state.originY + state.dy;
     state.target =
-        nearestConnector(point.x, point.y, state.scriptId) ??
-        blockBefore(point.x, point.y, state.scriptId);
+        nearestConnector(headX, headY, state.scriptId) ?? blockBefore(headX, headY, state.scriptId);
 }
 
 /**
@@ -1432,10 +1506,12 @@ interface Decoration {
 
 /**
  * 按 blockId 分组后补 C 形左竖梁，并记录头/底栏。
+ *
+ * 读的是拖拽位移后的列表：竖梁是独立于轮廓路径的矩形，只读 `props.elements` 会让它在拖拽时留在原地，与跟着走的头臂/底栏脱开。
  */
 const decorations = computed<readonly Decoration[]>(() => {
     const groups = new Map<string, BlockElement[]>();
-    for (const element of props.elements) {
+    for (const element of rendered.value) {
         if (element.kind !== 'block') {
             continue;
         }
@@ -1470,82 +1546,16 @@ const decorations = computed<readonly Decoration[]>(() => {
  * @returns 轮廓。
  */
 function shapeOf(element: BlockElement): BlockShape {
-    // 开放 C 形（重复执行）的竖梁收尾：底部圆角、无凹槽。
+    // 显示列表带形状字段（Rust 布局按积木规格写入）：按形状判定，
+    // 布尔块画六边形、报告器画胶囊、C 形块画连续路径。
+    if (element.shape !== '') {
+        return element.shape;
+    }
+    // 兜底：形状字段缺失时按旧规则推断。
     if (element.kind === 'c-open-foot') {
         return 'c-open-foot';
     }
-    // 同一积木画了多段（头 + 底栏 / 头 + 竖梁收尾）即为 C 形。
-    const siblings = props.elements
-        .filter(
-            item =>
-                (item.kind === 'block' || item.kind === 'c-open-foot') &&
-                item.blockId === element.blockId
-        )
-        .sort((left, right) => left.y - right.y);
-    if (siblings.length >= 2) {
-        return siblings[0] === element ? 'c-head' : 'c-foot';
-    }
-    // 圆头报告器：显示列表里高度小于行高（REPORTER_HEIGHT）；工作区浮动的
-    // 报告器按圆头画。布尔与圆头在显示列表里无形状字段，统一圆头（简化）。
-    if (element.h > 0 && element.h < BLOCK_ROW_HEIGHT) {
-        return 'reporter';
-    }
     return props.hatBlockIds?.has(element.blockId) === true ? 'hat' : 'stack';
-}
-
-/**
- * 是否是颜色槽（字面量类型 9，值为 `#rrggbb`）。
- *
- * @param element - 积木元素。
- * @returns 颜色槽返回 true。
- */
-function isColorSlot(element: BlockElement): boolean {
-    return (
-        element.kind === 'slot' && element.inputType === 9 && /^#[0-9a-f]{6}$/i.test(element.text)
-    );
-}
-
-/**
- * 是否是选项菜单槽。
- *
- * @param element - 积木元素。
- * @returns 菜单槽返回 true。
- */
-function isMenuSlot(element: BlockElement): boolean {
-    return element.kind === 'slot' && element.inputKind === 'menu';
-}
-
-/**
- * 槽位底色的分色样式：文本/数字槽白底、菜单槽分类 quaternary、 报告器文字槽沿用 darken 近似（display list 只给拍平的文本）。
- *
- * @param element - 积木元素。
- * @returns CSS 颜色。
- */
-function slotFillStyle(element: BlockElement): string {
-    if (isMenuSlot(element)) {
-        return blockQuaternaryStyle(element.fill);
-    }
-    if (element.inputKind === 'reporter') {
-        return blockFillStyle(element.fill);
-    }
-    return 'var(--t-block-slot-bg)';
-}
-
-/**
- * 槽位文字颜色：文本/数字槽用深灰，菜单/报告器槽保持白字。
- *
- * @param element - 积木元素。
- * @returns CSS 颜色。
- */
-function slotTextFill(element: BlockElement): string {
-    if (element.inputKind === 'literal') {
-        return 'var(--t-block-slot-text)';
-    }
-    // 菜单槽文字主题化（默认白、高对比黑）；其它槽位的默认白字也走
-    // --t-block-text 令牌，否则高对比下会因直读 hex 留成白字。
-    return isMenuSlot(element)
-        ? 'var(--t-block-menu-text)'
-        : blockTextColorStyle(element.textColor);
 }
 
 /**
@@ -1572,7 +1582,17 @@ function iconSrcOf(element: BlockElement): string | null {
 }
 
 /**
- * 注释引线尾巴（master dropAnchor）：从挂靠积木右缘连到注释顶中下方 16 单位处， 描边用积木分类 secondary（tertiary 无独立令牌，随 M3-D 口径）。
+ * 图片字段的资源地址（上游 `field_image` 的 `src` 文件名；无对应资源返回 null）。
+ *
+ * @param id - 显示列表里图片字段元素存的图片 id。
+ * @returns 图片 URL 或 null。
+ */
+function imageFieldSrc(id: string): string | null {
+    return blockImageFieldSrc(id, activeColorMode.value === 'high-contrast');
+}
+
+/**
+ * 注释引线尾巴（master dropAnchor）：从挂靠积木右缘连到注释顶中下方 16 单位处， 描边用积木分类 secondary（与图标分隔线同口径）。
  */
 const commentTails = computed<
     ReadonlyArray<{x1: number; y1: number; x2: number; y2: number; color: string}>
@@ -1582,7 +1602,7 @@ const commentTails = computed<
         if (entry.blockId === null || entry.minimized === true) {
             continue;
         }
-        const block = props.elements.find(
+        const block = rendered.value.find(
             element => element.kind === 'block' && element.blockId === entry.blockId
         );
         if (block === undefined) {
@@ -1593,7 +1613,7 @@ const commentTails = computed<
             y1: block.y + 8,
             x2: entry.x + entry.width / 2,
             y2: entry.y + 16,
-            color: blockStrokeStyle(block.fill)
+            color: blockSeparatorStyle(block.fill)
         });
     }
     return tails;
@@ -1604,7 +1624,7 @@ onMounted(() => {
     syncViewportScroll();
 });
 
-defineExpose({focusWorkspace, workspacePointAt, viewportContains, getScale});
+defineExpose({focusWorkspace, workspacePointAt, viewportContains, getScale, snapTargetAt});
 </script>
 
 <template>
@@ -1668,6 +1688,15 @@ defineExpose({focusWorkspace, workspacePointAt, viewportContains, getScale});
                         >
                             {{ element.text }}
                         </text>
+                        <!-- 图片字段（上游 field_image）：按元素给的 24 × 24 位置画，不画分隔线。 -->
+                        <image
+                            v-else-if="element.kind === 'image-field'"
+                            :href="imageFieldSrc(element.text) ?? undefined"
+                            :x="element.x"
+                            :y="element.y"
+                            :width="element.w"
+                            :height="element.h"
+                        />
                         <template v-else>
                             <path
                                 v-if="element.kind === 'block'"
@@ -1677,7 +1706,8 @@ defineExpose({focusWorkspace, workspacePointAt, viewportContains, getScale});
                                         element.y,
                                         element.w,
                                         element.h,
-                                        shapeOf(element)
+                                        shapeOf(element),
+                                        element.cavities
                                     )
                                 "
                                 :fill="blockFillFallback(element.fill)"
@@ -1686,65 +1716,84 @@ defineExpose({focusWorkspace, workspacePointAt, viewportContains, getScale});
                                 vector-effect="non-scaling-stroke"
                                 :style="{fill: blockFillStyle(element.fill)}"
                             />
+                            <!-- 扩展块图标与分隔线是行内元素（上游 `args0` 的
+                                 `field_image` 与 `field_vertical_separator`）：图标落在行
+                                 内容起点（块左缘 + `BLOCK_ROW_PADDING`），分隔线在图标
+                                 右侧一个行内间距处；纵向两者都落在图标行里
+                                 （行顶 = 块顶 + `BLOCK_ICON_ROW_TOP`）。 -->
                             <image
                                 v-if="iconSrcOf(element) !== null"
                                 :href="iconSrcOf(element) ?? undefined"
-                                :x="element.x"
-                                :y="element.y"
+                                :x="element.x + BLOCK_ROW_PADDING"
+                                :y="element.y + BLOCK_ICON_ROW_TOP + BLOCK_ICON_TOP_OFFSET"
                                 :width="BLOCK_ICON_SIZE"
                                 :height="BLOCK_ICON_SIZE"
                             />
                             <rect
                                 v-if="iconSrcOf(element) !== null"
-                                :x="element.x + BLOCK_ICON_SIZE"
-                                :y="element.y"
+                                :x="
+                                    element.x +
+                                    BLOCK_ROW_PADDING +
+                                    BLOCK_ICON_SIZE +
+                                    BLOCK_ELEMENT_GAP
+                                "
+                                :y="element.y + BLOCK_ICON_ROW_TOP"
                                 :width="BLOCK_ICON_SEPARATOR_WIDTH"
                                 :height="BLOCK_ICON_SIZE"
-                                :fill="blockStrokeStyle(element.fill)"
+                                :fill="blockSeparatorStyle(element.fill)"
                             />
+                            <!-- 声明了 Boolean 检查的空槽画六边形（上游 zelos makeHexagonal）。 -->
+                            <path
+                                v-else-if="isBooleanSlotElement(element)"
+                                :d="slotHexPath(element.x, element.y, element.w, element.h)"
+                                :fill="blockFillFallback(element.fill)"
+                                :stroke="slotStrokeStyle(element)"
+                                stroke-width="1"
+                                :style="{fill: slotFillStyle(element, isOpenSlot(element))}"
+                            />
+                            <!-- 只有需要底色的元素才铺矩形：积木本体的轮廓由
+                                 blockPath() 独占，否则矩形会盖掉凹口与圆角。 -->
                             <rect
-                                v-else
+                                v-else-if="element.kind !== 'block' && !isGetterSlot(element)"
                                 :x="element.x"
                                 :y="element.y"
                                 :width="element.w"
                                 :height="element.h"
                                 :rx="
                                     element.kind === 'slot'
-                                        ? slotRadius(element.inputKind, element.h)
+                                        ? slotRadiusOf(element)
                                         : element.kind === 'else-row'
                                           ? 0
                                           : 4
                                 "
                                 :fill="
                                     isColorSlot(element)
-                                        ? element.text
+                                        ? slotColourFill(element)
                                         : blockFillFallback(element.fill)
                                 "
+                                :stroke="
+                                    element.kind === 'slot' ? slotStrokeStyle(element) : 'none'
+                                "
+                                stroke-width="1"
                                 :style="
                                     isColorSlot(element)
                                         ? undefined
                                         : {
                                               fill:
                                                   element.kind === 'slot'
-                                                      ? slotFillStyle(element)
+                                                      ? slotFillStyle(element, isOpenSlot(element))
                                                       : blockFillStyle(element.fill)
                                           }
                                 "
                             />
-                            <polygon
-                                v-if="isMenuSlot(element)"
-                                :points="
-                                    slotArrowPoints(element.x, element.y, element.w, element.h)
-                                "
-                                :fill="'var(--t-block-menu-text)'"
-                            />
+                            <image v-if="hasSlotArrow(element)" v-bind="slotArrowAttrs(element)" />
                             <text
                                 v-if="
                                     element.kind === 'slot' &&
                                     element.text !== '' &&
                                     !isColorSlot(element)
                                 "
-                                :x="element.x + 8"
+                                :x="element.x + slotTextOffset(element.inputKind)"
                                 :y="element.y + element.h / 2"
                                 :fill="slotTextFill(element)"
                                 :font-size="element.fontSize"

@@ -251,7 +251,7 @@ M5 造型/声音（独立，可并行）
 4. **三个对话框**：`建立一个变量`（名称+作用域 所有角色/当前角色）、`建立一个列表`、`制作新的积木`（输入项 数字或文本/布尔值、文本标签、运行时不刷新屏幕）；变量/列表项带复选框控制监视器显示；变量下拉含重命名/删除。覆盖 PM-C04/C05/C06/C09/C11、PM-W07。
 5. **扩展库**：分类栏底部「添加扩展」→ 全屏页（紫顶栏「选择一个扩展」+ ← 返回 + 卡片网格）；按 D3 提供 音乐 + 画笔 两张卡；添加后分类栏新增扩展分类并切入。覆盖 PM-C08、PM-C14。
 6. **音乐扩展（引擎 + UI，路径已定）**：技术结论见**附录 D**——采用**原生内置扩展**：Rust 侧注册 9 opcode（7 可见 + 2 隐藏 midi），等待/节拍由调度器原生支持；音频以帧 v11 的独立 music 命令段交给 TS，由 Web Audio 播放 61 个 mp3 采样（18 鼓 + 43 乐器，1.45 MiB）。`ExtensionHost` 是同步一次性回调、拿不到线程上下文与 target，无法表达「等待 N 拍」，不走该协议。拆解按 spike §5：素材与同步脚本 → core 乐理纯函数 → 模型/状态（含修复 `build.rs` 数字字段解析缺陷）→ 编译/调度/原语 → 帧 v11 → TS 播放 → 编辑器 UI（乐器/鼓下拉、钢琴弹层、`getTempo` 监视器）→ 扩展库接线 → 互操作与回归。语义要点：`stop all sounds` 与红旗**不**停止音乐（独立播放集合）；0 拍鼓仍占一拍、0 拍音符立即返回；tempo 夹 20..500。覆盖 PM-E02。
-7. **pen 补齐**：`pen_stamp`、`pen_setPenShadeToNumber`、`pen_changePenShadeBy`、`pen_setPenHueToNumber`、`pen_changePenHueBy`；拉伸两块为 Scratch 1.4 遗留积木，官方与 master 均为 no-op，保持一致不实现。覆盖 PM-E03；PM-S15 盘点有误，已更正。
+7. **pen 补齐**：`pen_stamp`、`pen_setPenShadeToNumber`、`pen_changePenShadeBy`、`pen_setPenHueToNumber`、`pen_changePenHueBy`；拉伸两块为 Scratch 1.4 遗留积木，官方与 master 均为 no-op，保持一致不实现。覆盖 PM-E03；PM-S15 盘点有误，已更正。**可见性按本仓决策保持 13 块可见，不跟上游 `hideFromPalette`**（上游调色板实际只显示前 9 块）；调色板条目顺序以 master `scratch3_pen/index.js` 的 `getInfo().blocks` 源码序为准。
 
     **图章已知偏差**：`pen_stamp` 已改为画笔层命令（帧 v12）：核心在调用瞬间抓取姿态，往画笔命令段推一条 `Stamp` 命令，由宿主按与角色渲染相同的旋转 / 翻转规则把当前造型栅格化进画笔层，图章与笔迹同层、按调用顺序合成（原显示列表快照路径的「图章恒在笔迹之上」「快照无上限」两项偏差已消除）。仍存在的偏差：fisheye / whirl 等其余图形特效不进图章（命令只携带 ghost / brightness，与原显示列表一致）。
 
