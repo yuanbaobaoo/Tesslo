@@ -8,9 +8,14 @@ apps/                Tauri 应用根（Cargo.toml / Cargo.lock / tauri.conf.json
                      构建时经 TAURI_CONFIG 合并）。apps/ 也是独立 Cargo 工作区，
                      经 [patch.crates-io] 锁定 Tauri 社区 fork，不能与 core/ 合并
 apps/src             Rust 壳（lib.rs / main.rs / projects.rs），以及 build.rs、
-                     capabilities/、icons/——构建脚本由 Cargo 的
-                     [package] build = "src/build.rs" 指定，能力文件与图标位置
-                     分别由 capabilities_path_pattern 与 bundle.icon 指向 src/ 下
+                     capabilities/——构建脚本由 Cargo 的
+                     [package] build = "src/build.rs" 指定，能力文件位置由
+                     capabilities_path_pattern 指向 src/ 下
+apps/icons           Tauri 窗口图标 icon.png（256×256 RGBA，由 ohos/AppScope/
+                     resources/base/media/tesslo_app_icon.png 缩放派生）；
+                     tauri.conf.json 的 bundle.icon 指向它——Tauri 编译期把 RGBA
+                     原始数据内嵌进动态库，且要求 PNG 必须是 RGBA，否则 proc
+                     macro 直接 panic
 apps/ui              Vue 3 + TS 编辑器（Vite，npm 包名 @tesslo/ui）
 apps/ohos            鸿蒙壳工程（ArkTS + hvigor；入库并手工维护，BLE 桥与文件桥
                      等手写内容在此）
@@ -203,11 +208,11 @@ hdc -t 127.0.0.1:5555 shell "uitest uiInput click <x> <y>"
     - 编译检查用 `pnpm check:apps`（`cd apps && cargo fmt --check && cargo
       clippy --all-targets -- -D warnings`）。
 - `tauri dev` 的监听范围：CLI 只把 Rust 一侧（`apps/src`，含 build.rs、
-  capabilities/、icons/，以及根目录配置）纳入监听；`apps/.taurignore` 把
+  capabilities/，以及根目录配置）纳入监听；`apps/.taurignore` 把
   `ui/src/`、`ui/public/`、`ui/dist/`、`ohos/`、`dist/` 排除在外，改动这些
   目录下的文件不会重启窗口。已实测：应用运行中改动 `apps/ui/src/main.ts`、
-  `apps/ohos/oh-package.json5` 均无重建；改动 `apps/src/icons/32x32.png`
-  触发 "Rebuilding application"。
+  `apps/ohos/oh-package.json5` 均无重建。窗口图标 `apps/icons/icon.png` 不在
+  排除列表内，按排除规则推断改动它会触发重建（未实测）。
 - Tauri 三端版本必须同 major/minor（`tauri build` 有硬校验）：Rust 侧社区
   fork（`Darkatse/tauri`）的 `tauri` 是 2.12.3，npm 侧锁 `@tauri-apps/api
   ~2.12.5`、`@tauri-apps/cli ~2.12.6`（`~` 锁死小版本，避免安装时漂到

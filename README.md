@@ -62,10 +62,11 @@ core/                 唯一 Rust 库 crate
 apps/                 Tauri 应用根：Cargo.toml / Cargo.lock / tauri.conf.json /
 │                     tauri.dev.conf.json（dev 身份配置变体）
 ├─ src/               Rust 壳（lib.rs / main.rs / projects.rs），以及 build.rs、
-│                     capabilities/、icons/——Cargo 用 [package] build =
+│                     capabilities/——Cargo 用 [package] build =
 │                     "src/build.rs" 指定构建脚本，tauri_build 用
-│                     capabilities_path_pattern 指定能力文件位置，bundle.icon
-│                     指向 src/icons
+│                     capabilities_path_pattern 指定能力文件位置
+├─ icons/             Tauri 窗口图标（icon.png，256×256 RGBA，由 ohos/AppScope
+│                     的应用图标缩放派生；bundle.icon 指向它，编译期要求 RGBA）
 ├─ ui/                Vue 3 前端（自带 package.json / tsconfig / vite 配置，
 │                     npm 包名 @tesslo/ui）
 │  └─ src/

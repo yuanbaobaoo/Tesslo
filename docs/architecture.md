@@ -25,9 +25,11 @@ apps/                        Tauri 应用根（Cargo.toml / Cargo.lock / tauri.c
                              tauri.dev.conf.json / .taurignore；独立 Cargo 工作区，
                              经 [patch.crates-io] 锁定 Tauri 社区 fork）
 apps/src/                    Rust 壳 tesslo-desktop：lib.rs / main.rs / projects.rs，
-                             以及 build.rs、capabilities/、icons/（build.rs 由
-                             [package] build 指定，能力文件经 capabilities_path_pattern、
-                             图标经 bundle.icon 指向 src/ 下）
+                             以及 build.rs、capabilities/（build.rs 由
+                             [package] build 指定，能力文件经 capabilities_path_pattern
+                             指向 src/ 下）
+apps/icons/                  Tauri 窗口图标 icon.png（256×256 RGBA，由鸿蒙 AppScope
+                             应用图标派生；bundle.icon 指向它，编译期内嵌进动态库）
 apps/ui/                     独立 Vue 项目（package.json / tsconfig / vite 配置）
 apps/ui/src/engine           引擎胶水：wasm 会话、帧解码、.sb3/.tess 编解码（formats/）
 apps/ui/src/platform         宿主桥（唯一允许 import Tauri 的目录）

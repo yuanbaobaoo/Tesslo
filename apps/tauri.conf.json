@@ -24,11 +24,6 @@
     "bundle": {
         "active": true,
         "targets": "all",
-        "icon": [
-            "src/icons/32x32.png",
-            "src/icons/128x128.png",
-            "src/icons/256x256.png",
-            "src/icons/icon.png"
-        ]
+        "icon": ["icons/icon.png"]
     }
 }
