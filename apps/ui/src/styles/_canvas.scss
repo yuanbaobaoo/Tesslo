@@ -132,6 +132,15 @@
     pointer-events: none;
 }
 
+/* 连接点高亮：master css.ts 的 #fc3、宽 4px、无填充；
+   配合 vector-effect="non-scaling-stroke" 保持 4 屏幕 px 宽度。 */
+.block-canvas__connector {
+    fill: none;
+    stroke: var(--t-block-connector-highlight);
+    stroke-width: 4;
+    pointer-events: none;
+}
+
 /* —— 注释便签（M3-A 最小闭环；颜色见 _tokens.scss 的 --t-comment-*） ——
    规格：scratch-blocks css.ts 的 scratchComment 系列——
    本体 #fef49c、边框 #bca903 1px、头栏黑色 10% 叠加、圆角 4px。 */

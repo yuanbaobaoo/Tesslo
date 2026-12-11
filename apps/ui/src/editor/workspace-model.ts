@@ -172,6 +172,11 @@ export function nextZoom(scale: number, amount: number): number {
 }
 
 /**
+ * 落点类型：`next` 追加到堆叠、`substack` 放进 C 形嘴部、`before` 插到目标之前。
+ */
+export type ConnectorRole = 'next' | 'substack' | 'before';
+
+/**
  * 吸附目标：连接点所属积木与落点类型。
  */
 export interface ConnectorTarget {
@@ -182,7 +187,11 @@ export interface ConnectorTarget {
     /**
      * 落点类型：`next` 追加到堆叠、`substack` 放进 C 形嘴部、`before` 插到目标之前。
      */
-    readonly role: 'next' | 'substack' | 'before';
+    readonly role: ConnectorRole;
+    /**
+     * 嘴部输入名（`substack` 时有效：`SUBSTACK` / `SUBSTACK2`；其它落点为空串）。
+     */
+    readonly input: string;
     /**
      * 落点 X（工作区坐标）。
      */
@@ -195,6 +204,20 @@ export interface ConnectorTarget {
      * 落点处要显示的剪影宽（工作区单位）。
      */
     readonly width: number;
+    /**
+     * 被拖头块的高度（工作区单位）：插入标记与让位高度用；0 表示未知。
+     */
+    readonly height: number;
+}
+
+/**
+ * 调色板拖影的吸附目标：在落点之外还要带上头块高度与让位集合（拖影不在画布内渲染）。
+ */
+export interface GhostSnapTarget extends ConnectorTarget {
+    /**
+     * 会被挤下去的积木 ID 集合（插入点在堆叠中段时，下方那一段整体下移）。
+     */
+    readonly shiftIds: ReadonlySet<string>;
 }
 
 /**

@@ -66,15 +66,60 @@ node tests/cdp-arkweb.mjs http://127.0.0.1:9222 '<js 表达式>'
 
 注意 `hdc` 服务重启后端口转发表会被清空，每步之前用 `hdc fport ls` 确认。
 
-旧转发没删就重建会报 `[Fail]TCP Port listen failed at 9222`，先删旧转发再重建：
+旧转发没删就重建会报 `[Fail]TCP Port listen failed at 9222`，先删旧转发再重建。
+删除时必须连本地套接字名一起给（与建立转发时同一个），只写 `tcp:9222` 会报
+`ruler is not exist tcp:9222`：
 
 ```sh
 hdc -t <serial> fport ls
-hdc -t <serial> fport rm tcp:9222
+hdc -t <serial> fport rm tcp:9222 localabstract:webview_devtools_remote_<pid>
 hdc -t <serial> fport tcp:9222 localabstract:webview_devtools_remote_<pid>
 ```
 
-dev 应用重启后 pid 会变，转发目标要跟着换。
+dev 应用重启后 pid 会变，转发目标要跟着换（删旧转发时也用当前 pid 的套接字名）。
+
+## 派发输入事件
+
+`tests/cdp-arkweb-input.mjs` 经 ArkWeb 调试端口派发输入事件：零依赖（Node 内置
+fetch + WebSocket），与 `tests/cdp-arkweb.mjs` 同风格，支持 `--targets` /
+`--eval` / `--input '<json>'` / `--screenshot`。`--input` 的载荷是一个对象或
+数组：`{delayMs, events:[{method, params}|{sleep}]}` 或裸数组
+`[{method, params}|{sleep}]`；`delayMs` 是每个事件前的默认停顿，`{sleep}` 是显式
+停顿。单个方法失败不终止整串派发，脚本逐条打印原始报错。
+
+端口另起一个，别和上面的 9222 转发相撞：
+
+```sh
+hdc -t <serial> fport tcp:9233 localabstract:webview_devtools_remote_<pid>
+node tests/cdp-arkweb-input.mjs http://127.0.0.1:9233 --targets
+node tests/cdp-arkweb-input.mjs http://127.0.0.1:9233 --input '<json>'
+hdc -t <serial> fport rm tcp:9233 localabstract:webview_devtools_remote_<pid>
+```
+
+删除转发仍要连本地套接字名一起给（只写 `tcp:9233` 会报
+`ruler is not exist tcp:9233`）；应用重启后 pid 变了，转发目标跟着换。
+
+以下能力在设备 `59C0225513001654`（ArkWeb 7.0.0.117 / Chrome 144）实测：
+
+- `Input.dispatchMouseEvent`（鼠标）可用，页面收到完整的 pointerdown /
+  pointermove / pointerup + click。
+- `Input.emulateTouchFromMouseEvent` 产出 `pointerType: touch` 的 Pointer 事件且
+  不会被打断 —— **触屏语义的拖拽验证走这条**（本仓拖拽用 Pointer Events +
+  `setPointerCapture`）。
+- `Input.dispatchTouchEvent` 在拖动位移 ≥10px 时会被手势识别接管并派发
+  `pointercancel`，不能用来做长距离拖拽。
+- `dispatchMouseEvent` 的 `pointerType: 'touch'` 被静默忽略（仍是鼠标语义）；
+  `Input.setEmitTouchEventsForMouse` 在该端口不存在（`-32601`）。
+- 坐标就是 CSS 像素（该设备视口 1643×955、dpr 1.9），不要乘 dpr；TouchEvent 的
+  坐标要读 `e.touches[0]`，不在 `e.clientX`。
+- 应用在这台设备上默认跑在 1101×697 CSS 的**浮动窗口**（不是全屏 1643×955）：
+  舞台列展开时编辑列约 603px、收起后 1101px —— 量列宽、判分栏 / 覆盖模式时按
+  这个窗口尺寸算。
+- 设备上 `localStorage` 为 `null`（宿主 Web 组件没有打开 `domStorageAccess`），
+  偏好走宿主 `prefs.json`（`apps/ui/src/platform/prefs.ts`），不要用 localStorage
+  判断持久化。
+
+本节只覆盖以上能力；键盘事件派发与多指手势未验证。
 
 ## 无损量测口径（dev ↔ 正式版对照）
 

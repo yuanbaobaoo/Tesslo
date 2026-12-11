@@ -1,7 +1,9 @@
-// 代码视图测试共享：按方言表自动构造「最小积木项目」。
+// 代码视图测试共享：按方言表自动构造「最小积木项目」，并统一剥掉生成文本的头部。
 //
 // 构造规则从 dialect.ts 的槽位推导（数值 0 / 文本 "" / 下拉原始值），
 // 保证覆盖测试与映射表同步：表里加了槽位，构造器自动跟上。
+
+import assert from 'node:assert/strict';
 
 import {
     dialectOf,
@@ -331,4 +333,150 @@ export function specialBlock(
         shadow: false,
         topLevel: false
     };
+}
+
+/**
+ * 报告器形态的 opcode：调用类，但语义上返回值，构造时挂进变量槽。
+ */
+const REPORTER_OPCODES: ReadonlySet<string> = new Set([
+    'motion_xposition',
+    'motion_yposition',
+    'motion_direction',
+    'looks_costumenumbername',
+    'looks_backdropnumbername',
+    'looks_size',
+    'sound_volume',
+    'control_get_counter',
+    'sensing_touchingobject',
+    'sensing_touchingcolor',
+    'sensing_coloristouchingcolor',
+    'sensing_distanceto',
+    'sensing_answer',
+    'sensing_keypressed',
+    'sensing_mousedown',
+    'sensing_mousex',
+    'sensing_mousey',
+    'sensing_loudness',
+    'sensing_loud',
+    'sensing_timer',
+    'sensing_of',
+    'sensing_current',
+    'sensing_dayssince2000',
+    'sensing_online',
+    'sensing_userid',
+    'sensing_username',
+    'operator_add',
+    'operator_subtract',
+    'operator_multiply',
+    'operator_divide',
+    'operator_random',
+    'operator_gt',
+    'operator_lt',
+    'operator_equals',
+    'operator_and',
+    'operator_or',
+    'operator_not',
+    'operator_join',
+    'operator_letter_of',
+    'operator_length',
+    'operator_contains',
+    'operator_mod',
+    'operator_round',
+    'operator_mathop',
+    'data_variable',
+    'data_listcontents',
+    'data_itemoflist',
+    'data_itemnumoflist',
+    'data_lengthoflist',
+    'data_listcontainsitem',
+    'music_getTempo',
+    'sound_sounds_menu',
+    'sound_beats_menu',
+    'sound_effects_menu',
+    'music_menu_DRUM',
+    'music_menu_INSTRUMENT'
+]);
+
+/**
+ * 「绿旗帽子 + 一条语句」的积木表。
+ *
+ * @param statement - 语句积木。
+ * @returns 积木表。
+ */
+function hatWithStatement(statement: Sb3Block): Sb3Blocks {
+    return {
+        hat: {
+            opcode: 'event_whenflagclicked',
+            next: 'stmt',
+            parent: null,
+            inputs: {},
+            fields: {},
+            shadow: false,
+            topLevel: true
+        },
+        stmt: statement
+    };
+}
+
+/**
+ * 按方言表构造一个 opcode 的最小积木表。
+ *
+ * 覆盖测试与「全 opcode 合成工程」共用这一套构造：方言表加了槽位，构造器自动跟上。
+ *
+ * @param opcode - Opcode。
+ * @returns 积木表。
+ */
+export function minimalBlocksFor(opcode: string): Sb3Blocks {
+    const entry = dialectOf(opcode);
+    if (entry === undefined) {
+        // 表外 opcode 本来就该打 TODO（用于守住「未支持不静默」的行为）。
+        return flagScript(opcode);
+    }
+    if (isHatEntry(entry)) {
+        return hatProject(opcode);
+    }
+    if (isSpecialEntry(entry)) {
+        switch (entry.form) {
+            case 'procedureDefinition':
+            case 'procedureCall':
+                return procedureProject({proccode: '我的积木 %s'});
+            case 'argumentReporter': {
+                // 参数报告器放在过程体内。
+                const blocks = procedureProject({proccode: '我的积木 %s', bodyFirst: 'arg'});
+                return {
+                    ...blocks,
+                    arg: {
+                        ...specialBlock(opcode, {fields: {VALUE: ['参数', null]}}),
+                        parent: 'def'
+                    }
+                };
+            }
+            case 'stop':
+                return hatWithStatement(
+                    specialBlock('control_stop', {fields: {STOP_OPTION: ['all', null]}})
+                );
+            default:
+                return hatWithStatement(specialBlock(opcode));
+        }
+    }
+    if (REPORTER_OPCODES.has(opcode)) {
+        return flagReporterScript(opcode);
+    }
+    return flagScript(opcode);
+}
+
+/**
+ * 剥掉生成文本的头部（横幅 + import 行），只取正文。
+ *
+ * 正文从第一条块锚点行开始：锚点之前只有固定头与分区注释（自定义积木 / 事件脚本等）。
+ *
+ * @param emitted - 发射结果或文本。
+ * @returns 正文。
+ */
+export function bodyOf(emitted: string | {readonly text: string}): string {
+    const text = typeof emitted === 'string' ? emitted : emitted.text;
+    const lines = text.split('\n');
+    const anchorIndex = lines.findIndex(line => line.includes('// @b:'));
+    assert.ok(anchorIndex >= 0, '正文应包含块锚点');
+    return `${lines.slice(anchorIndex).join('\n').replace(/\n+$/, '\n')}`;
 }

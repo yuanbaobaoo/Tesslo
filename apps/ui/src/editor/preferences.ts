@@ -2,6 +2,13 @@ import {ref} from 'vue';
 
 import {getPreference, setPreference} from '../platform/prefs.ts';
 
+import {
+    normalizeWorkspaceLayout,
+    parseWorkspaceLayout,
+    serializeWorkspaceLayout,
+    type WorkspaceLayout
+} from './workspace-layout.ts';
+
 /**
  * 颜色模式：默认主题与高对比主题。
  */
@@ -20,6 +27,14 @@ export const activeColorMode = ref<ColorMode>('default');
 
 export const COLOR_MODE_STORAGE_KEY = 'tesslo.color-mode';
 export const LOCALE_STORAGE_KEY = 'tesslo.locale';
+/**
+ * 工作区布局偏好键（调色板宽、代码宽与两列的折叠状态）。
+ */
+export const WORKSPACE_LAYOUT_STORAGE_KEY = 'tesslo.workspace-layout';
+
+// 存储不可用时的内存兜底：鸿蒙 ArkWeb 关闭了 localStorage，宿主偏好尚未
+// 落盘时至少保证本会话内布局不丢。
+let workspaceLayoutMemory: string | null = null;
 
 /**
  * 读取已保存的颜色模式。
@@ -76,4 +91,29 @@ export function saveLocale(locale: Locale): void {
  */
 export function applyStoredColorMode(): void {
     applyColorMode(loadColorMode());
+}
+
+/**
+ * 读取已保存的工作区布局。
+ *
+ * @returns 工作区布局；未保存或内容非法时回退默认布局。
+ */
+export function loadWorkspaceLayout(): WorkspaceLayout {
+    const raw = getPreference(WORKSPACE_LAYOUT_STORAGE_KEY);
+    // 偏好层读不到（存储不可用）时用本会话内存态兜底。
+    if (raw === '' && workspaceLayoutMemory !== null) {
+        return parseWorkspaceLayout(workspaceLayoutMemory);
+    }
+    return parseWorkspaceLayout(raw);
+}
+
+/**
+ * 保存工作区布局：先规范化再写入偏好层，同时留一份内存态。
+ *
+ * @param layout - 工作区布局。
+ */
+export function saveWorkspaceLayout(layout: WorkspaceLayout): void {
+    const serialized = serializeWorkspaceLayout(normalizeWorkspaceLayout(layout));
+    workspaceLayoutMemory = serialized;
+    setPreference(WORKSPACE_LAYOUT_STORAGE_KEY, serialized);
 }

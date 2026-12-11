@@ -7,17 +7,19 @@
     /* 分类栏 60px / 调色板 250px 与宽档同口径（GAP-P01 / GAP-P02）：
        固定宽度列不随窄档压缩，调色板内容在自己的轨道内滚动，工作区列吃掉差额。
        三个变体都要显式写全：分栏模式多一列代码面板，少写一列会让它落到隐式行里
-       被压成竖条（见 .scratch-editor__main--code）。 */
+       被压成竖条（见 .scratch-editor__main--code）。
+       轨道宽走 --palette-track / --code-width（与宽档同一组变量）：
+       --palette-track 的下限仍是 250px，窄档不会把调色板压窄。 */
     .scratch-editor__main {
-        grid-template-columns: 3.75rem 15.625rem minmax(0, 1fr);
+        grid-template-columns: 3.75rem var(--palette-track) minmax(0, 1fr);
     }
 
     .scratch-editor__main--code {
-        grid-template-columns: 3.75rem 15.625rem minmax(0, 1fr) minmax(18rem, 38%);
+        grid-template-columns: 3.75rem var(--palette-track) minmax(0, 1fr) var(--code-track);
     }
 
     .scratch-editor__main--code-overlay {
-        grid-template-columns: 3.75rem 15.625rem minmax(0, 1fr);
+        grid-template-columns: 3.75rem var(--palette-track) minmax(0, 1fr);
     }
 
     .scratch-stage-column {

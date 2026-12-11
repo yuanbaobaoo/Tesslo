@@ -1170,5 +1170,14 @@ export const EN_MESSAGES = {
         copied: 'Copied',
         collapse: 'Collapse',
         empty: 'This sprite has no blocks yet'
+    },
+    workspaceLayout: {
+        // Workspace layout (column resize + column collapse)
+        menu: 'Layout',
+        palette: 'Palette',
+        code: 'Code panel',
+        stage: 'Stage',
+        paletteSeparator: 'Resize palette',
+        codeSeparator: 'Resize code panel'
     }
 } satisfies MessageTree;

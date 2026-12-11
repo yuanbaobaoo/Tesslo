@@ -10,6 +10,7 @@ import type {BlockElement} from '@/engine';
 
 import type {AnchorRect} from './fields/anchor';
 
+import {shiftedBlockIds} from './block-tree.ts';
 import {useTouchMode} from './touch/touch-mode.ts';
 import {
     DELETE_ZONE_NEAR_PX,
@@ -26,12 +27,25 @@ import {
     GRID_SIZE,
     COMMENT_MINIMIZED_WIDTH,
     clientToWorkspace,
+    collectSubtreeIds,
     nextZoom,
     type BlankContextPayload,
     type BlockContextPayload,
     type CommentItem,
-    type ConnectorTarget
+    type ConnectorRole,
+    type ConnectorTarget,
+    type GhostSnapTarget
 } from './workspace-model';
+
+import {
+    HAT_ROLES,
+    collectSnapCandidates,
+    isHatShape,
+    nearestEmbeddableSlot,
+    nearestSnapCandidate,
+    type SnapAnchor,
+    type SnapCandidate
+} from './block-snap';
 
 import {
     blockFillFallback,
@@ -88,11 +102,12 @@ const COMMENT_BAR_PX = 24;
  * 注释文本区底部留白（屏幕 px）。
  */
 const COMMENT_BOTTOM_PAD_PX = 8;
-// 调色板拖影不属于任何脚本：找连接点时要排除「自身脚本」，用一个不可能出现的 ID 占位。
-const GHOST_SCRIPT_ID = '__palette_ghost__';
-
 const props = defineProps<{
     elements: readonly SlotAwareElement[];
+    /**
+     * 当前目标的积木表（工程 JSON 的 blocks 对象）：拖拽拆开与插入要按它算父子关系。
+     */
+    blocks: Readonly<Record<string, Record<string, unknown>>>;
     selectedBlockId?: string;
     hatBlockIds?: ReadonlySet<string>;
     comments?: readonly CommentItem[];
@@ -103,12 +118,18 @@ const props = defineProps<{
     /**
      * 调色板拖影的吸附目标：拖影不在画布内拖拽，目标由编辑器算好传进来；null 表示没有。
      */
-    ghostSnap?: ConnectorTarget | null;
+    ghostSnap?: GhostSnapTarget | null;
 }>();
 
 const emit = defineEmits<{
-    'move-script': [scriptId: string, x: number, y: number];
-    'insert-script': [scriptId: string, blockId: string, role: 'next' | 'substack' | 'before'];
+    /**
+     * 拖拽松手在空白处：被拖的那一段（头块 + 下家链）落成独立顶层脚本。
+     */
+    'drag-move': [headId: string, x: number, y: number];
+    /**
+     * 拖拽松手吸附到连接点：先拆开再插入（同一次提交 = 一步撤销）。
+     */
+    'drag-insert': [headId: string, target: ConnectorTarget];
     'select-block': [blockId: string, scriptId: string, x: number, y: number];
     'select-slot': [
         slot: {
@@ -126,9 +147,9 @@ const emit = defineEmits<{
     'blank-context': [payload: BlankContextPayload];
     'block-context': [payload: BlockContextPayload];
     /**
-     * 拖回调色板删除：顶层脚本或槽位子块 ID。
+     * 拖回调色板删除：被拖那一段的头块 ID（顶层脚本头或堆叠中段或槽位子块）。
      */
-    'drag-delete': [blockId: string];
+    'drag-delete': [headId: string];
     /**
      * 槽位子块拖出到工作区：子块 ID、落点与槽位回退的字面量类型。
      */
@@ -147,16 +168,43 @@ const emit = defineEmits<{
 
 // 当前拖拽状态；null 表示没在拖
 const drag = ref<{
+    /**
+     * 被拖那一段的头块 ID（拆开后它就是新的顶层脚本头）。
+     */
+    blockId: string;
+    /**
+     * 被拖那一段的全部积木 ID（头块 + 下家链 + 各自输入槽里的报告器）。
+     */
+    segmentIds: ReadonlySet<string>;
+    /**
+     * 被拖段尾块的连接点（工作区坐标，尾块左下角）：顶部候选（before）用它比。
+     */
+    tailX: number;
+    tailY: number;
+    /**
+     * 会被挤下去的积木 ID 集合（插入点在堆叠中段时，下方那一段整体下移）。
+     */
+    shiftIds: ReadonlySet<string>;
+    /**
+     * 让位高度（工作区单位）：被拖头块的高度。
+     */
+    shiftHeight: number;
+    /**
+     * 所属顶层脚本 ID（点选积木时回传用）。
+     */
     scriptId: string;
     originX: number;
     originY: number;
     startX: number;
     startY: number;
-    blockId: string;
     hitX: number;
     hitY: number;
     dx: number;
     dy: number;
+    /**
+     * 是否已越过拖拽起始阈值（dragRadius）：没越过时积木还不跟指针走。
+     */
+    started: boolean;
     target: ConnectorTarget | null;
     /**
      * 拖拽头是否报告器/布尔（只进槽位，不进堆叠口）。
@@ -174,6 +222,10 @@ const drag = ref<{
      * 报告器悬停的可嵌入槽位（替换发光 + 松手嵌入；inputType 作影子默认值）。
      */
     slotTarget: {blockId: string; input: string; inputType: number} | null;
+    /**
+     * 本次拖拽的吸附候选点（拖拽开始时算一次：显示列表在拖拽期间不变）。
+     */
+    candidates: readonly SnapCandidate[];
 } | null>(null);
 // SVG 根节点（坐标换算用）
 const svg = ref<SVGSVGElement | null>(null);
@@ -309,20 +361,45 @@ const canZoomReset = computed(() => Math.abs(scale.value - ZOOM_BASE) > 1e-9);
 const deleteZoneVisible = computed(() => touchEnabled.value && drag.value !== null);
 
 /**
- * 拖拽时给跟随指针的元素加位移：普通拖拽按脚本，槽位子块拖拽按子树集合。
+ * 空集合（没有积木参与时复用）。
+ */
+const EMPTY_BLOCK_IDS: ReadonlySet<string> = new Set<string>();
+
+/**
+ * 拖拽时给跟随指针的元素加位移：普通拖拽按被拖的那一段，槽位子块拖拽按子树集合。
  */
 const rendered = computed<readonly SlotAwareElement[]>(() => {
     const state = drag.value;
     if (state === null) {
-        return props.elements;
+        // 调色板拖影：插入点下方的那一段让位（拖影本身不在画布内渲染）。
+        const ghost = props.ghostSnap ?? null;
+        if (ghost === null || ghost.shiftIds.size === 0) {
+            return props.elements;
+        }
+        return props.elements.map(element =>
+            ghost.shiftIds.has(element.blockId)
+                ? translateBlockElement(element, 0, ghost.height || BLOCK_ROW_HEIGHT)
+                : element
+        );
     }
+    // 没越过拖拽起始阈值时积木不跟指针走（避免点击时积木先抖一下）。
+    const dx = state.started ? state.dx : 0;
+    const dy = state.started ? state.dy : 0;
     return props.elements.map(element => {
-        const follows =
-            state.fromSlot === null
-                ? element.scriptId === state.scriptId
-                : state.childIds.has(element.blockId);
-        // 平移必须连内腔一起搬：cavities 是绝对坐标，只搬 x/y 会让 C 形块外框与内腔脱开。
-        return follows ? translateBlockElement(element, state.dx, state.dy) : element;
+        if (state.fromSlot === null) {
+            if (state.segmentIds.has(element.blockId)) {
+                // 平移必须连内腔一起搬：cavities 是绝对坐标，只搬 x/y 会让 C 形块外框与内腔脱开。
+                return translateBlockElement(element, dx, dy);
+            }
+            if (state.shiftIds.has(element.blockId)) {
+                // 插入点下方的那一段整体下移一个头块高度（Scratch 的插入让位）。
+                return translateBlockElement(element, 0, state.shiftHeight);
+            }
+            return element;
+        }
+        return state.childIds.has(element.blockId)
+            ? translateBlockElement(element, dx, dy)
+            : element;
     });
 });
 
@@ -406,36 +483,21 @@ function slotArrowAttrs(element: BlockElement): {
 }
 
 /**
- * 找离指针最近的连接点（排除正在拖的脚本自身）。
+ * 把吸附候选点转成落点目标（剪影宽度留空，由调用方按拖拽头块补）。
  *
- * @param x - 工作区 X。
- * @param y - 工作区 Y。
- * @param scriptId - 正在拖的脚本。
- * @returns 连接点；阈值内没有为 null。
+ * @param candidate - 候选点。
+ * @returns 落点目标。
  */
-function nearestConnector(x: number, y: number, scriptId: string): ConnectorTarget | null {
-    let best: ConnectorTarget | null = null;
-    // 吸附半径取当前阈值表（触屏 60 / 鼠标 36 工作区单位，见 touch/thresholds.ts）
-    let bestDistance = thresholds.value.SNAP_RADIUS;
-    for (const element of props.elements) {
-        if (element.scriptId === scriptId) {
-            continue;
-        }
-        let role: 'next' | 'substack';
-        if (element.kind === 'next-connector') {
-            role = 'next';
-        } else if (element.kind === 'substack-connector') {
-            role = 'substack';
-        } else {
-            continue;
-        }
-        const distance = Math.hypot(element.x - x, element.y - y);
-        if (distance < bestDistance) {
-            bestDistance = distance;
-            best = {blockId: element.text, role, x: element.x, y: element.y, width: 0};
-        }
-    }
-    return best;
+function connectorTargetOf(candidate: SnapCandidate): ConnectorTarget {
+    return {
+        blockId: candidate.blockId,
+        role: candidate.role,
+        input: candidate.input,
+        x: candidate.x,
+        y: candidate.y,
+        width: 0,
+        height: 0
+    };
 }
 
 /**
@@ -484,6 +546,7 @@ const slotTargetElement = computed<BlockElement | null>(() => {
 const dropIndicator = computed<{
     glow: {x: number; y: number; w: number; h: number; replacement: boolean};
     marker: {x: number; y: number; w: number; h: number};
+    connector: {x: number; y: number} | null;
 } | null>(() => {
     const state = drag.value;
     // 调色板拖影不经过画布内拖拽，吸附目标由编辑器经 props 传进来。
@@ -496,80 +559,62 @@ const dropIndicator = computed<{
     if (slot !== null) {
         return {
             glow: {x: slot.x - 2, y: slot.y - 2, w: slot.w + 4, h: slot.h + 4, replacement: true},
-            marker: {x: slot.x, y: slot.y, w: slot.w, h: slot.h}
+            marker: {x: slot.x, y: slot.y, w: slot.w, h: slot.h},
+            connector: null
         };
     }
     const target = state === null ? ghost : state.target;
     if (target === null) {
         return null;
     }
-    if (target.role === 'before') {
-        // 替换目标块：白色发光包住目标块，剪影落在同一位置。
-        return {
-            glow: {
-                x: target.x - 2,
-                y: target.y - 2,
-                w: target.width + 4,
-                h: BLOCK_ROW_HEIGHT + 4,
-                replacement: true
-            },
-            marker: {x: target.x, y: target.y, w: target.width, h: BLOCK_ROW_HEIGHT}
-        };
-    }
-    // 追加/嵌套：黄色发光包住落下位置，剪影用被拖脚本的头部块宽。
+    // 堆叠类落点（追加 / 插到中间 / 放进嘴 / 接到之前）都是「插入」：
+    // 黄色堆叠发光 + 插入标记画在连接点上，连接点本身再画一圈高亮。
     const headWidth = state === null ? target.width : dragHeadSize.value.w;
+    const headHeight = (state === null ? target.height : dragHeadSize.value.h) || BLOCK_ROW_HEIGHT;
     return {
         glow: {
             x: target.x - 4,
             y: target.y - 4,
             w: headWidth + 8,
-            h: BLOCK_ROW_HEIGHT + 8,
+            h: headHeight + 8,
             replacement: false
         },
-        marker: {x: target.x, y: target.y, w: headWidth, h: BLOCK_ROW_HEIGHT}
+        marker: {x: target.x, y: target.y, w: headWidth, h: headHeight},
+        connector: {x: target.x, y: target.y}
     };
 });
 
 /**
- * 指针下的积木（用于“插到它前面”）。
+ * 调色板拖影的吸附目标：按拖影的连接点找最近的连接点。
  *
- * @param x - 工作区 X。
- * @param y - 工作区 Y。
- * @param scriptId - 正在拖的脚本。
- * @returns 目标；没有为 null。
- */
-function blockBefore(x: number, y: number, scriptId: string): ConnectorTarget | null {
-    for (const element of [...props.elements].reverse()) {
-        if (element.kind !== 'block' || element.scriptId === scriptId || element.scriptId === '') {
-            continue;
-        }
-        if (
-            x >= element.x &&
-            x <= element.x + element.w &&
-            y >= element.y &&
-            y <= element.y + element.h
-        ) {
-            return {
-                blockId: element.blockId,
-                role: 'before',
-                x: element.x,
-                y: element.y,
-                width: element.w
-            };
-        }
-    }
-    return null;
-}
-
-/**
- * 调色板拖影的吸附目标：按拖影头部连接点找最近的连接点或替换目标。
+ * 候选点覆盖所有位置（任意块底部、任意 C 形嘴、任意顶层脚本头块顶部）， 拖影本身不在显示列表里，所以不需要排除集合。参照点与画布内拖拽同口径：头块左上角比 next /
+ * 嘴候选，尾块左下角比顶部候选。
  *
  * @param x - 拖影头部左上角的工作区 X。
  * @param y - 拖影头部左上角的工作区 Y。
+ * @param tailOffset - 拖影尾块左下角相对头块左上角的偏移（缺省与头块同点）。
+ * @param roles - 参与的连接角色集合（缺省全部）。
+ * @param current - 上一帧命中的候选（缺省没有；带它候选切换才有粘滞）。
  * @returns 目标；阈值内没有为 null。
  */
-function snapTargetAt(x: number, y: number): ConnectorTarget | null {
-    return nearestConnector(x, y, GHOST_SCRIPT_ID) ?? blockBefore(x, y, GHOST_SCRIPT_ID);
+function snapTargetAt(
+    x: number,
+    y: number,
+    tailOffset?: {x: number; y: number},
+    roles?: ReadonlySet<ConnectorRole>,
+    current?: SnapAnchor | null
+): ConnectorTarget | null {
+    const candidates = collectSnapCandidates(props.elements, new Set<string>(), roles);
+    const tail = tailOffset === undefined ? {x, y} : {x: x + tailOffset.x, y: y + tailOffset.y};
+    const hit = nearestSnapCandidate(
+        candidates,
+        {x, y},
+        tail,
+        thresholds.value.SNAP_RADIUS,
+        current ?? null,
+        thresholds.value.CONNECTION_PREFERENCE
+    );
+    return hit === null ? null : connectorTargetOf(hit);
 }
 
 /**
@@ -592,20 +637,53 @@ function pointOf(event: {clientX: number; clientY: number}): {x: number; y: numb
 }
 
 /**
+ * 点是否落在矩形内。
+ */
+function insideRect(
+    x: number,
+    y: number,
+    left: number,
+    top: number,
+    width: number,
+    height: number
+): boolean {
+    return x >= left && x <= left + width && y >= top && y <= top + height;
+}
+
+/**
  * 命中一个积木元素。
+ *
+ * C 形块的外接矩形盖住了嘴里的内容，但它的轮廓在嘴的位置是挖空的：点在嘴里时命中的是嘴里的积木，不是 C
+ * 形块自己。这里按「谁真的画在那儿」判定：命中点落在某块的内腔里就不算它命中；真的没命中任何块时（点在空的嘴部），退回包住该点的最内层 C 形块（点嘴部也能选中 C 形块的老行为）。
  */
 function hitTest(x: number, y: number): BlockElement | undefined {
-    return [...props.elements]
-        .reverse()
-        .find(
-            element =>
-                isBlockBody(element) &&
-                element.scriptId !== '' &&
-                x >= element.x &&
-                x <= element.x + element.w &&
-                y >= element.y &&
-                y <= element.y + element.h
-        );
+    const bodies = props.elements.filter(
+        element =>
+            isBlockBody(element) &&
+            element.scriptId !== '' &&
+            insideRect(x, y, element.x, element.y, element.w, element.h)
+    );
+    if (bodies.length === 0) {
+        return undefined;
+    }
+    const covering = bodies.filter(
+        element =>
+            !element.cavities.some(cavity =>
+                insideRect(x, y, cavity.x, cavity.y, cavity.w, cavity.h)
+            )
+    );
+    if (covering.length > 0) {
+        // 显示列表里后画的在上层（上游的绘制顺序）。
+        return covering[covering.length - 1];
+    }
+    const inMouth = bodies.filter(element =>
+        element.cavities.some(cavity => insideRect(x, y, cavity.x, cavity.y, cavity.w, cavity.h))
+    );
+    if (inMouth.length === 0) {
+        return bodies[bodies.length - 1];
+    }
+    // 嘴里的积木按缩进排布（每层缩进竖梁宽），x 最大的就是最内层。
+    return inMouth.reduce((inner, element) => (element.x >= inner.x ? element : inner));
 }
 
 /**
@@ -670,6 +748,28 @@ function childSubtreeIds(rootId: string): ReadonlySet<string> {
 }
 
 /**
+ * 被拖那一段的积木 ID 集合：抓到的块 + 它下面的链（含各自输入槽里的报告器）。
+ *
+ * @param headId - 抓到的积木 ID。
+ * @param scriptId - 所属顶层脚本 ID（没有积木表时按整段脚本兜底）。
+ * @returns 积木 ID 集合。
+ */
+function segmentIdsOf(headId: string, scriptId: string): ReadonlySet<string> {
+    const ids = collectSubtreeIds(props.blocks, headId, true);
+    if (ids.size > 0) {
+        return ids;
+    }
+    // 兜底：没有积木表时按整段脚本跟走（与旧行为一致）。
+    const scriptIds = new Set<string>();
+    for (const element of props.elements) {
+        if (element.kind === 'block' && element.scriptId === scriptId) {
+            scriptIds.add(element.blockId);
+        }
+    }
+    return scriptIds;
+}
+
+/**
  * 判断一个积木元素是否是报告器/布尔（上游口径：带输出连接点的块）。
  *
  * 用形状名判定而不是按高度猜：布尔块里嵌了 40 高的报告器时整块高 48， 与普通堆叠块的行高相同，按高度判定会漏判。
@@ -684,6 +784,44 @@ function isReporterElement(element: BlockElement): boolean {
 }
 
 /**
+ * 被拖段的尾块连接点（尾块左下角，工作区坐标）：顶部候选（before）用它比距离。
+ *
+ * 尾块沿积木表的 next 链走；查不到时兜底取被拖集合里底边最低的块。
+ *
+ * @param headId - 被拖段的头块 ID。
+ * @param segmentIds - 被拖段的积木 ID 集合。
+ * @returns 尾块连接点坐标。
+ */
+function segmentTailPoint(headId: string, segmentIds: ReadonlySet<string>): {x: number; y: number} {
+    let cursor = headId;
+    const seen = new Set<string>();
+    while (!seen.has(cursor)) {
+        seen.add(cursor);
+        const next = props.blocks[cursor]?.['next'];
+        if (typeof next !== 'string' || props.blocks[next] === undefined) {
+            break;
+        }
+        cursor = next;
+    }
+    const tail = props.elements.find(
+        element => element.kind === 'block' && element.blockId === cursor
+    );
+    if (tail !== undefined) {
+        return {x: tail.x, y: tail.y + tail.h};
+    }
+    let lowest: BlockElement | null = null;
+    for (const element of props.elements) {
+        if (element.kind !== 'block' || !segmentIds.has(element.blockId)) {
+            continue;
+        }
+        if (lowest === null || element.y + element.h > lowest.y + lowest.h) {
+            lowest = element;
+        }
+    }
+    return lowest === null ? {x: 0, y: 0} : {x: lowest.x, y: lowest.y + lowest.h};
+}
+
+/**
  * 指针是否悬停在调色板上（拖回调色板删除的判定）。
  *
  * @param clientX - 视口 X。
@@ -693,16 +831,6 @@ function isReporterElement(element: BlockElement): boolean {
 function paletteHoverAt(clientX: number, clientY: number): boolean {
     const hit = document.elementFromPoint(clientX, clientY);
     return hit !== null && hit.closest('.scratch-palette') !== null;
-}
-
-/**
- * 槽位是否接受报告器嵌入：只进数值/文本字面量槽（颜色槽 9 与菜单槽不收）。
- *
- * @param element - 槽位元素。
- * @returns 可嵌入返回 true。
- */
-function isEmbeddableSlot(element: BlockElement): boolean {
-    return element.kind === 'slot' && element.inputKind === 'literal' && element.inputType !== 9;
 }
 
 /**
@@ -895,8 +1023,15 @@ function fireLongPress(): void {
  * @returns 样式对象或 undefined。
  */
 function elementStyle(element: BlockElement): Record<string, string> | undefined {
-    if (drag.value !== null && element.scriptId === drag.value.scriptId) {
-        return {filter: 'var(--t-shadow-drag)'};
+    const state = drag.value;
+    if (state !== null) {
+        const follows =
+            state.fromSlot === null
+                ? state.segmentIds.has(element.blockId)
+                : state.childIds.has(element.blockId);
+        if (follows) {
+            return {filter: 'var(--t-shadow-drag)'};
+        }
     }
     if (pressedBlockId.value !== null && element.blockId === pressedBlockId.value) {
         return {filter: 'brightness(0.8)'};
@@ -988,22 +1123,30 @@ function onPointerDown(event: PointerEvent): void {
             const head = props.elements.find(
                 element => element.kind === 'block' && element.blockId === slot.inputBlockId
             );
+            const childIds = childSubtreeIds(slot.inputBlockId);
             drag.value = {
                 scriptId: slot.scriptId,
                 originX: head?.x ?? slot.x,
                 originY: head?.y ?? slot.y,
                 blockId: slot.inputBlockId,
+                segmentIds: childIds,
+                tailX: head?.x ?? slot.x,
+                tailY: (head?.y ?? slot.y) + (head?.h ?? 0),
+                shiftIds: EMPTY_BLOCK_IDS,
+                shiftHeight: 0,
                 hitX: slot.x,
                 hitY: slot.y,
                 startX: point.x,
                 startY: point.y,
                 dx: 0,
                 dy: 0,
+                started: false,
                 target: null,
                 isReporter: true,
                 fromSlot: {blockId: slot.blockId, input: slot.input, inputType: slot.inputType},
-                childIds: childSubtreeIds(slot.inputBlockId),
-                slotTarget: null
+                childIds,
+                slotTarget: null,
+                candidates: []
             };
             if (svg.value !== null) {
                 capturePointer(svg.value, event.pointerId);
@@ -1053,28 +1196,43 @@ function onPointerDown(event: PointerEvent): void {
         }
         return;
     }
-    const scriptElements = props.elements.filter(
-        element => element.kind === 'block' && element.scriptId === hit.scriptId
+    // 被拖的那一段 = 抓到的块 + 它下面的链（含各自子栈与输入槽里的报告器）；
+    // 上方的部分原地保留（拆开由编辑器在松手时落模型）。
+    const segmentIds = segmentIdsOf(hit.blockId, hit.scriptId);
+    const headElement = props.elements.find(
+        element => element.kind === 'block' && element.blockId === hit.blockId
     );
-    const originX = Math.min(...scriptElements.map(element => element.x));
-    const originY = Math.min(...scriptElements.map(element => element.y));
+    const tail = segmentTailPoint(hit.blockId, segmentIds);
+    // 帽子块只能接到别的顶层脚本头上：候选只看 before。
+    const candidates = collectSnapCandidates(
+        props.elements,
+        segmentIds,
+        isHatShape(headElement?.shape ?? '') ? HAT_ROLES : undefined
+    );
     drag.value = {
         scriptId: hit.scriptId,
-        originX,
-        originY,
+        originX: headElement?.x ?? hit.x,
+        originY: headElement?.y ?? hit.y,
         blockId: hit.blockId,
+        segmentIds,
+        tailX: tail.x,
+        tailY: tail.y,
+        shiftIds: EMPTY_BLOCK_IDS,
+        shiftHeight: headElement?.h ?? BLOCK_ROW_HEIGHT,
         hitX: hit.x,
         hitY: hit.y,
         startX: point.x,
         startY: point.y,
         dx: 0,
         dy: 0,
+        started: false,
         target: null,
         // 报告器拖拽只找槽位；堆叠块只找连接点（Scratch 语义互斥）。
         isReporter: isReporterElement(hit),
         fromSlot: null,
         childIds: new Set<string>(),
-        slotTarget: null
+        slotTarget: null,
+        candidates
     };
     if (svg.value !== null) {
         capturePointer(svg.value, event.pointerId);
@@ -1121,22 +1279,49 @@ function onPointerMove(event: PointerEvent): void {
     const point = pointOf(event);
     state.dx = point.x - state.startX;
     state.dy = point.y - state.startY;
-    // 报告器拖拽只找可嵌入槽位；堆叠块拖拽只找连接点/替换目标。
-    if (state.isReporter) {
-        const slot = slotTest(point.x, point.y);
-        state.slotTarget =
-            slot !== undefined && isEmbeddableSlot(slot)
-                ? {blockId: slot.blockId, input: slot.input, inputType: slot.inputType}
-                : null;
+    // 越过拖拽起始阈值（dragRadius）才算真的在拖。
+    if (state.started !== true && Math.hypot(state.dx, state.dy) >= thresholds.value.DRAG_RADIUS) {
+        state.started = true;
+    }
+    if (state.started !== true) {
+        state.slotTarget = null;
         state.target = null;
         return;
     }
-    // 吸附按**被拖脚本自己的头部连接点**判定，不按指针：指针多半落在积木中部，
-    // 离目标连接点几十像素，按指针算等于永远吸不上（上游 Blockly 同口径）。
-    const headX = state.originX + state.dx;
-    const headY = state.originY + state.dy;
-    state.target =
-        nearestConnector(headX, headY, state.scriptId) ?? blockBefore(headX, headY, state.scriptId);
+    // 报告器拖拽只找可嵌入槽位；堆叠块拖拽只找连接点（Scratch 语义互斥）。
+    if (state.isReporter) {
+        // 被拖报告器自己的槽位不能成为候选（否则松手会把它嵌进自己的输入）。
+        const exclude = state.fromSlot === null ? state.segmentIds : state.childIds;
+        const slot = nearestEmbeddableSlot(
+            props.elements,
+            exclude,
+            point.x,
+            point.y,
+            thresholds.value.SNAP_SLOT_RADIUS
+        );
+        state.slotTarget =
+            slot === null
+                ? null
+                : {blockId: slot.blockId, input: slot.input, inputType: slot.inputType};
+        state.target = null;
+        return;
+    }
+    // 吸附按被拖段的连接点判定（Blockly 口径）：头部 previous 连接点比 next /
+    // 嘴候选，尾部 next 连接点比顶部候选；当前候选带粘滞，不会在两个候选间跳。
+    const head = {x: state.originX + state.dx, y: state.originY + state.dy};
+    const tail = {x: state.tailX + state.dx, y: state.tailY + state.dy};
+    const hit = nearestSnapCandidate(
+        state.candidates,
+        head,
+        tail,
+        thresholds.value.SNAP_RADIUS,
+        state.target,
+        thresholds.value.CONNECTION_PREFERENCE
+    );
+    state.target = hit === null ? null : connectorTargetOf(hit);
+    // 插入点下方的那一段让位（Scratch 的插入标记会把下面的积木挤下去）。
+    state.shiftIds =
+        state.target === null ? EMPTY_BLOCK_IDS : shiftedBlockIds(props.blocks, state.target);
 }
 
 /**
@@ -1168,8 +1353,16 @@ function onPointerUp(event: PointerEvent): void {
     if (svg.value !== null) {
         releasePointer(svg.value, event.pointerId);
     }
+    // 点击 vs 拖拽：工作区位移 × 缩放小于点击阈值（屏幕像素）按点击处理。
+    // 先判点击：点一下不能顺手删块或提交空操作。
+    const movedPx = Math.max(Math.abs(state.dx), Math.abs(state.dy)) * scale.value;
+    if (movedPx < thresholds.value.CLICK_MAX_PX) {
+        emit('select-block', state.blockId, state.scriptId, state.hitX, state.hitY);
+        return;
+    }
     // 触屏删除区：拖入右上角热区松手 = 删除（与拖回调色板同一删除函数）。
-    if (touchEnabled.value) {
+    // 只有真的拖起来了才删：点一下热区里的积木不该删掉它。
+    if (state.started && touchEnabled.value) {
         const element = container.value;
         if (
             element !== null &&
@@ -1179,13 +1372,13 @@ function onPointerUp(event: PointerEvent): void {
                 deleteZoneRect(element.getBoundingClientRect())
             )
         ) {
-            emit('drag-delete', state.fromSlot === null ? state.scriptId : state.blockId);
+            emit('drag-delete', state.blockId);
             return;
         }
     }
-    // 拖回调色板：master 行为是删除（顶层脚本或槽位子块）。
-    if (paletteHoverAt(event.clientX, event.clientY)) {
-        emit('drag-delete', state.fromSlot === null ? state.scriptId : state.blockId);
+    // 拖回调色板：master 行为是删除（只删被拖的那一段，上方保留）。
+    if (state.started && paletteHoverAt(event.clientX, event.clientY)) {
+        emit('drag-delete', state.blockId);
         return;
     }
     // 报告器松手在槽位上：嵌入该槽位（从槽位换槽也走这里），影子默认值用槽位类型。
@@ -1199,33 +1392,26 @@ function onPointerUp(event: PointerEvent): void {
         );
         return;
     }
-    // 槽位子块拖到工作区：成为独立积木，来源槽位回退字面量；原地点击不拆出。
+    // 槽位子块拖到工作区：成为独立积木，来源槽位回退字面量。
     if (state.fromSlot !== null) {
-        const movedFromSlot = Math.max(Math.abs(state.dx), Math.abs(state.dy)) * scale.value;
-        if (movedFromSlot >= thresholds.value.CLICK_MAX_PX) {
-            emit(
-                'detach-block',
-                state.blockId,
-                Math.max(0, Math.round(state.originX + state.dx)),
-                Math.max(0, Math.round(state.originY + state.dy)),
-                state.fromSlot.inputType === 4 ? 4 : 10
-            );
-        }
+        emit(
+            'detach-block',
+            state.blockId,
+            Math.max(0, Math.round(state.originX + state.dx)),
+            Math.max(0, Math.round(state.originY + state.dy)),
+            state.fromSlot.inputType === 4 ? 4 : 10
+        );
         return;
     }
+    // 吸附到连接点：先拆开再插入（编辑器一次提交 = 一步撤销）。
     if (state.target !== null) {
-        emit('insert-script', state.scriptId, state.target.blockId, state.target.role);
+        emit('drag-insert', state.blockId, state.target);
         return;
     }
-    // 点击 vs 拖拽：工作区位移 × 缩放小于点击阈值（屏幕像素）按点击处理。
-    const movedPx = Math.max(Math.abs(state.dx), Math.abs(state.dy)) * scale.value;
-    if (movedPx < thresholds.value.CLICK_MAX_PX) {
-        emit('select-block', state.blockId, state.scriptId, state.hitX, state.hitY);
-        return;
-    }
+    // 落在空白处：被拖的那一段成为独立顶层脚本（位置 = 原位置 + 位移）。
     emit(
-        'move-script',
-        state.scriptId,
+        'drag-move',
+        state.blockId,
         Math.round(state.originX + state.dx),
         Math.round(state.originY + state.dy)
     );
@@ -1825,6 +2011,15 @@ defineExpose({focusWorkspace, workspacePointAt, viewportContains, getScale, snap
                         :height="dropIndicator.marker.h"
                         rx="6"
                         class="block-canvas__insertion"
+                    />
+                    <!-- 连接点高亮（master css.ts：#fc3、宽 4px、无填充） -->
+                    <circle
+                        v-if="dropIndicator !== null && dropIndicator.connector !== null"
+                        :cx="dropIndicator.connector.x"
+                        :cy="dropIndicator.connector.y"
+                        :r="2"
+                        class="block-canvas__connector"
+                        vector-effect="non-scaling-stroke"
                     />
                 </svg>
                 <!-- 注释便签层：黄色便签随工作区一起缩放；折叠态只留顶栏 -->

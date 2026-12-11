@@ -231,11 +231,19 @@
 .scratch-editor__main {
     position: relative;
     display: grid;
-    /* 分类栏 60px / flyout 250px（master checkable_continuous_flyout.getWidth()）；
-       第 2 列用 minmax(250px, 15.625rem) 兜底（FB-2 / GAP-P07）：轨道本身
-       不被压到 250px 以下。注意 _responsive.scss 的 ≤1200 断点会整条覆盖
-       grid-template-columns，那条覆盖属 GAP-P01（P0，3C-1 波次），本波次不动。 */
-    grid-template-columns: 3.75rem minmax(250px, 15.625rem) minmax(0, 1fr);
+    /* 列宽模型：调色板宽与代码列宽都挂在容器上（--palette-width / --code-width），
+       拖拽时 JS 直接改这两个自定义属性，栅格随之变化。
+       --palette-track 是实际轨道宽：250px 是 1:1 恒定量（FB-2 / GAP-P01 /
+       GAP-P07），任何断点都不得压窄，所以用 max() 兜底而不是 minmax()。
+       --code-width 默认 38%（与旧的 minmax(18rem, 38%) 同口径）。
+       注意 _responsive.scss 的 ≤1200 断点会整条覆盖 grid-template-columns，
+       那里的三条模板必须同步用同一组变量，否则窄档会退回旧轨道。 */
+    --palette-width: 15.625rem;
+    --palette-track: max(250px, var(--palette-width));
+    --code-width: 38%;
+    /* 代码列轨道：18rem 下限 + --code-width 上限。 */
+    --code-track: minmax(18rem, var(--code-width));
+    grid-template-columns: 3.75rem var(--palette-track) minmax(0, 1fr);
     flex: 1;
     min-height: 0;
     overflow: hidden;
@@ -246,17 +254,43 @@
 /* 只读代码侧栏（N3-C2）：分栏模式在画布右侧加一列（约 38%，下限 18rem）；
    覆盖模式不加列，面板自身 absolute 盖住画布列（画布 / 代码二选一）。 */
 .scratch-editor__main--code {
-    grid-template-columns: 3.75rem minmax(250px, 15.625rem) minmax(0, 1fr) minmax(18rem, 38%);
+    grid-template-columns: 3.75rem var(--palette-track) minmax(0, 1fr) var(--code-track);
 }
 
 .scratch-editor__main--code-overlay {
-    grid-template-columns: 3.75rem minmax(250px, 15.625rem) minmax(0, 1fr);
+    /* 覆盖模式没有代码列：面板改为绝对定位，默认盖住分类栏与调色板之外的
+       全部画布区；拖拽后 JS 写 px 值覆盖这个默认值。 */
+    --code-width: calc(100% - 3.75rem - var(--palette-track));
+    grid-template-columns: 3.75rem var(--palette-track) minmax(0, 1fr);
+}
+
+/* 调色板收起：整列隐藏。元素 display:none 之后栅格自动排布会把工作区挪进
+   调色板列，所以轨道宽度也要一起归零。 */
+.scratch-editor__main--palette-collapsed {
+    --palette-track: 0px;
+}
+
+.scratch-palette--collapsed {
+    display: none;
+}
+
+/* 分隔条在场时由分隔条画那条 1px 线，避免与调色板自身的右边框叠成 2px。 */
+.scratch-editor__main--resizable .scratch-palette {
+    border-right: none;
+}
+
+/* 舞台列收起：整列隐藏。舞台尺寸门禁要求这一列的宽度由舞台盒内容决定，
+   所以折叠只切 display，不碰 flex 与宽度。 */
+.scratch-stage-column--collapsed {
+    display: none;
 }
 
 .scratch-categories {
     position: relative;
     display: flex;
     flex-direction: column;
+    /* 列位写死：调色板列被 display:none 隐藏时，其余列不跟着挪位。 */
+    grid-column: 1;
     min-height: 0;
     background: var(--t-ui-white);
     border-right: 1px solid var(--t-ui-black-transparent);
@@ -328,6 +362,8 @@
 
 /* flyout 外壳底色 #F9F9F9 @0.8（css.ts .blocklyFlyoutBackground）。 */
 .scratch-palette {
+    /* 列位写死：调色板列被 display:none 隐藏时，其余列不跟着挪位。 */
+    grid-column: 2;
     padding: 0.5rem 0.5rem 1.5rem;
     overflow-y: auto;
     background: var(--t-flyout-bg);
@@ -545,6 +581,8 @@
 
 .scratch-workspace {
     position: relative;
+    /* 列位写死：调色板列被 display:none 隐藏时，其余列不跟着挪位。 */
+    grid-column: 3;
     min-width: 0;
     min-height: 0;
     overflow: hidden;

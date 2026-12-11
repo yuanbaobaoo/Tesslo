@@ -16,7 +16,7 @@
 //
 // 生成物从不执行；Rust VM 是唯一执行器。
 
-import {FILE_BANNER, RUNTIME_HEADER} from './header.ts';
+import {FILE_BANNER, RUNTIME_MODULE_TEXT} from './header.ts';
 import {
     isHatEntry,
     isSpecialEntry,
@@ -47,6 +47,21 @@ import {
  * 一个缩进层级。
  */
 const INDENT = '    ';
+
+/**
+ * 运行时模块文件名（角色文件按相对路径 import 它）。
+ */
+const RUNTIME_MODULE_FILE_NAME = 'tesslo-runtime.ts';
+
+/**
+ * 运行时模块导出的值：import 行按这个顺序取用到的名字。
+ */
+const RUNTIME_VALUE_EXPORTS: readonly string[] = ['rt', 'toNumber', 'toBoolean', 'toString'];
+
+/**
+ * 运行时模块导出的类型：import 行按这个顺序取用到的名字（类型用 `type` 修饰）。
+ */
+const RUNTIME_TYPE_EXPORTS: readonly string[] = ['Value', 'TessloRuntime'];
 
 /**
  * 行内提示占位符（块没有提示时锚点行只有 ID）。
@@ -129,6 +144,14 @@ interface EmitContext {
      * 当前过程体内的参数名（argument_reporter 查这里）。
      */
     readonly paramNames: readonly string[];
+    /**
+     * 正文实际引用到的运行时模块导出名（决定 import 行的内容）。
+     */
+    readonly used: Set<string>;
+    /**
+     * 是否处在 `rt` 形参遮蔽作用域（过程体 / 独立堆体内）：那里的 `rt` 是形参，不是导入的值。
+     */
+    readonly rtShadowed: boolean;
 }
 
 /**
@@ -159,7 +182,9 @@ export function emitTargetFile(input: EmitTargetInput): EmittedCode {
         graph,
         hints: input.hints ?? {},
         procedureNames,
-        paramNames: []
+        paramNames: [],
+        used: new Set<string>(),
+        rtShadowed: false
     };
     const body: string[] = [];
     emitProcedures(context, body);
@@ -168,7 +193,8 @@ export function emitTargetFile(input: EmitTargetInput): EmittedCode {
     if (body.length === 0) {
         body.push(`// ${input.name}：没有积木脚本。`);
     }
-    const text = `${FILE_BANNER}\n${RUNTIME_HEADER}\n${body.join('\n')}\n`;
+    const importLine = buildRuntimeImport(context.used);
+    const text = `${FILE_BANNER}\n${importLine}\n\n${body.join('\n')}\n`;
     return {fileName: codeFileNameOf(input.name, input.isStage === true), text};
 }
 
@@ -183,12 +209,61 @@ export function emitProjectFiles(
     targets: readonly EmitTargetInput[],
     hintsByTarget?: Readonly<Record<string, EmitHints>>
 ): EmittedCode[] {
-    return targets.map(target => ({
-        ...emitTargetFile({
-            ...target,
-            hints: hintsByTarget?.[target.name]
-        })
-    }));
+    return [
+        emitRuntimeModule(),
+        ...targets.map(target => ({
+            ...emitTargetFile({
+                ...target,
+                hints: hintsByTarget?.[target.name]
+            })
+        }))
+    ];
+}
+
+/**
+ * 发射运行时契约模块（`tesslo-runtime.ts`）。
+ *
+ * 角色文件不再内联这份声明：声明只有一处，角色文件 import 用到的名字即可。
+ *
+ * @returns 文件名与文本。
+ */
+export function emitRuntimeModule(): EmittedCode {
+    return {fileName: RUNTIME_MODULE_FILE_NAME, text: RUNTIME_MODULE_TEXT};
+}
+
+/**
+ * 生成运行时 import 行：只列正文真正引用到的名字。
+ *
+ * 漏名字会 tsc 报「找不到名字」，多名字会变成无用导入，所以判定必须与正文一致；判定在发射时打标记完成，锚点注释里的本地化提示不参与。
+ *
+ * @param used - 正文引用到的导出名。
+ * @returns Import 行文本；正文没引用任何运行时名字时用 `export {}` 兜底，保证文件仍是模块。
+ */
+function buildRuntimeImport(used: ReadonlySet<string>): string {
+    const parts: string[] = RUNTIME_VALUE_EXPORTS.filter(name => used.has(name));
+    for (const name of RUNTIME_TYPE_EXPORTS) {
+        if (used.has(name)) {
+            parts.push(`type ${name}`);
+        }
+    }
+    if (parts.length === 0) {
+        // 正文没引用运行时也要保证文件是模块：多文件同编译时脚本作用域会撞名。
+        return 'export {};';
+    }
+    return `import { ${parts.join(', ')} } from './tesslo-runtime';`;
+}
+
+/**
+ * 记下正文引用到了运行时实例 `rt`。
+ *
+ * 过程体 / 独立堆体内的 `rt` 是形参（不是导入的值），那里不需要导入。
+ *
+ * @param context - 上下文。
+ */
+function markRuntimeInstance(context: EmitContext): void {
+    if (!context.rtShadowed) {
+        context.used.add('rt');
+    }
 }
 
 /**
@@ -258,9 +333,14 @@ function emitProcedureDefinition(context: EmitContext, id: string, out: string[]
     const signatureText =
         params.length === 0 ? 'rt: TessloRuntime' : `rt: TessloRuntime, ${headerParams}`;
     const fnName = context.procedureNames.get(signature.proccode) ?? 'proc_unknown';
+    context.used.add('TessloRuntime');
+    if (params.length > 0) {
+        context.used.add('Value');
+    }
     pushAnchor(context, id, out, 0);
     out.push(`async function ${fnName}(${signatureText}): Promise<void> {`);
-    const inner: EmitContext = {...context, paramNames: params};
+    // 过程体内的 `rt` 是形参（不是导入的值），体内不再需要导入 `rt`。
+    const inner: EmitContext = {...context, paramNames: params, rtShadowed: true};
     emitChain(inner, definition.next ?? null, 1, out);
     out.push('}');
     out.push('');
@@ -291,6 +371,7 @@ function emitHats(context: EmitContext, out: string[]): void {
         const args = entry.slots
             .map(slot => renderSlot(slot, hat, context))
             .concat('async () => {');
+        markRuntimeInstance(context);
         out.push(`rt.${entry.method}(${args.join(', ')}`);
         emitChain(context, hat.next ?? null, 1, out);
         out.push('});');
@@ -319,8 +400,10 @@ function emitLooseStacks(context: EmitContext, out: string[]): void {
             continue;
         }
         index += 1;
+        context.used.add('TessloRuntime');
         out.push(`async function looseStack${index}(rt: TessloRuntime): Promise<void> {`);
-        emitChain(context, id, 1, out);
+        // 堆体内的 `rt` 是形参（不是导入的值），体内不再需要导入 `rt`。
+        emitChain({...context, rtShadowed: true}, id, 1, out);
         out.push('}');
         out.push('');
     }
@@ -426,8 +509,11 @@ function emitSpecial(
         }
         case 'repeat': {
             const times = renderSlot({key: 'TIMES', from: 'input', cast: 'number'}, block, context);
+            // 循环上界统一包 toNumber：即使槽位是字面量，正文也用到这个转换函数。
+            context.used.add('toNumber');
             out.push(`${pad}for (let __i = 0; __i < toNumber(${times}); __i += 1) {`);
             emitSubstack(context, block, SUBSTACK_INPUT, inner, out);
+            markRuntimeInstance(context);
             out.push(`${pad}${INDENT}await rt.yield();`);
             out.push(`${pad}}`);
             return;
@@ -435,6 +521,7 @@ function emitSpecial(
         case 'forever': {
             out.push(`${pad}while (true) {`);
             emitSubstack(context, block, SUBSTACK_INPUT, inner, out);
+            markRuntimeInstance(context);
             out.push(`${pad}${INDENT}await rt.yield();`);
             out.push(`${pad}}`);
             return;
@@ -442,6 +529,7 @@ function emitSpecial(
         case 'while': {
             out.push(`${pad}while (${renderCondition(context, block, 'CONDITION')}) {`);
             emitSubstack(context, block, SUBSTACK_INPUT, inner, out);
+            markRuntimeInstance(context);
             out.push(`${pad}${INDENT}await rt.yield();`);
             out.push(`${pad}}`);
             return;
@@ -449,6 +537,7 @@ function emitSpecial(
         case 'repeatUntil': {
             out.push(`${pad}do {`);
             emitSubstack(context, block, SUBSTACK_INPUT, inner, out);
+            markRuntimeInstance(context);
             out.push(`${pad}${INDENT}await rt.yield();`);
             out.push(`${pad}} while (!${renderCondition(context, block, 'CONDITION')});`);
             return;
@@ -460,11 +549,13 @@ function emitSpecial(
                 block,
                 context
             );
+            markRuntimeInstance(context);
             out.push(`${pad}await rt.wait(${secs});`);
             return;
         }
         case 'waitFor': {
             out.push(`${pad}while (!${renderCondition(context, block, 'CONDITION')}) {`);
+            markRuntimeInstance(context);
             out.push(`${pad}${INDENT}await rt.yield();`);
             out.push(`${pad}}`);
             return;
@@ -473,7 +564,10 @@ function emitSpecial(
             // 引擎语义：从 1 数到 toNumber(VALUE)，每轮把当前值写进变量。
             const key = variableKey(context, fieldOf(block, 'VARIABLE'));
             const limit = renderSlot({key: 'VALUE', from: 'input', cast: 'number'}, block, context);
+            // 循环上界统一包 toNumber：即使槽位是字面量，正文也用到这个转换函数。
+            context.used.add('toNumber');
             out.push(`${pad}for (let __each = 1; __each <= toNumber(${limit}); __each += 1) {`);
+            markRuntimeInstance(context);
             out.push(`${pad}${INDENT}rt.variables.set(${quote(key)}, __each);`);
             emitSubstack(context, block, SUBSTACK_INPUT, inner, out);
             out.push(`${pad}${INDENT}await rt.yield();`);
@@ -484,10 +578,12 @@ function emitSpecial(
             // 三种存储值是三种语句（compiler/part2.rs:227-242）。
             const option = fieldOf(block, 'STOP_OPTION').value;
             if (option === STOP_ALL) {
+                markRuntimeInstance(context);
                 out.push(`${pad}rt.stopAll();`);
             } else if (option === STOP_THIS_SCRIPT) {
                 out.push(`${pad}return;`);
             } else if (option === STOP_OTHER_SCRIPTS || option === STOP_OTHER_SCRIPTS_STAGE) {
+                markRuntimeInstance(context);
                 out.push(`${pad}rt.stopOtherScripts();`);
             } else {
                 out.push(`${pad}// ${TODO_PREFIX}control_stop（未知选项：${option}）`);
@@ -496,6 +592,7 @@ function emitSpecial(
         }
         case 'deleteThisClone': {
             // 克隆删除是非局部终止：调用之后当前函数必须立即返回。
+            markRuntimeInstance(context);
             out.push(`${pad}rt.deleteThisClone();`);
             out.push(`${pad}return;`);
             return;
@@ -518,6 +615,7 @@ function emitSpecial(
                 .map(argumentId => inputOf(block, argumentId))
                 .map(value => renderValue(value, context));
             const callArgs = args.length === 0 ? 'rt' : `rt, ${args.join(', ')}`;
+            markRuntimeInstance(context);
             out.push(`${pad}await ${fnName}(${callArgs});`);
             return;
         }
@@ -600,6 +698,7 @@ function renderCall(
     entry: NonNullable<ReturnType<typeof dialectOf>>
 ): string {
     if (isHatEntry(entry) || isSpecialEntry(entry)) {
+        markRuntimeInstance(context);
         return `rt.noop(${quote(block.opcode ?? '')})`;
     }
     let path = entry.path;
@@ -608,6 +707,11 @@ function renderCall(
         path = entry.branch.paths[value] ?? path;
     }
     const args = entry.slots.map(slot => renderSlot(slot, block, context));
+    markRuntimeInstance(context);
+    // 引擎 no-op 的占位成员按声明要一个 opcode：槽位为空时补上，否则调用与契约对不上。
+    if (path.length === 1 && path[0] === 'noop' && args.length === 0) {
+        args.push(quote(block.opcode ?? ''));
+    }
     return `rt.${path.join('.')}(${args.join(', ')})`;
 }
 
@@ -636,6 +740,7 @@ function renderSlot(slot: DialectSlot, block: Sb3Block, context: EmitContext): s
         case 'bool':
             return renderBooleanSlot(context, value);
         case 'index':
+            markRuntimeInstance(context);
             return `rt.listIndex(${renderValue(value, context)})`;
         default:
             return renderValue(value, context);
@@ -675,9 +780,11 @@ function renderNumberSlot(value: Sb3Input, context: EmitContext): string {
     if (value.kind === 'block') {
         const shadow = shadowLiteral(context, value.id);
         if (shadow !== null) {
+            context.used.add('toNumber');
             return `toNumber(${shadow})`;
         }
     }
+    context.used.add('toNumber');
     return `toNumber(${renderReporter(value, context)})`;
 }
 
@@ -701,6 +808,7 @@ function renderTextSlot(value: Sb3Input, context: EmitContext): string {
             return shadow;
         }
     }
+    context.used.add('toString');
     return `toString(${renderReporter(value, context)})`;
 }
 
@@ -742,14 +850,17 @@ function renderBooleanSlot(context: EmitContext, value: Sb3Input): string {
         const typeCode = value.typeCode;
         if (typeCode === 9 || typeCode === 10 || typeCode === 11) {
             // 文本 / 颜色 / 广播名字面量进条件位：保留引擎 toBoolean 口径。
+            context.used.add('toBoolean');
             return `toBoolean(${quote(value.text)})`;
         }
         const parsed = Number(value.text);
         if (Number.isFinite(parsed) && parsed === 0) {
             return 'false';
         }
+        context.used.add('toBoolean');
         return `toBoolean(${formatNumber(value)})`;
     }
+    context.used.add('toBoolean');
     return `toBoolean(${renderReporter(value, context)})`;
 }
 
@@ -771,6 +882,7 @@ function renderValue(value: Sb3Input, context: EmitContext): string {
             : formatNumber(value);
     }
     if (value.kind === 'variable') {
+        markRuntimeInstance(context);
         return `rt.variables.get(${quote(context.graph.variables.keyOf(value.id, value.name))})`;
     }
     return renderReporter(value, context);
@@ -807,10 +919,12 @@ function renderReporter(value: Sb3Input, context: EmitContext): string {
     const opcode = block.opcode ?? '';
     if (opcode === 'data_variable') {
         const field = fieldOf(block, 'VARIABLE');
+        markRuntimeInstance(context);
         return `rt.variables.get(${quote(variableKey(context, field))})`;
     }
     if (opcode === 'data_listcontents') {
         const field = fieldOf(block, 'LIST');
+        markRuntimeInstance(context);
         return `rt.lists.contents(${quote(variableKey(context, field))})`;
     }
     if (opcode === 'argument_reporter_string_number' || opcode === 'argument_reporter_boolean') {

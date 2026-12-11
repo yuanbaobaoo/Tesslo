@@ -84,16 +84,46 @@ import {
     type BlockContextPayload,
     type BlankContextPayload,
     type CleanupScript,
+    type ConnectorRole,
     type ConnectorTarget,
+    type GhostSnapTarget,
     type WorkspaceComment
 } from './workspace-model';
+import {
+    deleteSegment,
+    insertSegment,
+    isSameConnection,
+    restoreSlotShadows,
+    shiftedBlockIds,
+    splitStackHead
+} from './block-tree.ts';
+import {HAT_ROLES} from './block-snap.ts';
 import {useTouchMode, type TouchModeSetting} from './touch/touch-mode.ts';
 import {isDoubleTap, classifyPaletteGesture, type TapPoint} from './touch/gestures.ts';
 import {MOUSE_THRESHOLDS, TOUCH_THRESHOLDS} from './touch/thresholds.ts';
 import TouchKeypad from './touch/TouchKeypad.vue';
 import {mimeOf, type AssetCache} from '../stage/assets.ts';
-import {loadColorMode, saveColorMode} from './preferences.ts';
+import {
+    loadColorMode,
+    loadWorkspaceLayout,
+    saveColorMode,
+    saveWorkspaceLayout
+} from './preferences.ts';
 import type {ColorMode, Locale} from './preferences.ts';
+import WorkspaceSeparator from './WorkspaceSeparator.vue';
+import {
+    CODE_MIN_WIDTH,
+    MIN_CANVAS_WIDTH,
+    PALETTE_MIN_WIDTH,
+    codeWidthLimit,
+    effectivePaletteWidth,
+    isCodeBoundaryShared,
+    paletteWidthLimit,
+    resolveCodeWidth,
+    resolveCurrentCodeWidth,
+    resolvePaletteWidth,
+    type WorkspaceLayout
+} from './workspace-layout.ts';
 import {setLocale, useI18n} from '@/i18n';
 import type {MessageKey} from '@/i18n';
 import {categoryNameMap, filterStopOptions, mergeFieldMenuItems} from './field-menu.ts';
@@ -354,7 +384,13 @@ const blockCanvas = ref<{
     workspacePointAt: (clientX: number, clientY: number) => {x: number; y: number} | null;
     viewportContains: (clientX: number, clientY: number) => boolean;
     getScale: () => number;
-    snapTargetAt: (x: number, y: number) => ConnectorTarget | null;
+    snapTargetAt: (
+        x: number,
+        y: number,
+        tailOffset?: {x: number; y: number},
+        roles?: ReadonlySet<ConnectorRole>,
+        current?: {blockId: string; role: ConnectorRole; input: string} | null
+    ) => ConnectorTarget | null;
 } | null>(null);
 // 撤销历史（工程 JSON 快照）
 const history = ref<readonly string[]>([]);
@@ -468,9 +504,9 @@ const backdropCount = computed(
 );
 
 /**
- * 导航条打开的下拉（设置/导出）；null 表示全部关闭。
+ * 导航条打开的下拉（设置/导出/布局）；null 表示全部关闭。
  */
-const openNavMenu = ref<'settings' | 'export' | null>(null);
+const openNavMenu = ref<'settings' | 'export' | 'layout' | null>(null);
 /**
  * 上传角色文件输入。
  */
@@ -485,7 +521,7 @@ const colorMode = ref<ColorMode>(loadColorMode());
  *
  * @param menu - 下拉名。
  */
-function toggleNavMenu(menu: 'settings' | 'export'): void {
+function toggleNavMenu(menu: 'settings' | 'export' | 'layout'): void {
     openNavMenu.value = openNavMenu.value === menu ? null : menu;
 }
 
@@ -4369,6 +4405,13 @@ const procedureDeleteMessage = computed(() => {
 const selectedBlocksJson = computed(() => JSON.stringify(selected.value?.blocks ?? {}));
 
 /**
+ * 当前目标的积木表（拖拽拆开与插入要按它算父子关系）。
+ */
+const selectedBlocks = computed(
+    () => (selected.value?.blocks ?? {}) as Record<string, Record<string, unknown>>
+);
+
+/**
  * 帽子积木 ID（事件类，轮廓不画顶部凹槽）。
  */
 const hatBlockIds = computed<ReadonlySet<string>>(
@@ -4463,6 +4506,86 @@ watch(
 const codeViewOpen = ref(false);
 // 编辑列宽不足阈值时切换为覆盖显示
 const codeOverlay = ref(false);
+
+/* —— 工作区布局（列宽拖拽 + 列折叠） —— */
+
+// 调色板列宽（px）：用户拖出来的宽度，恒 ≥ 250px（1:1 恒定量）。
+const paletteWidth = ref(PALETTE_MIN_WIDTH);
+// 代码列宽（px）：null = 用户没拖过，沿用样式表默认（分栏 38%，覆盖模式整块画布区）。
+const codeWidth = ref<number | null>(null);
+// 调色板列是否收起（整列隐藏）。
+const paletteCollapsed = ref(false);
+// 舞台列是否收起（整列隐藏）。
+const stageCollapsed = ref(false);
+// 编辑列宽（px）：夹宽与分栏 / 覆盖判定共用。
+const editorMainWidth = ref(0);
+
+// 当前布局（持久化用）。
+const workspaceLayout = computed<WorkspaceLayout>(() => ({
+    paletteWidth: paletteWidth.value,
+    codeWidth: codeWidth.value,
+    paletteCollapsed: paletteCollapsed.value,
+    stageCollapsed: stageCollapsed.value
+}));
+
+// 调色板列实际落下的宽度（px）：用户值按当前编辑列宽夹紧。
+const paletteWidthApplied = computed(() =>
+    resolvePaletteWidth(paletteWidth.value, editorMainWidth.value)
+);
+
+// 调色板列宽上限（px）：编辑列宽的 40%。
+const paletteWidthMax = computed(() => paletteWidthLimit(editorMainWidth.value));
+
+// 调色板列参与布局计算的有效宽度（px）：用实际落下的宽度（收起时按 0 算）。
+// 不用用户想要的宽度：那可能大于 40% 上限，代码列宽会按不存在的宽度去算。
+const paletteWidthEffective = computed(() =>
+    effectivePaletteWidth(paletteWidthApplied.value, paletteCollapsed.value)
+);
+
+// 代码列实际落下的宽度（px）：用户值按当前编辑列宽夹紧；没拖过时为 null（沿用样式表默认）。
+const codeWidthApplied = computed(() =>
+    codeWidth.value === null
+        ? null
+        : resolveCodeWidth(
+              codeWidth.value,
+              editorMainWidth.value,
+              paletteWidthEffective.value,
+              codeOverlay.value ? 0 : MIN_CANVAS_WIDTH
+          )
+);
+
+// 代码列宽上限（px）：调色板收起后不再扣那一列。
+const codeWidthMax = computed(() =>
+    codeWidthLimit(
+        editorMainWidth.value,
+        paletteWidthEffective.value,
+        codeOverlay.value ? 0 : MIN_CANVAS_WIDTH
+    )
+);
+
+// 代码列当前宽度（px）：给分隔条的 aria-valuenow / 拖拽起点用。
+const codeWidthCurrent = computed(
+    () =>
+        codeWidthApplied.value ??
+        resolveCurrentCodeWidth(
+            null,
+            editorMainWidth.value,
+            paletteWidthEffective.value,
+            codeOverlay.value
+        )
+);
+
+// 覆盖模式下面板盖满画布区时，面板左缘与调色板右缘是同一条边界：只留代码分隔条。
+const codeBoundaryShared = computed(() =>
+    isCodeBoundaryShared({
+        editorWidth: editorMainWidth.value,
+        codeWidthCurrent: codeWidthCurrent.value,
+        paletteWidth: paletteWidthApplied.value,
+        paletteCollapsed: paletteCollapsed.value,
+        codeOpen: codeViewOpen.value,
+        overlay: codeOverlay.value
+    })
+);
 // 当前角色的生成 TS 文本（防抖重算后更新）
 const codeText = ref('');
 // 行内提示（块 ID → 引擎布局的本地化文案）
@@ -4639,7 +4762,97 @@ watch(selectedIndex, () => {
  * @param width - 编辑列内容宽度（px）。
  */
 function onEditorMainResize(width: number): void {
+    editorMainWidth.value = width;
     codeOverlay.value = width < CODE_SPLIT_MIN_WIDTH;
+    // 窗口尺寸变化只重新落样式：不改用户拖出来的宽度，也不写偏好
+    // （临时夹紧的值不该盖掉用户的意图，窗口变宽后要能恢复原宽）。
+    applyWorkspaceLayout();
+}
+
+/**
+ * 把当前布局写进容器的自定义属性：栅格、分隔条与代码面板宽度都跟着变。
+ */
+function applyWorkspaceLayout(): void {
+    const element = editorMainEl.value;
+    if (element === null) {
+        return;
+    }
+    element.style.setProperty('--palette-width', `${paletteWidthApplied.value}px`);
+    if (codeWidthApplied.value === null) {
+        // 没拖过：删掉内联值，回到样式表默认（分栏 38% / 覆盖模式整块画布区）。
+        element.style.removeProperty('--code-width');
+        return;
+    }
+    element.style.setProperty('--code-width', `${codeWidthApplied.value}px`);
+}
+
+/**
+ * 拖拽中：只写容器自定义属性，不落响应式状态（编辑器组件很大，逐帧落状态会卡）。
+ *
+ * @param width - 新宽度（px）。
+ */
+function onPaletteResize(width: number): void {
+    editorMainEl.value?.style.setProperty('--palette-width', `${width}px`);
+}
+
+/**
+ * 拖拽结束：状态在这里才落，并持久化。
+ *
+ * @param width - 最终宽度（px）。
+ */
+function onPaletteCommit(width: number): void {
+    paletteWidth.value = width;
+    applyWorkspaceLayout();
+    saveWorkspaceLayout(workspaceLayout.value);
+}
+
+/**
+ * 拖拽中：只写容器自定义属性，不落响应式状态。
+ *
+ * @param width - 新宽度（px）。
+ */
+function onCodeResize(width: number): void {
+    editorMainEl.value?.style.setProperty('--code-width', `${width}px`);
+}
+
+/**
+ * 拖拽结束：状态在这里才落，并持久化。
+ *
+ * @param width - 最终宽度（px）。
+ */
+function onCodeCommit(width: number): void {
+    codeWidth.value = width;
+    applyWorkspaceLayout();
+    saveWorkspaceLayout(workspaceLayout.value);
+}
+
+/**
+ * 切换调色板列的收起状态（整列隐藏，展开恢复原宽）。
+ */
+function togglePaletteCollapsed(): void {
+    paletteCollapsed.value = !paletteCollapsed.value;
+    openNavMenu.value = null;
+    // 收起后代码列上限变大，内联的 --code-width 要跟着重算。
+    applyWorkspaceLayout();
+    saveWorkspaceLayout(workspaceLayout.value);
+}
+
+/**
+ * 切换代码列的收起状态（宽度不受影响，收起再展开仍是拖过的宽度）。
+ */
+function toggleCodeColumn(): void {
+    codeViewOpen.value = !codeViewOpen.value;
+    openNavMenu.value = null;
+}
+
+/**
+ * 切换舞台列的收起状态（整列隐藏，展开恢复原宽）。
+ */
+function toggleStageCollapsed(): void {
+    stageCollapsed.value = !stageCollapsed.value;
+    openNavMenu.value = null;
+    applyWorkspaceLayout();
+    saveWorkspaceLayout(workspaceLayout.value);
 }
 
 watch(soundItems, items => {
@@ -4960,7 +5173,14 @@ onMounted(async () => {
     window.addEventListener('pointerdown', closeNavMenu);
     window.addEventListener('resize', onWindowResize);
     void refreshGitAvailability();
-    // 代码侧栏：观察编辑列宽度，<720px 切覆盖显示。
+    // 工作区布局：先读偏好（调色板宽、代码宽与两列的折叠状态）。
+    const storedLayout = loadWorkspaceLayout();
+    paletteWidth.value = storedLayout.paletteWidth;
+    codeWidth.value = storedLayout.codeWidth;
+    paletteCollapsed.value = storedLayout.paletteCollapsed;
+    stageCollapsed.value = storedLayout.stageCollapsed;
+    applyWorkspaceLayout();
+    // 代码侧栏：观察编辑列宽度，低于 CODE_SPLIT_MIN_WIDTH(960) 切覆盖显示。
     const editorMain = editorMainEl.value;
     if (editorMain !== null) {
         codeWidthObserver = new ResizeObserver(entries => {
@@ -6406,7 +6626,7 @@ const addBlockAt = (
     entry: PaletteEntry,
     x: number,
     y: number,
-    snap: ConnectorTarget | null = null
+    snap: GhostSnapTarget | null = null
 ): void => {
     const project = cloneProject();
     const target = project.targets[selectedIndex.value];
@@ -6454,7 +6674,7 @@ const addBlockAt = (
     blocks[id] = block;
     target.blocks = blocks;
     if (snap !== null) {
-        applyInsertScript(project, id, snap.blockId, snap.role);
+        applyInsertScript(project, id, snap);
     }
     commit(project);
 };
@@ -6523,7 +6743,7 @@ interface PaletteDragState {
     /**
      * 拖影当前命中的吸附目标（连接点 / 替换目标）；null 表示没有。
      */
-    snap: ConnectorTarget | null;
+    snap: GhostSnapTarget | null;
 }
 
 // 调色板拖出状态；null 表示没在拖
@@ -6692,15 +6912,15 @@ function onPaletteDragMove(event: PointerEvent): void {
 }
 
 /**
- * 调色板拖影当前的吸附目标：按拖影头部连接点找连接点 / 替换目标。
+ * 调色板拖影当前的吸附目标：按拖影的连接点找最近的连接点。
  *
- * 帽子块只能独立成脚本，报告器与布尔块只进槽位，这三类都不参与堆叠吸附。
+ * 报告器与布尔块只进槽位，不参与堆叠吸附；帽子块只找「接到别人脚本头上」 的落点（Scratch 的帽子带一串）。
  *
  * @param drag - 调色板拖出状态。
  * @returns 吸附目标；不参与吸附或阈值内没有为 null。
  */
-function paletteSnapTarget(drag: PaletteDragState): ConnectorTarget | null {
-    if (drag.moved !== true || drag.hat || drag.reporter || drag.boolean) {
+function paletteSnapTarget(drag: PaletteDragState): GhostSnapTarget | null {
+    if (drag.moved !== true || drag.reporter || drag.boolean) {
         return null;
     }
     const canvas = blockCanvas.value;
@@ -6715,13 +6935,37 @@ function paletteSnapTarget(drag: PaletteDragState): ConnectorTarget | null {
     if (point === null) {
         return null;
     }
-    const target = canvas.snapTargetAt(point.x, point.y);
+    // 拖影尾块左下角相对头块左上角的偏移（顶部候选用它比距离）。
+    const preview = drag.preview.filter(element => element.kind === 'block');
+    const tail = preview.reduce<SlotAwareElement | null>(
+        (lowest, element) =>
+            lowest === null || element.y + element.h > lowest.y + lowest.h ? element : lowest,
+        null
+    );
+    const tailOffset = tail === null ? {x: 0, y: 0} : {x: tail.x, y: tail.y + tail.h};
+    // 帽子块只找「接到别人脚本头上」的落点。
+    const target = canvas.snapTargetAt(
+        point.x,
+        point.y,
+        tailOffset,
+        drag.hat ? HAT_ROLES : undefined,
+        // 上一帧命中的候选：候选切换带粘滞，两个候选等距时不会每帧来回跳。
+        drag.snap === null
+            ? null
+            : {blockId: drag.snap.blockId, role: drag.snap.role, input: drag.snap.input}
+    );
     if (target === null) {
         return null;
     }
     // 剪影宽度取拖影头部块宽，指示图形与落下后的块等宽。
     const head = drag.preview.find(element => element.kind === 'block');
-    return {...target, width: head?.w ?? target.width};
+    const blocks = (selected.value?.blocks ?? {}) as Record<string, Record<string, unknown>>;
+    return {
+        ...target,
+        width: head?.w ?? target.width,
+        height: head?.h ?? 0,
+        shiftIds: shiftedBlockIds(blocks, target)
+    };
 }
 
 /**
@@ -7304,15 +7548,21 @@ const deleteScriptByDrag = (blockId: string): void => {
     if (blocks === undefined || blocks[blockId] === undefined) {
         return;
     }
-    const subtree = collectSubtreeIds(blocks, blockId, true);
-    for (const id of subtree) {
-        delete blocks[id];
+    // 堆叠中段：先把它从上方摘下来（上方那段原地保留），再删掉被拖的这一段。
+    const segment = deleteSegment(blocks, blockId);
+    // 槽位子块：脱钩不了，先把宿主输入回退成影子再删（否则宿主会指向已删的积木）。
+    const removed = segment ?? collectSubtreeIds(blocks, blockId, true);
+    if (segment === null) {
+        restoreSlotShadows(blocks, blockId);
+        for (const id of removed) {
+            delete blocks[id];
+        }
     }
     // 被删积木挂着的注释一并清掉（与右键删除同口径）。
     if (target?.comments !== undefined) {
-        target.comments = withoutCommentsForBlocks(target.comments, subtree);
+        target.comments = withoutCommentsForBlocks(target.comments, removed);
     }
-    if (selectedBlock.value !== null && subtree.has(selectedBlock.value.blockId)) {
+    if (selectedBlock.value !== null && removed.has(selectedBlock.value.blockId)) {
         selectedBlock.value = null;
     }
     commit(project);
@@ -7679,20 +7929,28 @@ async function previewMusicCommand(targetId: string, kind: number, value: number
 }
 
 /**
- * 拖动整段脚本后写回顶层块的坐标。
+ * 拖动松手在空白处：被拖的那一段（头块 + 它的下家链）脱钩成独立顶层脚本并落坐标。
  *
- * @param scriptId - 顶层块 ID。
+ * 上方的部分原地保留成一段独立脚本；从头块拖时整段脚本一起走（现状不变）。
+ *
+ * @param headId - 被拖段的头块 ID。
  * @param x - 新 X。
  * @param y - 新 Y。
  */
-const moveScript = (scriptId: string, x: number, y: number): void => {
+const moveDraggedSegment = (headId: string, x: number, y: number): void => {
     const project = cloneProject();
     const target = project.targets[selectedIndex.value];
     const blocks = target?.blocks as Record<string, Record<string, unknown>> | undefined;
-    const block = blocks?.[scriptId];
-    if (block === undefined) {
+    const block = blocks?.[headId];
+    if (blocks === undefined || block === undefined) {
         return;
     }
+    // 先脱钩：上方的部分原地保留成一段独立脚本。
+    if (!splitStackHead(blocks, headId)) {
+        return;
+    }
+    block['topLevel'] = true;
+    block['parent'] = null;
     block['x'] = Math.max(0, x);
     block['y'] = Math.max(0, y);
     commit(project);
@@ -7703,148 +7961,61 @@ const moveScript = (scriptId: string, x: number, y: number): void => {
  *
  * @param project - 待改的工程 JSON。
  * @param scriptId - 被插脚本的顶层块 ID。
- * @param blockId - 目标连接点所属积木。
- * @param role - `next` 追加到堆叠；`substack` 放进 C 形嘴部；`before` 插到目标之前。
- * @returns 改动是否成立（帽子块、目标已占用、成环等都不成立）。
+ * @param connector - 目标连接点。
+ * @returns 改动是否成立（帽子块、成环、目标不存在都不成立）。
  */
 function applyInsertScript(
     project: ProjectJson,
     scriptId: string,
-    blockId: string,
-    role: 'next' | 'substack' | 'before'
+    connector: ConnectorTarget
 ): boolean {
     const target = project.targets[selectedIndex.value];
     const blocks = target?.blocks as Record<string, Record<string, unknown>> | undefined;
     if (blocks === undefined) {
         return false;
     }
-    const root = blocks[scriptId];
-    const container = blocks[blockId];
-    if (root === undefined || container === undefined) {
-        return false;
-    }
-    // 帽子块只能独立成脚本。
-    if (/^(event_when|control_start_as_clone|procedures_definition)/.test(String(root['opcode']))) {
-        return false;
-    }
-    if (role === 'before') {
-        // 插到目标积木前面：把目标接到被拖脚本的末尾。
-        if (
-            /^(event_when|control_start_as_clone|procedures_definition)/.test(
-                String(container['opcode'])
-            )
-        ) {
-            return false;
-        }
-        let tailId = scriptId;
-        const visited = new Set<string>();
-        while (!visited.has(tailId)) {
-            visited.add(tailId);
-            const next = blocks[tailId]?.['next'];
-            if (typeof next !== 'string' || blocks[next] === undefined) {
-                break;
-            }
-            tailId = next;
-        }
-        const tail = blocks[tailId];
-        const parentId = typeof container['parent'] === 'string' ? container['parent'] : undefined;
-        const topLevel = container['topLevel'] === true;
-        if (tail === undefined) {
-            return false;
-        }
-        if (topLevel) {
-            root['topLevel'] = true;
-            root['parent'] = null;
-            root['x'] = typeof container['x'] === 'number' ? container['x'] : 40;
-            root['y'] = typeof container['y'] === 'number' ? container['y'] : 0;
-        } else if (parentId !== undefined) {
-            const parent = blocks[parentId];
-            if (parent === undefined) {
-                return false;
-            }
-            if (parent['next'] === blockId) {
-                parent['next'] = scriptId;
-            } else {
-                const inputs = parent['inputs'] as Record<string, unknown> | undefined;
-                let spliced = false;
-                for (const [name, value] of Object.entries(inputs ?? {})) {
-                    if (Array.isArray(value) && value[1] === blockId) {
-                        const replacement = [...value];
-                        replacement[1] = scriptId;
-                        inputs![name] = replacement;
-                        spliced = true;
-                    }
-                }
-                if (!spliced) {
-                    return false;
-                }
-            }
-            root['topLevel'] = false;
-            root['parent'] = parentId;
-            delete root['x'];
-            delete root['y'];
-        } else {
-            return false;
-        }
-        tail['next'] = blockId;
-        container['parent'] = tailId;
-        delete container['topLevel'];
-        delete container['x'];
-        delete container['y'];
-        selectedBlock.value = null;
-        return true;
-    }
-    if (role === 'next' && container['next'] != null) {
-        return false;
-    }
-    if (role === 'substack' && container['inputs'] !== undefined) {
-        const inputs = container['inputs'] as Record<string, unknown>;
-        if (inputs['SUBSTACK'] !== undefined) {
-            return false;
-        }
-    }
-    // 防环：容器的祖先链里不能有被拖脚本。
-    let cursor: string | undefined = blockId;
-    const seen = new Set<string>();
-    while (cursor !== undefined && !seen.has(cursor)) {
-        if (cursor === scriptId) {
-            return false;
-        }
-        seen.add(cursor);
-        const parent: unknown = blocks[cursor]?.['parent'];
-        cursor = typeof parent === 'string' ? parent : undefined;
-    }
-    root['topLevel'] = false;
-    root['parent'] = blockId;
-    delete root['x'];
-    delete root['y'];
-    if (role === 'next') {
-        container['next'] = scriptId;
-    } else {
-        container['inputs'] = {
-            ...((container['inputs'] as Record<string, unknown> | undefined) ?? {}),
-            SUBSTACK: [2, scriptId]
-        };
-    }
-    return true;
+    return insertSegment(blocks, scriptId, {
+        blockId: connector.blockId,
+        role: connector.role,
+        input: connector.input
+    });
 }
 
 /**
- * 把拖动的脚本插到另一个积木下面（吸附）。
+ * 拖动松手吸附到连接点：先拆开、再插入（一次提交 = 一步撤销）。
  *
- * @param scriptId - 被拖脚本的顶层块 ID。
- * @param blockId - 目标连接点所属积木。
- * @param role - `next` 追加到堆叠；`substack` 放进 C 形嘴部。
+ * @param headId - 被拖段的头块 ID。
+ * @param connector - 目标连接点。
  */
-const insertScript = (
-    scriptId: string,
-    blockId: string,
-    role: 'next' | 'substack' | 'before'
-): void => {
+const insertDraggedSegment = (headId: string, connector: ConnectorTarget): void => {
     const project = cloneProject();
-    if (applyInsertScript(project, scriptId, blockId, role)) {
-        commit(project);
+    const target = project.targets[selectedIndex.value];
+    const blocks = target?.blocks as Record<string, Record<string, unknown>> | undefined;
+    if (blocks === undefined) {
+        return;
     }
+    const drop = {
+        blockId: connector.blockId,
+        role: connector.role,
+        input: connector.input
+    };
+    // 拖回原处：不产生任何变化，别在撤销栈里多出一步空操作。
+    if (isSameConnection(blocks, headId, drop)) {
+        return;
+    }
+    // 先拆开：上方的部分原地保留成一段独立脚本，再把被拖段插到连接点上。
+    // 拆不开就不插（否则可能留下两个父引用）。
+    if (!splitStackHead(blocks, headId)) {
+        return;
+    }
+    const inserted = insertSegment(blocks, headId, drop);
+    if (!inserted) {
+        return;
+    }
+    if (connector.role === 'before') {
+        selectedBlock.value = null;
+    }
+    commit(project);
 };
 
 /**
@@ -8369,7 +8540,67 @@ const changeRotationStyle = (style: string): void => {
                 >
                     {{ t('git.panel.button') }}
                 </button>
-                <div class="editor-nav__dropdown">
+                <!-- 工作区布局（列折叠）：入口必须留在被折叠的列之外，
+                     否则收起的列自己也找不回来 -->
+                <!-- data-nav-menu：测试按菜单身份定位下拉，不依赖 DOM 顺序或文案语言 -->
+                <div class="editor-nav__dropdown" data-nav-menu="layout">
+                    <button
+                        type="button"
+                        class="editor-nav__item"
+                        aria-haspopup="menu"
+                        :aria-expanded="openNavMenu === 'layout'"
+                        @click.stop="toggleNavMenu('layout')"
+                    >
+                        {{ t('workspaceLayout.menu') }}
+                    </button>
+                    <div
+                        v-if="openNavMenu === 'layout'"
+                        class="menu editor-nav__menu"
+                        role="menu"
+                        @click.stop
+                    >
+                        <p class="editor-nav__group" role="presentation">
+                            {{ t('workspaceLayout.menu') }}
+                        </p>
+                        <button
+                            type="button"
+                            class="menu__item editor-nav__option"
+                            role="menuitemcheckbox"
+                            :aria-checked="!paletteCollapsed"
+                            @click="togglePaletteCollapsed"
+                        >
+                            <span class="editor-nav__check" aria-hidden="true">
+                                {{ paletteCollapsed ? '' : '✓' }}
+                            </span>
+                            <span>{{ t('workspaceLayout.palette') }}</span>
+                        </button>
+                        <button
+                            type="button"
+                            class="menu__item editor-nav__option"
+                            role="menuitemcheckbox"
+                            :aria-checked="codeViewOpen"
+                            @click="toggleCodeColumn"
+                        >
+                            <span class="editor-nav__check" aria-hidden="true">
+                                {{ codeViewOpen ? '✓' : '' }}
+                            </span>
+                            <span>{{ t('workspaceLayout.code') }}</span>
+                        </button>
+                        <button
+                            type="button"
+                            class="menu__item editor-nav__option"
+                            role="menuitemcheckbox"
+                            :aria-checked="!stageCollapsed"
+                            @click="toggleStageCollapsed"
+                        >
+                            <span class="editor-nav__check" aria-hidden="true">
+                                {{ stageCollapsed ? '' : '✓' }}
+                            </span>
+                            <span>{{ t('workspaceLayout.stage') }}</span>
+                        </button>
+                    </div>
+                </div>
+                <div class="editor-nav__dropdown" data-nav-menu="settings">
                     <button
                         type="button"
                         class="editor-nav__item"
@@ -8517,9 +8748,11 @@ const changeRotationStyle = (style: string): void => {
                     v-show="activeTab === 'code'"
                     :class="[
                         'scratch-editor__main',
+                        'scratch-editor__main--resizable',
                         {
                             'scratch-editor__main--code': codeViewOpen && !codeOverlay,
-                            'scratch-editor__main--code-overlay': codeViewOpen && codeOverlay
+                            'scratch-editor__main--code-overlay': codeViewOpen && codeOverlay,
+                            'scratch-editor__main--palette-collapsed': paletteCollapsed
                         }
                     ]"
                 >
@@ -8564,7 +8797,11 @@ const changeRotationStyle = (style: string): void => {
                         </button>
                     </div>
 
-                    <div ref="paletteScroll" class="scratch-palette">
+                    <div
+                        ref="paletteScroll"
+                        class="scratch-palette"
+                        :class="{'scratch-palette--collapsed': paletteCollapsed}"
+                    >
                         <section
                             v-for="group in palette"
                             :key="group.id"
@@ -8721,6 +8958,18 @@ const changeRotationStyle = (style: string): void => {
                             </p>
                         </section>
                     </div>
+
+                    <!-- 调色板 ↔ 积木画布的可拖拽分割条 -->
+                    <WorkspaceSeparator
+                        v-if="!paletteCollapsed && !codeBoundaryShared"
+                        placement="palette"
+                        :label="t('workspaceLayout.paletteSeparator')"
+                        :value="paletteWidthApplied"
+                        :min="PALETTE_MIN_WIDTH"
+                        :max="paletteWidthMax"
+                        @resize="onPaletteResize"
+                        @commit="onPaletteCommit"
+                    />
 
                     <div class="scratch-workspace">
                         <!-- 字段编辑器（数字/角度/颜色/文本/下拉；Teleport 到 body，位置由槽位锚点决定） -->
@@ -8898,13 +9147,14 @@ const changeRotationStyle = (style: string): void => {
                         <BlockCanvas
                             ref="blockCanvas"
                             :elements="blockElements"
+                            :blocks="selectedBlocks"
                             :selected-block-id="selectedBlockId"
                             :hat-block-ids="hatBlockIds"
                             :comments="currentComments"
                             :open-field="openField"
                             :ghost-snap="paletteDrag?.snap ?? null"
-                            @move-script="moveScript"
-                            @insert-script="insertScript"
+                            @drag-move="moveDraggedSegment"
+                            @drag-insert="insertDraggedSegment"
                             @select-block="selectBlock"
                             @select-slot="openSlot"
                             @clear-selection="selectedBlock = null"
@@ -8961,6 +9211,18 @@ const changeRotationStyle = (style: string): void => {
                             </button>
                         </div>
                     </div>
+                    <!-- 积木画布 ↔ 代码面板的可拖拽分割条（分栏与覆盖模式共用同一条边界） -->
+                    <WorkspaceSeparator
+                        v-if="codeViewOpen"
+                        placement="code"
+                        :shared="codeBoundaryShared"
+                        :label="t('workspaceLayout.codeSeparator')"
+                        :value="codeWidthCurrent"
+                        :min="CODE_MIN_WIDTH"
+                        :max="codeWidthMax"
+                        @resize="onCodeResize"
+                        @commit="onCodeCommit"
+                    />
                     <!-- 只读代码侧栏：与积木画布并排（画布左、代码右）；窄列覆盖显示 -->
                     <CodePanel
                         v-if="codeViewOpen"
@@ -9132,7 +9394,17 @@ const changeRotationStyle = (style: string): void => {
                     {{ t('editor.contextMenu.deleteComment') }}
                 </button>
             </div>
-            <section :class="['scratch-stage-column', {'scratch-stage-column--small': stageSmall}]">
+            <!-- 收起用 v-show 内联隐藏：.scratch-stage-column--collapsed 的 display:none
+                 在 _editor.scss，而 _stage.scss 引入更晚（同优先级后写者胜），
+                 单靠 class 会被 display:flex 盖回去。 -->
+            <section
+                v-show="!stageCollapsed"
+                :class="[
+                    'scratch-stage-column',
+                    {'scratch-stage-column--small': stageSmall},
+                    {'scratch-stage-column--collapsed': stageCollapsed}
+                ]"
+            >
                 <!-- 全屏时头部变顶部 overlay（stage-wrapper.css .full-screen 形态） -->
                 <div
                     :class="[

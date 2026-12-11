@@ -1145,5 +1145,14 @@ export const ZH_CN_MESSAGES = {
         copied: '已复制',
         collapse: '收起',
         empty: '这个角色还没有积木脚本'
+    },
+    workspaceLayout: {
+        // 工作区布局（列宽拖拽 + 列折叠）
+        menu: '布局',
+        palette: '调色板',
+        code: '代码面板',
+        stage: '舞台',
+        paletteSeparator: '调整调色板宽度',
+        codeSeparator: '调整代码面板宽度'
     }
 } as const;

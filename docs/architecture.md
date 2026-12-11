@@ -547,9 +547,16 @@ costumes/sounds 实际引用的 md5ext；官方 Scratch 与本仓 `sb3ToTess` �
   （`default` / `high-contrast`）、`tesslo.touch`（`on` / `off` / `auto`，
   `auto` 等价于删除该键）、`tesslo.mic.permission-denied`（记住「麦克风权限被拒」，
   下次打开录制弹窗不再自动申请系统授权）、`tesslo.link.permission-denied`
-  （记住「蓝牙权限被拒」，下次打开设备面板不再自动扫描）。
-- 三个消费方（i18n、颜色模式、触屏档位）统一经偏好层读写，不再直接访问
-  localStorage；启动水合完成后颜色模式、语言与触屏档位再各对齐一次。
+  （记住「蓝牙权限被拒」，下次打开设备面板不再自动扫描）、
+  `tesslo.workspace-layout`（工作区布局：调色板列宽、代码列宽与调色板 / 舞台
+  两列的折叠状态，JSON 为 `{paletteWidth, codeWidth, paletteCollapsed, stageCollapsed}`）。
+- 六个消费方（界面语言、颜色模式、触屏档位、工作区布局、麦克风权限记忆、蓝牙
+  权限记忆）统一经偏好层读写，不再直接访问 localStorage：界面语言 / 颜色模式 /
+  工作区布局经 `apps/ui/src/editor/preferences.ts` 的 `loadLocale` / `loadColorMode` /
+  `loadWorkspaceLayout` 间接入口，触屏档位经 `apps/ui/src/editor/touch/touch-mode.ts`，
+  麦克风权限记忆经 `apps/ui/src/editor/sound/SoundEditor.vue` 与 `RecordSound.vue`，
+  蓝牙权限记忆经 `apps/ui/src/components/DevicePanel.vue`。启动水合完成后颜色模式、
+  语言与触屏档位在 `main.ts` 里各对齐一次，工作区布局由编辑器视图在水合后读取。
 - 降级：`prefs_read` 损坏 → 默认语言 / 主题 / 触屏自动；`prefs_write` 失败
   只在控制台记录，当前会话的偏好仍保存在内存；浏览器模式行为与原先一致。
 
@@ -1097,6 +1104,52 @@ core `labels.rs`；广播写回带 ID），影子菜单输入提交写影子块�
 改走数据下拉（重命名/删除入口）。音符槽（music NOTE）仍走 FieldNote 钢琴
 弹层。字段编辑器的临时调试页已完成接线使命并删除。
 
+## 工作区布局（列宽拖拽与列折叠）
+
+工作区三列（调色板 / 积木画布 / 舞台）与只读代码侧栏的宽度、折叠状态由用户控制，
+偏好键 `tesslo.workspace-layout`（`apps/ui/src/editor/preferences.ts`）落盘。
+
+- **纯逻辑模块** `apps/ui/src/editor/workspace-layout.ts`：列宽常量与夹紧、偏好 JSON
+  的解析与序列化、折叠状态解析、边界重合判定（不碰 DOM，可直接被 node:test 引用）。
+  关键常量：分类栏 60px（`CATEGORY_COLUMN_WIDTH`）、调色板默认与下限 250px
+  （`PALETTE_DEFAULT_WIDTH` / `PALETTE_MIN_WIDTH`，1:1 恒定量）、调色板上限为编辑列宽的
+  40%（`PALETTE_MAX_RATIO = 0.4`）、代码列下限 18rem（`CODE_MIN_WIDTH = 288`）、代码列默认
+  占编辑列宽 38%（`CODE_DEFAULT_RATIO = 0.38`）、画布最小列宽 18rem
+  （`MIN_CANVAS_WIDTH = 288`）、边界重合容差 2px（`BOUNDARY_SHARED_TOLERANCE_PX`）。
+- **分隔条组件** `apps/ui/src/editor/WorkspaceSeparator.vue`：`role="separator"` +
+  `aria-orientation="vertical"` + `aria-valuenow/min/max`；Pointer Events 拖拽（按下即捕获
+  指针，移动按位移换算宽度，抬起提交）与键盘步进（方向键 16px、Shift 64px、Home / End
+  到两端）。拖拽期间只上报新宽度，抬手才落状态与持久化。
+- **两条可拖拽分隔条**：调色板↔画布、画布↔代码面板；舞台列只折叠、不拖拽。
+- **命中区**：鼠标 0.75rem、触屏 3rem（`--t-touch-float`）。1px 视觉线落在列边界上，
+  命中区在线两侧的占比由 `--workspace-separator-pad-left/right` 表达：鼠标左 2px、其余
+  在右；触屏调色板变体铺在调色板一侧（画布侧只占 2px），触屏代码变体铺在代码面板一侧
+  （画布侧只占 2px），触屏且与另一条分隔条共用同一条边界时左右各半。层级
+  `calc(var(--t-z-popover) + 1)`，覆盖态下面板盖住画布区时仍能抓到分隔条。
+- **列宽模型**（`apps/ui/src/styles/_editor.scss`）：容器上挂 `--palette-width` /
+  `--palette-track`（`max(250px, …)`，250px 是恒定量，任何断点不得更窄）与
+  `--code-width` / `--code-track`（`minmax(18rem, …)`，默认 38%）；
+  `apps/ui/src/styles/_responsive.scss` 的 ≤1200 断点的三条栅格模板用同一组变量。
+  调色板上限为编辑列宽 40%；代码列上限 = 编辑列宽 − 分类栏 − 调色板 − 画布最小宽
+  （覆盖模式画布最小宽按 0）。代码列宽与 shared 边界判定用的是**实际落下**的调色板
+  宽度（夹紧后的值），不是用户想要的宽度 —— 否则编辑列变窄后代码面板会被算得比
+  18rem 还窄。
+- **覆盖模式**：编辑列宽 < `CODE_SPLIT_MIN_WIDTH`（960px）时代码面板右对齐、宽度取
+  `--code-width`，默认盖满画布区；面板盖满画布区时，面板左缘与调色板右缘是同一条
+  边界，只渲染代码分隔条。
+- **列折叠**：调色板 / 代码面板 / 舞台三列可折叠，收起 = 整列 `display: none`，
+  入口在导航栏「布局」下拉。
+- **持久化**：存的是用户想要的宽度；窗口尺寸变化只夹紧实际落下的宽度、不写偏好。
+  存储不可用时降级为本会话内存态（`preferences.ts` 的 `workspaceLayoutMemory`）。
+
+已知限制：
+
+- **调色板拖不动**：编辑列很窄时调色板上下限重合（都是 250），不可拖宽。
+- **命中区重叠**：覆盖模式下两条分隔条只隔几像素时命中区会重叠 —— 代码分隔条在
+  上，调色板分隔条可抓区域只剩几像素（该状态下调色板本就不可拖）。
+- **只渲染代码分隔条**：覆盖模式下面板盖满画布区时只渲染代码分隔条，此时调色板
+  宽度拖不了（需先把代码面板拖窄）。
+
 ## 积木工作区交互（BlockCanvas/EditorView）
 
 拖拽语义对齐 master scratch-blocks：调色板积木按下并移动超过 4px 生成拖影
@@ -1106,17 +1159,33 @@ core `labels.rs`；广播写回带 ID），影子菜单输入提交写影子块�
 `tests/workspace-model.test.ts`），落到调色板/舞台/其它区域取消，点击仍即添加；
 拖影头部连接点命中连接点/替换目标时同样吸附（判定与阈值与工作区拖拽同口径，目标
 经 `ghostSnap` 传给画布画发光与剪影），建块与插入同一次提交（单步撤销）；帽子
-块只能独立成脚本、报告器与布尔块只进槽位，这三类不参与堆叠吸附；
-工作区积木拖回调色板删除（整段脚本含子树与挂靠注释，一次撤销）。报告器/布尔
+块只能独立成脚本或接到顶层脚本头的上面（不接在堆叠下、不进 C 形嘴），报告器
+与布尔块只进槽位，这两类不参与堆叠吸附；工作区积木拖回调色板删除（只删被拖的
+那一段：先脱钩让上方原地保留，再删该段含子树与挂靠注释，一次撤销）。报告器/布尔
 拖拽只找数值/文本槽（颜色槽不收），悬停槽位显示白色替换发光，松手嵌入并保留
 影子（sb3 三元输入，拖出时还原影子）；从槽位拖出报告器落工作区成为顶层积木，
-来源槽位回退影子。堆叠块拖拽沿用连接点吸附（`next`/`substack`/替换目标），拖拽
-中显示黄色/白色发光 + 黑色 20% 插入剪影；吸附距离按**被拖脚本头部自己的连接点**
-到目标连接点算，不按指针（指针多半落在积木中部，按指针判定等于吸不上）。跟手
+来源槽位回退影子。堆叠块拖拽按**连接点候选**吸附：候选从积木本体（含内腔几何）
+推导，覆盖任意语句积木的底部（追加 / 中间插入）、任意 C 形块的嘴（空嘴 / 插到嘴的最
+上面）、任意顶层非帽子头块的顶部（接到它之前）；帽子头块只允许「接到顶层非帽子头块
+之上」。判定与阈值在工作区拖拽与调色板拖影之间同口径。参照点走 Blockly 的连接点
+口径而非指针位置：被拖段头块左上角（previous 连接点）比底部 / 嘴候选，尾块左下角
+（next 连接点）比顶部候选；两个候选距离相近时按 `CONNECTION_PREFERENCE` 粘滞，不至于
+每帧来回跳。拖拽中显示黄色堆叠发光 + 黑色 20% 插入剪影 + 连接点高亮（`#fc3`、4px
+描边、无填充、半径 2 内在单位）；白色发光只用于报告器进槽位（替换槽位里的报告器）。
+`next` 与 `before` 两种落点让落点下方的积木在渲染层让位一个头块高度，`substack`
+（嘴内插入）不让位。候选推导在 `apps/ui/src/editor/block-snap.ts`，积木树的拆开 / 插入 /
+删除在 `apps/ui/src/editor/block-tree.ts`。跟手
 位移由 `block-layout.ts` 的 `translateBlockElement` 统一平移，元素的内腔
 （`cavities`，绝对坐标）与 C 形左竖梁装饰条一起搬——只搬 `x`/`y` 会让外框
 与内腔脱开，轮廓路径自相交后整块塌成细线。积木删除入口：右键菜单「删除」与
 键盘 Delete/Backspace。
+
+按段拖拽与拆开：抓到的块连同它的 next 链（含各自子栈与输入槽里的报告器）一起跟走，
+上方的部分原地保留；从头块拖时整段脚本一起走。松手在空白处，被拖段成为独立的顶层
+脚本；松手在连接点上，拆开与插入在同一次提交里完成（一步撤销）；拖回调色板或触屏
+删除区只删被拖的那一段。拖回原处不提交，撤销栈不留空步骤。命中判定按「谁真的画在
+那儿」走：C 形块的外接矩形盖住嘴，但点落在内腔里时命中的是嘴里的积木，所以嘴里的
+积木抓得到。
 
 注释完整形态（sb3 `target.comments`，M3-A 模型延续）：顶栏黑 10% 可拖动、
 右上 ✕ 删除、左上 ▾ 折叠为顶栏小气泡（`minimized`，图标转向）、右下缩放手柄
@@ -1147,11 +1216,12 @@ SVG 里画引线尾巴（master `dropAnchor`：积木右缘 → 注释顶中下�
     > EditorView.vue），精细指针设备（如带鼠标/触控板的鸿蒙 PC）可手动开启，
     > 选择即调 `setTouchMode` 并持久化。
 - **阈值**（`touch/thresholds.ts`）：鼠标/触屏两套 `InteractionThresholds`
-  集中定义，`resolveThresholds(touch)` 取表。鼠标表与历史基线逐位一致
-  （点击分界 3px、调色板拖出 4px、吸附 36 工作区单位、长按 500ms/5px，原
-  BlockCanvas.vue 与 workspace-model.ts 常量）；触屏表按手指命中范围
-  （40–48 px）放宽：点击分界 10px、拖出 14px、吸附 60 单位、长按 400ms/10px、
-  双击 300ms/24px。删除区常量（56px 热区、12px 内衬、32px 高亮提前量）同文件。
+  集中定义，`resolveThresholds(touch)` 取表。拖拽与吸附半径两张表同口径（内在单位）：
+  块级吸附 `SNAP_RADIUS = 48`、槽位吸附 `SNAP_SLOT_RADIUS = 68`、拖拽起始
+  `DRAG_RADIUS = 3`、候选切换粘滞 `CONNECTION_PREFERENCE = 20`。触屏只放宽指针类
+  参数：点击分界 10px、调色板拖出 14px、长按 400ms/10px、双击 300ms/24px；
+  鼠标表为点击分界 3px、调色板拖出 4px、长按 500ms/5px。删除区常量（56px 热区、
+  12px 内衬、32px 高亮提前量）同文件。
 - **手势判定**（`touch/gestures.ts`）：`isDoubleTap`（绿旗双击）与
   `classifyPaletteGesture`（调色板「滚动 vs 拖积木」：总位移未达拖出阈值
   → 待决；达阈值后纵向占主导 → 交给原生滚动；横向占主导 → 拖积木；
@@ -1331,11 +1401,11 @@ FeedbackHarness.vue}`）已完成接线使命并删除。
 ## 代码视图（只读，N3-C2）
 
 积木 → TypeScript 规范文本的发射器，以及编辑器内的只读代码侧栏。生成物只作
-展示、**从不执行**；运行语义仍由 Rust 编译 + VM 承担（N3-C0 报告 §3.1 的架构
-决策），因此本功能不改变任何执行路径。
+展示、**从不执行**；运行语义仍由 Rust 编译 + VM 承担（N3-C0 前置研究的架构
+决策；该研究报告未入库仓库，内容未验证），因此本功能不改变任何执行路径。
 
-- 模块 `apps/ui/src/codeview/`（纯 TS + 一个 Vue 组件，无框架依赖的五个模块
-  之间用相对路径互相 import）：
+- 模块 `apps/ui/src/codeview/`（纯 TS + 一个 Vue 组件，无框架依赖的模块之间用
+  相对路径互相 import）：
     - `script-graph.ts`：源级 IR 薄视图。输入是 `Target.blocks` 这棵 sb3 积木树
       （**不是** `compiler::Instr`——那是已下标的执行 IR，从它生成代码等于写反
       编译器），产出帽子脚本列表、过程定义、独立积木堆列表（顶层但没接事件帽子
@@ -1352,16 +1422,32 @@ FeedbackHarness.vue}`）已完成接线使命并删除。
       内跟随行内提示；未支持积木打 `// TODO 未支持的积木：<opcode>` 而不静默
       丢弃；顶层但没接事件帽子的独立积木堆也发射（每堆包一个不被调用的 `async`
       函数，运行时不执行它，但代码视图必须显示）。
-    - `header.ts`：每个文件自带固定头（`Value` / `TessloRuntime` 接口 /
-      `toNumber`/`toBoolean`/`toString`/`compare`/`listIndex` 声明 / 顶层 `rt`），
-      文件单独拷出去也能过 `tsc --strict`。`TessloRuntime` 接口同时给出方言用到的
-      `rt.listIndex(...)` 成员（列表下标口径）。
+    - `header.ts`：生成物的固定部件文本源。`FILE_BANNER` 是每个角色文件顶部的
+      2 行生成声明横幅；`RUNTIME_MODULE_TEXT` 是运行时契约模块
+      `tesslo-runtime.ts` 的全部内容。
     - `line-map.ts`：行号 ↔ 块 ID 双向映射（每个块恰好一个锚点行；语句行归属
       最近的上方锚点），运行高亮按它反查。
     - `CodePanel.vue`：只读侧栏。按行虚拟化渲染（可视区附近 ±12 行）、自写五类
       语法高亮（注释/字符串/数字/关键字/函数名）、行号、“行内提示”与“块 ID”
-      两个显示开关、复制全部、收起；打开时自动定位到第一段用户脚本。
-- 方言约束（N3-C0 §1.4/§1.5/§2.3 的落地）：数值槽包 `toNumber`、文本槽包
+      两个显示开关、复制（复制面板当前显示的文本）、收起；只显示当前选中角色的
+      文件，不显示运行时声明模块文件；打开时从文件开头显示，换角色时滚动位置
+      回到文件开头。
+- 生成物形态：每个角色一个文件（文件名 `<slug>.ts`，舞台固定 `Stage.ts`），内容是
+  2 行生成声明横幅 → 一行 `import { ... } from './tesslo-runtime';`（只含该文件实际
+  用到的名字）→ 空行 → 正文（事件脚本注册语句 / 自定义积木
+  `async function proc_xxx(rt: TessloRuntime, n: Value)` / 独立积木堆）；正文形态、
+  缩进与 `// @b:<编码后的 ID>` 锚点行不变。角色文件只保留自身逻辑，运行时声明一律
+  从 `tesslo-runtime` 模块引用，不在角色文件内重复声明。
+- 运行时声明模块 `tesslo-runtime.ts`：随角色文件一起产出的系统级声明模块，
+  文件名固定，内容是一行中文说明注释 + `export type Value` +
+  `export interface TessloRuntime` +
+  `export declare function toNumber/toBoolean/toString` +
+  `export declare const rt: TessloRuntime;`，接口覆盖方言用到的全部 `rt.*` 成员
+  （含 `wait`、`deleteThisClone`）。用普通 `.ts` 而非 `.d.ts`：语料类型检查开了
+  `skipLibCheck`，`.d.ts` 里的错误会被跳过。运行时声明随角色文件一起产出：只拷出
+  一个角色文件不能过 `tsc --strict`，需连同同目录的 `tesslo-runtime.ts` 一起拷出。
+- 方言约束（N3-C0 前置研究 §1.4/§1.5/§2.3 的落地；报告未入库仓库，内容未验证）：
+  数值槽包 `toNumber`、文本槽包
   `toString`、布尔槽包 `toBoolean`；比较运算一律 `rt.equals / rt.greaterThan /
   rt.lessThan`（引擎 `compare` 语义：数值优先、字符串大小写不敏感），**禁止**
   生成 `===` 或 `toNumber(...)` 比较；列表下标一律 `rt.listIndex(...)`
@@ -1373,11 +1459,15 @@ FeedbackHarness.vue}`）已完成接线使命并删除。
   工程按名字原样输出。
 - 覆盖率：运行时 165 个 opcode 全部有方言条目，最小积木构造的发射结果
   **165/165 = 100% 无 TODO**（`tests/codeview-coverage.test.ts` 打印清单，当前
-  未覆盖清单为空）。24 个语料里可解析的 21 个项目 / 45 个角色的全部发射结果
-  过 `tsc --strict`（0 错误，`tests/codeview-corpus-tsc.test.ts`）。
+  未覆盖清单为空）。24 个语料里可解析的 21 个项目 / 45 个角色的全部发射结果，
+  连同运行时声明模块一起放进同一个 tsc program（`strict` / `noEmit` / `ES2022` /
+  `skipLibCheck` / `noUncheckedIndexedAccess`）编译，0 错误；运行时模块自身的类型
+  错误也计入（`tests/codeview-corpus-tsc.test.ts`）。另有门禁：按方言表全部 opcode
+  构造最小积木的合成工程同样过上述 tsc 检查，防止发射器写出的 `rt.*` 成员在运行时
+  模块里没有声明。
 - 侧栏位置与开关：编辑器工作区列内与积木画布并排（画布左、代码右）；编辑列
-  宽 < 720px 时切换为覆盖显示（代码盖住画布列，调色板与舞台保持可见）；开关
-  在舞台头右侧按钮组（`aria-pressed`，图标沿用 `code.svg`）。
+  宽 < `CODE_SPLIT_MIN_WIDTH`（960px）时切换为覆盖显示（代码盖住画布列，调色板与
+  舞台保持可见）；开关在舞台头右侧按钮组（`aria-pressed`，图标沿用 `code.svg`）。
 - 运行高亮：轮询 `Player.glowThreads()`（帧里线程的 `glowBlock`，停止即空），
   按行映射高亮对应行；发光行离屏时自动带回视野。线程目标标识与核心一致：
   `target.id`，缺省回退角色名（sb3 的 `targets[]` 通常没有 `id`）。
@@ -1455,9 +1545,9 @@ product 由 `apps/ohos/build-profile.json5` 声明（本机文件不入库；模
 
 以下为仓库当前存在的过渡产物，如实记录：
 
-- `apps/ui/src/platform/` 里还保留 `harmony.ts`、`browser.ts`、`envelope.ts`
-  与 `selectAdapter`：产品代码只用 `desktop.ts`，`harmonyAdapter` 只剩
-  `tests/platform/read-bytes.test.ts` 在引用。
+- `apps/ui/src/platform/` 提供桌面宿主契约（`desktop.ts`）、偏好层（`prefs.ts`）、
+  权限（`permissions.ts`）、音频上下文（`audio-context.ts`）、错误码（`errors.ts`）
+  与出口 `index.ts`；作品库的唯一宿主契约是 `DesktopProjectHost`。
 - `apps/ohos/assets/tauri.conf.json` 是脚手架遗留快照，不入库，没有代码读它。
 - `.github/workflows/` 只有 PR 门禁（`test.yml`）；发布工作流文件当前不在本
   分支，发布规则见 `.agent/release-rule.md`（tag 触发、出未签名 HAP），待按

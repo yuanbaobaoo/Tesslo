@@ -20,9 +20,21 @@ export interface InteractionThresholds {
      */
     readonly PALETTE_DRAG_RADIUS_PX: number;
     /**
-     * 连接点吸附半径（工作区单位）：被拖脚本头部连接点距目标连接点小于此值才吸附。
+     * 拖拽起始阈值（工作区单位）：位移小于此值不算拖拽（上游 dragRadius）。
+     */
+    readonly DRAG_RADIUS: number;
+    /**
+     * 块级吸附半径（工作区单位）：连接点距参照点小于此值才吸附（上游 snapRadius）。
      */
     readonly SNAP_RADIUS: number;
+    /**
+     * 槽位吸附半径（工作区单位）：报告器进输入槽的吸附半径（上游 connectingSnapRadius）。
+     */
+    readonly SNAP_SLOT_RADIUS: number;
+    /**
+     * 候选切换粘滞量（工作区单位）：当前命中的候选距离先减这个量再比较， 两个候选距离相近时不至于每帧来回跳（上游 currentConnectionPreference）。
+     */
+    readonly CONNECTION_PREFERENCE: number;
     /**
      * 长按呼出菜单的等待时长（ms）。
      */
@@ -42,14 +54,18 @@ export interface InteractionThresholds {
 }
 
 /**
- * 鼠标阈值表：与历史行为逐位一致（原 BlockCanvas.vue 的 CLICK_MAX_PX=3 / LONG_PRESS_MS=500 /
- * LONG_PRESS_MAX_PX=5、workspace-model.ts 的 PALETTE_DRAG_RADIUS=4、 BlockCanvas nearestConnector 的吸附
- * 36；双击参数鼠标侧不消费）。
+ * 鼠标阈值表：点击/长按参数沿用历史行为（原 BlockCanvas.vue 的 CLICK_MAX_PX=3 / LONG_PRESS_MS=500 /
+ * LONG_PRESS_MAX_PX=5、workspace-model.ts 的 PALETTE_DRAG_RADIUS=4）； 拖拽与吸附半径按 1:1
+ * 规格的内在单位口径（dragRadius=3、snapRadius=48、 connectingSnapRadius=68、 currentConnectionPreference=20，见
+ * docs/plans/block-1to1-spec.md 的 A6）。
  */
 export const MOUSE_THRESHOLDS: InteractionThresholds = {
     CLICK_MAX_PX: 3,
     PALETTE_DRAG_RADIUS_PX: PALETTE_DRAG_RADIUS,
-    SNAP_RADIUS: 36,
+    DRAG_RADIUS: 3,
+    SNAP_RADIUS: 48,
+    SNAP_SLOT_RADIUS: 68,
+    CONNECTION_PREFERENCE: 20,
     LONG_PRESS_MS: 500,
     LONG_PRESS_MAX_PX: 5,
     DOUBLE_TAP_MS: 300,
@@ -57,13 +73,16 @@ export const MOUSE_THRESHOLDS: InteractionThresholds = {
 };
 
 /**
- * 触屏阈值表：按手指命中范围（40–48 px）放宽 —— 点击/拖拽分界与长按容差 放大到 10px、调色板拖出阈值放大到 14px（启动后另有滚动/拖拽方向判定）、 吸附半径从 36 放宽到
- * 60 工作区单位（默认缩放 0.675 下 ≈40px 屏幕距离）、 长按缩短到 400ms（触屏约定俗成 300–500ms，取中）。
+ * 触屏阈值表：按手指命中范围（40–48 px）放宽 —— 点击/拖拽分界与长按容差 放大到 10px、调色板拖出阈值放大到 14px（启动后另有滚动/拖拽方向判定）、 长按缩短到
+ * 400ms（触屏约定俗成 300–500ms，取中）； 拖拽与吸附半径不随档位放宽：块级 48、槽位 68、拖拽起始 3，与鼠标表同口径（内在单位，1:1 规格 A6）。
  */
 export const TOUCH_THRESHOLDS: InteractionThresholds = {
     CLICK_MAX_PX: 10,
     PALETTE_DRAG_RADIUS_PX: 14,
-    SNAP_RADIUS: 60,
+    DRAG_RADIUS: 3,
+    SNAP_RADIUS: 48,
+    SNAP_SLOT_RADIUS: 68,
+    CONNECTION_PREFERENCE: 20,
     LONG_PRESS_MS: 400,
     LONG_PRESS_MAX_PX: 10,
     DOUBLE_TAP_MS: 300,

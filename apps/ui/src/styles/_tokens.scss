@@ -144,6 +144,8 @@ $z-toast: 1100;
     --t-block-glow-replacement: #ffffff;
     /* 插入标记剪影：黑 20%（colours.ts insertionMarker + opacity 0.2） */
     --t-block-insertion: rgba(0, 0, 0, 0.2);
+    /* 连接点高亮（master css.ts 的 #fc3，宽 4px、无填充）。 */
+    --t-block-connector-highlight: #fc3;
     /* 拖拽中的元素投影（css.ts .blocklyDragging 的 drop-shadow） */
     --t-shadow-drag: drop-shadow(0 0 6px rgba(0, 0, 0, 0.6));
     /* 调色板飞出区底色（css.ts .blocklyFlyoutBackground #F9F9F9 @0.8） */

@@ -71,20 +71,28 @@ test('开关解析顺序：URL > localStorage > 媒体查询', () => {
     assert.equal(readTouchQuery('?a=1'), null);
 });
 
-test('阈值表：触屏宽松、鼠标与历史基线逐位一致', () => {
-    // 鼠标表 = 历史行为（BlockCanvas 3/500/5、workspace-model 4、吸附 36）
+test('阈值表：点击/长按按档位放宽，拖拽与吸附半径两表同口径', () => {
+    // 鼠标表 = 历史行为（BlockCanvas 3/500/5、workspace-model 4）
     assert.equal(MOUSE_THRESHOLDS.CLICK_MAX_PX, 3);
     assert.equal(MOUSE_THRESHOLDS.PALETTE_DRAG_RADIUS_PX, 4);
-    assert.equal(MOUSE_THRESHOLDS.SNAP_RADIUS, 36);
     assert.equal(MOUSE_THRESHOLDS.LONG_PRESS_MS, 500);
     assert.equal(MOUSE_THRESHOLDS.LONG_PRESS_MAX_PX, 5);
     // 触屏表按手指命中范围（40–48px）放宽，长按缩短
     assert.equal(TOUCH_THRESHOLDS.CLICK_MAX_PX, 10);
     assert.equal(TOUCH_THRESHOLDS.PALETTE_DRAG_RADIUS_PX, 14);
-    assert.equal(TOUCH_THRESHOLDS.SNAP_RADIUS, 60);
     assert.equal(TOUCH_THRESHOLDS.LONG_PRESS_MS, 400);
     assert.equal(TOUCH_THRESHOLDS.LONG_PRESS_MAX_PX, 10);
     assert.equal(TOUCH_THRESHOLDS.DOUBLE_TAP_MS, 300);
+    // 拖拽与吸附半径按 1:1 规格的内在单位口径（dragRadius=3、snapRadius=48、
+    // connectingSnapRadius=68，见 docs/plans/block-1to1-spec.md 的 A6）：两表一致。
+    assert.equal(MOUSE_THRESHOLDS.DRAG_RADIUS, 3);
+    assert.equal(MOUSE_THRESHOLDS.SNAP_RADIUS, 48);
+    assert.equal(MOUSE_THRESHOLDS.SNAP_SLOT_RADIUS, 68);
+    assert.equal(MOUSE_THRESHOLDS.CONNECTION_PREFERENCE, 20);
+    assert.equal(TOUCH_THRESHOLDS.DRAG_RADIUS, 3);
+    assert.equal(TOUCH_THRESHOLDS.SNAP_RADIUS, 48);
+    assert.equal(TOUCH_THRESHOLDS.SNAP_SLOT_RADIUS, 68);
+    assert.equal(TOUCH_THRESHOLDS.CONNECTION_PREFERENCE, 20);
     // 双击间隔两表一致且 ≤ 300ms（任务书要求）
     assert.equal(MOUSE_THRESHOLDS.DOUBLE_TAP_MS, 300);
     assert.ok(TOUCH_THRESHOLDS.DOUBLE_TAP_MS <= 300);

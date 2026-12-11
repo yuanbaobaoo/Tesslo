@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue';
+import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue';
 
 import {useI18n} from '@/i18n';
 
@@ -30,7 +30,7 @@ const props = defineProps<{
      */
     fileName: string;
     /**
-     * 生成文本（含固定头）。
+     * 生成文本（文件横幅 + 运行时 import + 正文）。
      */
     code: string;
     /**
@@ -65,8 +65,6 @@ const copied = ref(false);
 let copiedTimer: ReturnType<typeof setTimeout> | null = null;
 // 视口尺寸观察器（卸载时断开）
 let resizeObserver: ResizeObserver | null = null;
-// 已经定位过的文件名：每个文件只在「首次拿到脚本」时定位一次，避免编辑时乱跳
-let anchoredFile: string | null = null;
 
 // 行号 → 块 ID 双向映射（发光行与锚点渲染都用它）
 const lineMap = computed(() => buildLineMap(props.code));
@@ -156,8 +154,10 @@ const KEYWORDS: ReadonlySet<string> = new Set([
     'export',
     'false',
     'for',
+    'from',
     'function',
     'if',
+    'import',
     'interface',
     'let',
     'number',
@@ -176,6 +176,39 @@ const KEYWORDS: ReadonlySet<string> = new Set([
  * 类型名集合（Value / TessloRuntime / Promise）。
  */
 const TYPE_NAMES: ReadonlySet<string> = new Set(['Value', 'TessloRuntime', 'Promise']);
+
+/**
+ * Import 行：单引号模块路径只出现在这里。
+ *
+ * 正文里的字符串一律是 JSON 双引号，限定到 import 行才不会把行内注释里的 撇号（如参数名带撇号）误当成字符串。
+ */
+const IMPORT_LINE_PATTERN = /^\s*import\s/;
+
+/**
+ * 扫一段字符串字面量的结束位置（不含）。
+ *
+ * 单引号必须在本行内闭合：未闭合就按普通字符处理，避免把行尾内容误染成字符串。
+ *
+ * @param line - 行文本。
+ * @param start - 起始引号下标。
+ * @param quote - 引号字符。
+ * @returns 结束下标（不含）；单引号未闭合时返回 start。
+ */
+function scanStringEnd(line: string, start: number, quote: string): number {
+    let end = start + 1;
+    while (end < line.length) {
+        const current = line[end] ?? '';
+        if (current === '\\') {
+            end += 2;
+            continue;
+        }
+        if (current === quote) {
+            return end + 1;
+        }
+        end += 1;
+    }
+    return quote === '"' ? line.length : start;
+}
 
 /**
  * 把一行切成高亮 token：注释 / 字符串 / 数字 / 关键字 / 函数名。
@@ -202,25 +235,16 @@ function tokenize(line: string): {text: string; cls: string}[] {
     };
     while (index < line.length) {
         const char = line[index] ?? '';
-        if (char === '"') {
-            // 字符串字面量：生成器用 JSON 转义，读到未转义引号收尾。
-            flush();
-            let end = index + 1;
-            while (end < line.length) {
-                const current = line[end] ?? '';
-                if (current === '\\') {
-                    end += 2;
-                    continue;
-                }
-                if (current === '"') {
-                    end += 1;
-                    break;
-                }
-                end += 1;
+        // 字符串字面量：正文用 JSON 双引号，import 行的模块路径用单引号。
+        const isQuote = char === '"' || (char === "'" && IMPORT_LINE_PATTERN.test(line));
+        if (isQuote) {
+            const end = scanStringEnd(line, index, char);
+            if (end > index) {
+                flush();
+                tokens.push({text: line.slice(index, end), cls: 'code-tok-string'});
+                index = end;
+                continue;
             }
-            tokens.push({text: line.slice(index, end), cls: 'code-tok-string'});
-            index = end;
-            continue;
         }
         plain += char;
         index += 1;
@@ -303,17 +327,6 @@ const visibleRows = computed(() => {
     return rows;
 });
 
-// 首个脚本锚点行（1 基）：固定头很长，打开面板要直接看到用户代码
-const firstAnchorLine = computed(() => {
-    let min = Number.POSITIVE_INFINITY;
-    for (const line of lineMap.value.blockToLine.values()) {
-        if (line < min) {
-            min = line;
-        }
-    }
-    return Number.isFinite(min) ? min : 1;
-});
-
 /**
  * 滚动到指定行（留一行上下文）。
  *
@@ -324,55 +337,22 @@ function scrollToLine(lineNo: number): void {
     if (element === null) {
         return;
     }
-    const top = Math.max(0, (lineNo - 2) * LINE_HEIGHT);
-    element.scrollTop = top;
-    scrollTop.value = top;
-}
-
-// 待定位目标（px）：内容高度还没布局完时滚动会被夹住，等高度更新后补滚
-let pendingAnchorTop: number | null = null;
-
-/**
- * 定位到第一段脚本：记下目标位置，内容高度就绪后由 applyPendingAnchor 落地。
- */
-function scrollToFirstAnchor(): void {
-    pendingAnchorTop = Math.max(0, (firstAnchorLine.value - 2) * LINE_HEIGHT);
-    if (pendingAnchorTop === 0) {
-        pendingAnchorTop = null;
-        return;
-    }
-    void nextTick(() => {
-        window.requestAnimationFrame(() => applyPendingAnchor());
-    });
-}
-
-/**
- * 把待定位目标落到滚动位置；到达后清除（高度不足时等下一次高度更新）。
- */
-function applyPendingAnchor(): void {
-    const target = pendingAnchorTop;
-    const element = bodyEl.value;
-    if (target === null || element === null) {
-        return;
-    }
-    element.scrollTop = target;
+    element.scrollTop = Math.max(0, (lineNo - 2) * LINE_HEIGHT);
+    // 读回实际滚动位置：文件不够长时浏览器会夹住，直接用目标值会让虚拟窗口越界。
     scrollTop.value = element.scrollTop;
-    // 到达目标，或已经滚到底（目标行离文件末尾不足一屏）都算完成。
-    const atBottom = element.scrollTop + element.clientHeight >= element.scrollHeight - 2;
-    if (element.scrollTop + 2 >= target || atBottom) {
-        pendingAnchorTop = null;
-    }
 }
 
 /**
- * 必要时定位：每个文件第一次拿到脚本时才滚一次（切角色会重新触发）。 挂载时 props.code 可能还是空串，等 watcher 拿到内容再定位。
+ * 滚动到文件开头（换角色时用）。
+ *
+ * 同时改写面板自己的滚动状态：虚拟列表按 scrollTop 取可见行， 只改 DOM 不改状态会让可见窗口停在旧位置。
  */
-function anchorIfNeeded(): void {
-    if (firstAnchorLine.value <= 1 || anchoredFile === props.fileName) {
-        return;
+function scrollToTop(): void {
+    const element = bodyEl.value;
+    scrollTop.value = 0;
+    if (element !== null) {
+        element.scrollTop = 0;
     }
-    anchoredFile = props.fileName;
-    scrollToFirstAnchor();
 }
 
 /**
@@ -424,24 +404,38 @@ onMounted(() => {
         }
     });
     resizeObserver.observe(element);
-    // 打开即定位到第一段用户代码：固定头只作为文件完整性的一部分。
-    anchorIfNeeded();
 });
 
-// 文件内容变化：换角色（文件名变化）时定位到新文件的第一段脚本；
-// 同一角色的防抖重算保持阅读位置，避免编辑积木时面板乱跳。
+// 文件身份：文件名 + 显示名一起看。
+//
+// 文件名是 slug，不同角色可能撞名（「A B」与「A-B」都 slug 成 A_B），
+// 只看文件名会在换角色时漏掉重置，滚动位置就留在上一个文件里。
+const fileKey = computed(() => `${props.fileName}\u0000${props.fileLabel}`);
+
+// 换角色时回到文件开头：换文件了，旧的滚动位置对新文件没有意义。
+// 同一角色的防抖重算不动位置，避免编辑积木时面板乱跳。
 watch(
-    () => props.code,
+    () => fileKey.value,
     () => {
-        anchorIfNeeded();
+        scrollToTop();
     }
 );
 
-// 内容总高度变化（字体/布局完成）时补上未完成的定位。
+// 内容变短时把滚动位置收回可用范围：scrollTop 是虚拟列表的取窗依据，
+// 停在旧位置会让可见窗口落在文件之外（显示空白）。
 watch(
     () => totalHeight.value,
     () => {
-        applyPendingAnchor();
+        const element = bodyEl.value;
+        if (element === null) {
+            return;
+        }
+        const maxScroll = Math.max(0, element.scrollHeight - element.clientHeight);
+        if (scrollTop.value <= maxScroll) {
+            return;
+        }
+        scrollTop.value = maxScroll;
+        element.scrollTop = maxScroll;
     },
     {flush: 'post'}
 );
@@ -475,7 +469,10 @@ onBeforeUnmount(() => {
 
 <template>
     <section
-        :class="['code-panel', {'code-panel--overlay': props.overlay}]"
+        :class="[
+            'code-panel',
+            {'code-panel--overlay': props.overlay, 'code-panel--split': !props.overlay}
+        ]"
         :aria-label="t('codeView.panelAria')"
     >
         <header class="code-panel__head">
@@ -551,18 +548,32 @@ onBeforeUnmount(() => {
     background: var(--t-ui-white);
     border-left: 1px solid var(--t-ui-black-transparent);
 
-    /* 覆盖模式：只盖住工作区列（画布 ↔ 代码二选一），调色板保持可见；
-       3.75rem + 15.625rem 是分类栏 + flyout 的固定宽度（_editor.scss）。 */
+    /* 分栏模式：占栅格第 4 列（代码列）。列位写死是为了调色板列收起时
+       其它列不跟着挪位。 */
+    &--split {
+        grid-column: 4;
+    }
+
+    /* 覆盖模式：只盖住工作区列（画布 ↔ 代码二选一），调色板保持可见。
+       面板右对齐，宽度取 --code-width（默认盖住分类栏与调色板之外的画布区，
+       拖拽后由 JS 写成 px 值）；左边界不越过分类栏 + 调色板。 */
     &--overlay {
         position: absolute;
         z-index: var(--t-z-popover);
         top: 0;
         right: 0;
         bottom: 0;
-        left: calc(3.75rem + 15.625rem);
+        left: auto;
+        width: var(--code-width);
+        max-width: calc(100% - 3.75rem - var(--palette-track));
         border-left: none;
         box-shadow: var(--t-shadow-card);
     }
+}
+
+/* 分隔条在场时由分隔条画那条 1px 线，避免与面板自身的左边框叠成 2px。 */
+.scratch-editor__main--resizable .code-panel {
+    border-left: none;
 }
 
 .code-panel__head {

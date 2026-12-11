@@ -512,7 +512,9 @@ export function slugify(text: string): string {
 }
 
 /**
- * TS 保留字与发射器保留名；参数/函数名避开它们。
+ * TS 保留字、发射器保留名与运行时模块导出的名字；参数/函数名避开它们。
+ *
+ * 运行时模块的名字要一起避开：参数名撞上 `rt` / `toNumber` 会遮蔽导入的声明。
  */
 const RESERVED_IDENTIFIERS: ReadonlySet<string> = new Set([
     'break',
@@ -564,7 +566,10 @@ const RESERVED_IDENTIFIERS: ReadonlySet<string> = new Set([
     'public',
     'rt',
     'Value',
-    'TessloRuntime'
+    'TessloRuntime',
+    'toNumber',
+    'toBoolean',
+    'toString'
 ]);
 
 /**

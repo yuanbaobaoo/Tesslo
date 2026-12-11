@@ -1,6 +1,7 @@
-// 生成文件的固定头部：值类型、运行时契约、转换函数声明。
+// 生成物的固定部件：文件横幅与运行时契约模块。
 //
-// 每个发射文件都自带这份头部，保证单独拷出去也能过 `tsc --strict`；
+// 运行时契约（Value / TessloRuntime / 转换函数）独立成 `tesslo-runtime.ts` 模块，
+// 角色文件只 import 正文真正用到的名字：声明只有一处，角色文件本身只剩自身逻辑。
 // 方言成员与 `dialect.ts` 的调用路径一一对应。生成物只做展示、从不执行，
 // 运行语义仍在 Rust 核心（N3-C0 报告 §3.1 的架构决策）。
 
@@ -12,12 +13,16 @@ export const FILE_BANNER =
     '// 运行语义在引擎核心（Rust VM）。请勿手改，也不要把它接进任何运行环境。';
 
 /**
- * 固定头文本：`type Value`、`interface TessloRuntime`、转换函数声明与 顶层 `rt` 声明。以 `export {}`
- * 收尾，保证文件是模块、多文件同编译不冲突。
+ * 运行时契约模块文本（`tesslo-runtime.ts` 的全部内容）。
+ *
+ * 写成普通 `.ts` 而不是 `.d.ts`：语料编译开了 `skipLibCheck`，`.d.ts` 自身的类型错误会被静默跳过，
+ * 模块与角色文件之间的漂移就抓不到了（接口少一个成员，发射器写出的代码就编译不过）。
  */
-export const RUNTIME_HEADER = `type Value = number | string | boolean;
+export const RUNTIME_MODULE_TEXT = `// Tesslo 运行时契约系统模块：仅作展示、从不执行，运行语义在 Rust 核心。
 
-interface TessloRuntime {
+export type Value = number | string | boolean;
+
+export interface TessloRuntime {
     // 运动
     moveSteps(steps: Value): void;
     turnRight(degrees: Value): void;
@@ -76,11 +81,13 @@ interface TessloRuntime {
 
     // 控制
     createCloneOf(target: Value): void;
+    deleteThisClone(): void;
     stopAll(): void;
     stopOtherScripts(): void;
     incrCounter(): void;
     clearCounter(): void;
     counter(): Value;
+    wait(seconds: Value): Promise<void>;
     yield(): Promise<void>;
 
     // 侦测
@@ -201,14 +208,10 @@ interface TessloRuntime {
     };
 }
 
-declare function toNumber(value: Value): number;
-declare function toBoolean(value: Value): boolean;
-declare function toString(value: Value): string;
-declare function compare(a: Value, b: Value): number;
-declare function listIndex(value: Value): string;
+export declare function toNumber(value: Value): number;
+export declare function toBoolean(value: Value): boolean;
+export declare function toString(value: Value): string;
 
 // 顶层 rt：本文件对应目标的运行时实例（展示口径；实际的注册与求值在核心里）。
-declare const rt: TessloRuntime;
-
-export {};
+export declare const rt: TessloRuntime;
 `;

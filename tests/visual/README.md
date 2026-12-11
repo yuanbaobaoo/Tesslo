@@ -1,6 +1,6 @@
 # 视觉回归截图（mock 宿主 + CDP）
 
-把 dev:ui 的 178 个关键界面截成固定文件名的 PNG，供每期与
+把 dev:ui 的 189 个关键界面截成固定文件名的 PNG，供每期与
 `docs/plans/assets/master-parity/` 的真机基线逐屏对照。脚本无第三方依赖，
 Node 24 直接运行（内置 `fetch` / `WebSocket`）。
 
@@ -27,7 +27,7 @@ Node 24 直接运行（内置 `fetch` / `WebSocket`）。
 ## 命令
 
 ```sh
-# 跑全部 178 个状态，输出到 /tmp/visual-shots
+# 跑全部 189 个状态，输出到 /tmp/visual-shots
 node tests/visual/capture.mjs
 
 # 自建无头 Chrome 建议显式指定端口（避免与其它任务抢 9333）
@@ -56,7 +56,8 @@ node tests/visual/capture.mjs --group l10n-editor --port 9472
 `l10n-editor`（132–143）、`browser`（144–150）、`git`（151–155）、
 `host`（156–159）、`codeview`（160–163）、`touch`（164–167）、
 `paint`（168–171，与旧画板 59–67 共用组名）、`device`（172–175）、
-`permission`（176–178）。
+`permission`（176–178）、`workspace`（179–181 拖拽吸附/拆开/帽子吸附）、
+`layout`（182–189 工作区布局：列宽拖拽 / 列折叠 / 导航「布局」下拉 / 分隔条命中区）。
 分组从依赖编辑器的状态起跑时
 会自动先静默打开示例作品（等价于 `--only` 的前置）。
 
@@ -77,7 +78,8 @@ page target，不影响用户已有窗口。
 ├── ...（16-24 数据对话框；25-45 工作区手感；46-58 扩展库/音乐；
 │    59-67 造型画板；68-75 声音；76-89 监视器/角色/素材库/舞台；
 │    90-99 字段/拖拽/注释；100-171 壳层/画板新增/UI-FIX/中英/PM 补验/N 系列；
-│    172-175 设备面板；176-178 麦克风权限失败态）
+│    172-175 设备面板；176-178 麦克风权限失败态；179-181 拖拽吸附/拆开/帽子吸附；
+│    182-189 工作区布局：列宽拖拽/列折叠/布局下拉/分隔条命中区）
 └── manifest.json
 ```
 
@@ -249,7 +251,7 @@ page target，不影响用户已有窗口。
 | 157 | library-import-duplicate   | 导入重复作品弹窗                            | `157-library-import-duplicate.png`   |
 | 158 | export-save-dialog-busy    | 导出等待系统保存框（busy 文案）             | `158-export-save-dialog-busy.png`    |
 | 159 | export-save-success-path   | 导出成功 Toast 带保存路径                   | `159-export-save-success-path.png`   |
-| 160 | codeview-panel-open        | 代码侧栏（固定头 + 事件脚本）               | `160-codeview-panel-open.png`        |
+| 160 | codeview-panel-open        | 代码侧栏（横幅 + import + 事件脚本）        | `160-codeview-panel-open.png`        |
 | 161 | codeview-hints-off         | 代码侧栏关闭「行内提示」                    | `161-codeview-hints-off.png`         |
 | 162 | codeview-narrow-overlay    | 代码侧栏 700px 覆盖显示                     | `162-codeview-narrow-overlay.png`    |
 | 163 | codeview-en                | 代码侧栏英文态                              | `163-codeview-en.png`                |
@@ -268,6 +270,17 @@ page target，不影响用户已有窗口。
 | 176 | sound-record-denied        | 录制弹窗权限拒绝态（指引 + 重试入口）       | `176-sound-record-denied.png`        |
 | 177 | sound-record-error         | 录制弹窗宿主通信异常态（可重试）            | `177-sound-record-error.png`         |
 | 178 | sound-record-unsupported   | 录制弹窗环境不支持态                        | `178-sound-record-unsupported.png`   |
+| 179 | snap-indicator             | 拖拽吸附中（中间插入 + 下方让位）           | `179-snap-indicator.png`             |
+| 180 | split-stack                | 堆叠中段拖出拆开（上方原地保留）            | `180-split-stack.png`                |
+| 181 | hat-snap                   | 帽子块吸到散落堆叠顶上                      | `181-hat-snap.png`                   |
+| 182 | layout-palette-wide        | 调色板分隔条拖宽（调色板变宽、画布变窄）    | `182-layout-palette-wide.png`        |
+| 183 | layout-code-wide           | 代码分隔条左拖（代码面板变宽）              | `183-layout-code-wide.png`           |
+| 184 | layout-palette-collapsed   | 调色板列收起（整列隐藏、画布让位）          | `184-layout-palette-collapsed.png`   |
+| 185 | layout-palette-restored    | 调色板列展开（恢复原宽）                    | `185-layout-palette-restored.png`    |
+| 186 | layout-stage-collapsed     | 舞台列收起（整列隐藏、编辑列变宽）          | `186-layout-stage-collapsed.png`     |
+| 187 | layout-stage-restored      | 舞台列展开（恢复原宽）                      | `187-layout-stage-restored.png`      |
+| 188 | layout-menu                | 导航栏「布局」下拉（三个列开关）            | `188-layout-menu.png`                |
+| 189 | separator-touch-hit        | 触屏分隔条命中区（48px / 共享边界居中）     | `189-separator-touch-hit.png`        |
 
 N 系列新增状态（151–171）的编号 / 名称 / 组 / 截图文件：
 
@@ -301,6 +314,17 @@ N 系列新增状态（151–171）的编号 / 名称 / 组 / 截图文件：
 | 176 | sound-record-denied      | permission | `176-sound-record-denied.png`      |
 | 177 | sound-record-error       | permission | `177-sound-record-error.png`       |
 | 178 | sound-record-unsupported | permission | `178-sound-record-unsupported.png` |
+| 179 | snap-indicator           | workspace  | `179-snap-indicator.png`           |
+| 180 | split-stack              | workspace  | `180-split-stack.png`              |
+| 181 | hat-snap                 | workspace  | `181-hat-snap.png`                 |
+| 182 | layout-palette-wide      | layout     | `182-layout-palette-wide.png`      |
+| 183 | layout-code-wide         | layout     | `183-layout-code-wide.png`         |
+| 184 | layout-palette-collapsed | layout     | `184-layout-palette-collapsed.png` |
+| 185 | layout-palette-restored  | layout     | `185-layout-palette-restored.png`  |
+| 186 | layout-stage-collapsed   | layout     | `186-layout-stage-collapsed.png`   |
+| 187 | layout-stage-restored    | layout     | `187-layout-stage-restored.png`    |
+| 188 | layout-menu              | layout     | `188-layout-menu.png`              |
+| 189 | separator-touch-hit      | layout     | `189-separator-touch-hit.png`      |
 
 状态 1 先清空 mock 内存库并点顶栏品牌刷新；状态 2 重载页面，让应用重新创建
 示例作品。删改界面导致某状态不可达时，脚本会把该状态记为 `na` 并继续跑后面的
@@ -367,8 +391,9 @@ picker（`add-sound` 事件）；分类 chips 不在本期范围。
   携带保存路径。
 - 160–163（`codeview`）：用 `setProjectContent` 给示例角色写入「绿旗 → 移动
   10 步」脚本（代码侧栏只发射事件脚本，独立堆叠块不会出现在代码里），断言
-  固定头、`// @b:` 锚点、脚本正文；161 关闭「行内提示」；162 在 700px 视口
-  断言 `.code-panel--overlay`；163 英文态。
+  文件横幅、`from './tesslo-runtime'` import 行、`// @b:` 锚点、脚本正文，并断言
+  角色文件里不再出现 `interface TessloRuntime`（运行时契约已独立成模块）；
+  161 关闭「行内提示」；162 在 700px 视口断言 `.code-panel--overlay`；163 英文态。
 - 164–167（`touch`）：`?touch=on` + CDP 触摸模拟 + 1000×700；164 数字槽弹出
   软键盘；165 拨盘拖到 −90 再点「123」切键盘并断言显示 −90；166 颜色槽的
   3 条自绘滑杆与 10 个常用色块；167 按住积木本体（避开数值槽）拖动后出现

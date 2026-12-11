@@ -1649,6 +1649,293 @@ async function captureBlockComment(ctx, file) {
     await ctx.capture(file);
 }
 
+/* —— 拖拽吸附与拆开（179–180） —— */
+
+/**
+ * 取画布上所有积木块的 id（显示列表顺序 = 布局顺序）。
+ *
+ * @param {Record<string, Function | unknown[]>} ctx - 截图上下文。
+ * @returns {Promise<string[]>} 积木 id 列表。
+ */
+async function listBlockIds(ctx) {
+    return await ctx.evalJs(`(() => {
+        return [...document.querySelectorAll('.block-canvas g[data-kind="block"]')]
+            .map(node => node.getAttribute('data-block'));
+    })()`);
+}
+
+/**
+ * 从调色板加 N 块运动积木，返回新加积木的 id（显示列表顺序）。
+ *
+ * @param {Record<string, Function | unknown[]>} ctx - 截图上下文。
+ * @param {number} count - 加几块。
+ * @returns {Promise<string[]>} 新加积木的 id。
+ */
+async function addMotionBlockIds(ctx, count) {
+    const known = new Set(await listBlockIds(ctx));
+    await addMotionBlocks(ctx, count);
+    const after = await listBlockIds(ctx);
+    return after.filter(id => !known.has(id));
+}
+
+/**
+ * 在画布上做一次指针拖拽（pointerdown → pointermove → 可选 pointerup）。
+ *
+ * 抓取点取块左侧中部：槽位按下会变成「拖出子块」而不是拖整块。 落点给目标块 id 时落在它的左下角（= 该块的底部连接点）；不给则用视口坐标。
+ *
+ * @param {Record<string, Function | unknown[]>} ctx - 截图上下文。
+ * @param {{
+ *     sourceId: string;
+ *     targetId?: string;
+ *     endX?: number;
+ *     endY?: number;
+ *     release?: boolean;
+ * }} plan
+ *   - 拖拽计划。
+ * @returns {Promise<{ok: boolean; reason?: string}>} 是否派发成功。
+ */
+async function dragOnCanvas(ctx, plan) {
+    const release = plan.release === true;
+    const targetId = plan.targetId ?? '';
+    const corner = plan.corner ?? 'bottom';
+    const endX = plan.endX ?? 0;
+    const endY = plan.endY ?? 0;
+    return await ctx.evalJs(`(() => {
+        const viewport = document.querySelector('.block-canvas__viewport');
+        if (viewport === null) {
+            return {ok: false, reason: 'no-viewport'};
+        }
+        const pick = selector => document.querySelector(selector);
+        const source = pick('.block-canvas g[data-kind="block"][data-block="' + ${JSON.stringify(
+            plan.sourceId
+        )} + '"]');
+        if (source === null) {
+            return {ok: false, reason: 'no-source'};
+        }
+        const rect = source.getBoundingClientRect();
+        const startX = rect.x + 6;
+        const startY = rect.y + rect.height / 2;
+        let endX = ${endX};
+        let endY = ${endY};
+        const targetId = ${JSON.stringify(targetId)};
+        const corner = ${JSON.stringify(corner)};
+        if (targetId !== '') {
+            const target = pick('.block-canvas g[data-kind="block"][data-block="' + targetId + '"]');
+            if (target === null) {
+                return {ok: false, reason: 'no-target'};
+            }
+            const targetRect = target.getBoundingClientRect();
+            // 抓取点在块左侧中部，落点按连接点折算：
+            // bottom = 头块左上角落在目标底部连接点；top = 尾块左下角落在目标顶部连接点。
+            if (corner === 'top') {
+                endX = targetRect.x + 6;
+                endY = targetRect.y - rect.height / 2;
+            } else {
+                endX = targetRect.x + 6;
+                endY = targetRect.y + targetRect.height + rect.height / 2;
+            }
+        }
+        const make = (type, x, y) =>
+            new PointerEvent(type, {
+                bubbles: true,
+                cancelable: true,
+                composed: true,
+                clientX: x,
+                clientY: y,
+                pointerId: 991,
+                pointerType: 'mouse',
+                isPrimary: true,
+                button: 0,
+                buttons: type === 'pointerup' ? 0 : 1
+            });
+        viewport.dispatchEvent(make('pointerdown', startX, startY));
+        viewport.dispatchEvent(make('pointermove', endX, endY));
+        ${release ? "viewport.dispatchEvent(make('pointerup', endX, endY));" : ''}
+        return {ok: true, startX, startY, endX, endY};
+    })()`);
+}
+
+/**
+ * 画布上一处没有积木的空位（视口坐标）：拖到空白处才会拆成独立脚本。
+ *
+ * @param {Record<string, Function | unknown[]>} ctx - 截图上下文。
+ * @returns {Promise<{x: number; y: number} | null>} 空位坐标；找不到为 null。
+ */
+async function freeCanvasPoint(ctx) {
+    return await ctx.evalJs(`(() => {
+        const viewport = document.querySelector('.block-canvas__viewport');
+        if (viewport === null) {
+            return null;
+        }
+        const box = viewport.getBoundingClientRect();
+        for (let dy = 0.85; dy >= 0.25; dy -= 0.1) {
+            for (let dx = 0.15; dx <= 0.9; dx += 0.1) {
+                const x = box.x + box.width * dx;
+                const y = box.y + box.height * dy;
+                const hit = document.elementFromPoint(x, y);
+                if (hit !== null && hit.closest('.block-canvas g[data-kind="block"]') === null) {
+                    return {x, y};
+                }
+            }
+        }
+        return null;
+    })()`);
+}
+
+/**
+ * 从调色板某分类加 N 块积木，返回新加积木的 id（显示列表顺序）。
+ *
+ * @param {Record<string, Function | unknown[]>} ctx - 截图上下文。
+ * @param {string} groupId - 分类 id（motion / events …）。
+ * @param {number} count - 加几块。
+ * @returns {Promise<string[]>} 新加积木的 id。
+ */
+async function addPaletteBlockIds(ctx, groupId, count) {
+    const known = new Set(await listBlockIds(ctx));
+    for (let index = 0; index < count; index += 1) {
+        const added = await ctx.evalJs(`(() => {
+            const button = document.querySelector(
+                '.scratch-palette__group[data-group="${groupId}"] .scratch-palette__entry button.scratch-block'
+            );
+            if (button === null) return false;
+            button.click();
+            return true;
+        })()`);
+        if (!added) {
+            throw unavailable(`调色板没有「${groupId}」分类的可点积木`);
+        }
+        await ctx.sleep(250);
+    }
+    await ctx.sleep(400);
+    const after = await listBlockIds(ctx);
+    return after.filter(id => !known.has(id));
+}
+
+/**
+ * 状态 179：拖拽吸附中（中间插入 + 下方让位 + 发光/插入标记/连接点高亮）。
+ *
+ * @param {Record<string, Function | unknown[]>} ctx - 截图上下文。
+ * @param {string} file - 输出文件名。
+ * @returns {Promise<void>} 完成。
+ */
+async function captureSnapIndicator(ctx, file) {
+    // 前一个状态可能停在「声音」页签：画布视口尺寸为 0，拖拽没有落点。
+    ctx.note('切回代码页');
+    await ctx.clickText('.scratch-tabs', '代码');
+    await ctx.sleep(400);
+    ctx.note('加四块运动积木');
+    const ids = await addMotionBlockIds(ctx, 4);
+    if (ids.length < 4) {
+        throw unavailable('工作区没有可拖的积木');
+    }
+    ctx.note('把第二块拼到第一块下面、第三块拼到第二块下面（两段堆叠）');
+    const joined = await dragOnCanvas(ctx, {sourceId: ids[1], targetId: ids[0], release: true});
+    if (!joined.ok) {
+        throw unavailable('积木拖拽派发失败');
+    }
+    await ctx.sleep(400);
+    const joined2 = await dragOnCanvas(ctx, {sourceId: ids[2], targetId: ids[1], release: true});
+    if (!joined2.ok) {
+        throw unavailable('积木拖拽派发失败');
+    }
+    await ctx.sleep(400);
+    ctx.note('再拖第四块到第一块底部停住：中间插入，下方两块整体让位');
+    const held = await dragOnCanvas(ctx, {sourceId: ids[3], targetId: ids[0], release: false});
+    if (!held.ok) {
+        throw unavailable('积木拖拽派发失败');
+    }
+    await ctx.waitFor(
+        `document.querySelector('.block-canvas__glow') !== null &&
+         document.querySelector('.block-canvas__insertion') !== null`,
+        '吸附发光与插入标记'
+    );
+    await ctx.sleep(200);
+    await ctx.capture(file);
+}
+
+/**
+ * 状态 181：帽子块吸到散落堆叠的顶上（Scratch 的「帽子带一串」）。
+ *
+ * @param {Record<string, Function | unknown[]>} ctx - 截图上下文。
+ * @param {string} file - 输出文件名。
+ * @returns {Promise<void>} 完成。
+ */
+async function captureHatSnap(ctx, file) {
+    // 前一个状态可能停在「声音」页签：画布视口尺寸为 0，拖拽没有落点。
+    ctx.note('切回代码页');
+    await ctx.clickText('.scratch-tabs', '代码');
+    await ctx.sleep(400);
+    ctx.note('加一块运动积木（散落堆叠）');
+    const motionIds = await addMotionBlockIds(ctx, 1);
+    if (motionIds.length < 1) {
+        throw unavailable('工作区没有可拖的积木');
+    }
+    ctx.note('切到「事件」分类，加一个帽子块（当绿旗被点击）');
+    await ctx.clickText('.scratch-categories', '事件');
+    await ctx.sleep(500);
+    const hatIds = await addPaletteBlockIds(ctx, 'events', 1);
+    if (hatIds.length < 1) {
+        throw unavailable('调色板没有帽子块');
+    }
+    ctx.note('把帽子块拖到散落堆叠的顶上方停住：吸到脚本头上');
+    const held = await dragOnCanvas(ctx, {
+        sourceId: hatIds[0],
+        targetId: motionIds[0],
+        corner: 'top',
+        release: false
+    });
+    if (!held.ok) {
+        throw unavailable('积木拖拽派发失败');
+    }
+    await ctx.waitFor(
+        `document.querySelector('.block-canvas__glow') !== null &&
+         document.querySelector('.block-canvas__insertion') !== null`,
+        '吸附发光与插入标记'
+    );
+    await ctx.sleep(200);
+    await ctx.capture(file);
+}
+
+/**
+ * 状态 180：堆叠中段拖出拆开（只有该块跟走，上方那段原地保留）。
+ *
+ * @param {Record<string, Function | unknown[]>} ctx - 截图上下文。
+ * @param {string} file - 输出文件名。
+ * @returns {Promise<void>} 完成。
+ */
+async function captureSplitStack(ctx, file) {
+    // 前一个状态可能停在「声音」页签：画布视口尺寸为 0，拖拽没有落点。
+    ctx.note('切回代码页');
+    await ctx.clickText('.scratch-tabs', '代码');
+    await ctx.sleep(400);
+    ctx.note('加两块运动积木，并拼成一段');
+    const ids = await addMotionBlockIds(ctx, 2);
+    if (ids.length < 2) {
+        throw unavailable('工作区没有可拖的积木');
+    }
+    const joined = await dragOnCanvas(ctx, {sourceId: ids[1], targetId: ids[0], release: true});
+    if (!joined.ok) {
+        throw unavailable('积木拖拽派发失败');
+    }
+    await ctx.sleep(400);
+    const free = await freeCanvasPoint(ctx);
+    if (free === null) {
+        throw unavailable('画布上找不到空白位置');
+    }
+    ctx.note('把下面那块拖到空白处松手：只有它跟走，上方那段原地保留');
+    const dropped = await dragOnCanvas(ctx, {
+        sourceId: ids[1],
+        endX: free.x,
+        endY: free.y,
+        release: true
+    });
+    if (!dropped.ok) {
+        throw unavailable('积木拖拽派发失败');
+    }
+    await ctx.sleep(500);
+    await ctx.capture(file);
+}
+
 /* —— M2-C4 扩展库与音乐扩展状态（46-58） —— */
 
 /**
@@ -3290,6 +3577,367 @@ async function captureReporterInSlot(ctx) {
 }
 
 /**
+ * 清掉工作区布局偏好（键 tesslo.workspace-layout）。
+ *
+ * 偏好层在内存里缓存，只清 localStorage 不够：还要重载页面，缓存才会空。
+ *
+ * @param {Record<string, Function | unknown[]>} ctx - 截图上下文。
+ * @returns {Promise<void>} 完成。
+ */
+async function clearWorkspaceLayoutPref(ctx) {
+    await ctx.evalJs(`(() => {
+        localStorage.removeItem('tesslo.workspace-layout');
+        return true;
+    })()`);
+}
+
+/**
+ * 打开示例作品的编辑器（工作区布局状态用）：先清布局偏好再重载，状态之间不互相污染。
+ *
+ * @param {Record<string, Function | unknown[]>} ctx - 截图上下文。
+ * @returns {Promise<void>} 编辑器就绪。
+ */
+async function prepareLayoutEditor(ctx) {
+    await ensureLocale(ctx, LOCALE_ZH);
+    await resetViewport(ctx);
+    await clearWorkspaceLayoutPref(ctx);
+    await resetMockLibrary(ctx);
+    await openSampleFromLibrary(ctx);
+    await ctx.waitFor(
+        `document.querySelector('.scratch-editor__main') !== null`,
+        '编辑器工作区',
+        FIRST_PAINT_TIMEOUT_MS
+    );
+    await ctx.sleep(900);
+}
+
+/**
+ * 在分隔条上做一次真实鼠标拖拽（可信事件，PointerEvent 才可用）。
+ *
+ * @param {Record<string, Function | unknown[]>} ctx - 截图上下文。
+ * @param {string} selector - 分隔条选择器。
+ * @param {number} dx - 水平位移（px，正数向右）。
+ * @returns {Promise<void>} 拖拽完成。
+ */
+async function dragSeparatorBy(ctx, selector, dx) {
+    const box = await ctx.rect(selector);
+    const y = box.y + box.height / 2;
+    const startX = box.x + box.width / 2;
+    await ctx.send('Input.dispatchMouseEvent', {
+        type: 'mousePressed',
+        x: startX,
+        y,
+        button: 'left',
+        buttons: 1,
+        clickCount: 1
+    });
+    for (let step = 1; step <= 8; step += 1) {
+        await ctx.send('Input.dispatchMouseEvent', {
+            type: 'mouseMoved',
+            x: startX + (dx * step) / 8,
+            y,
+            button: 'left',
+            buttons: 1
+        });
+        await ctx.sleep(50);
+    }
+    await ctx.send('Input.dispatchMouseEvent', {
+        type: 'mouseReleased',
+        x: startX + dx,
+        y,
+        button: 'left',
+        buttons: 0,
+        clickCount: 1
+    });
+    await ctx.sleep(400);
+}
+
+/**
+ * 量三列宽度（调色板 / 画布 / 代码面板）。
+ *
+ * @param {Record<string, Function | unknown[]>} ctx - 截图上下文。
+ * @returns {Promise<{palette: number; workspace: number; code: number}>} 宽度（px）。
+ */
+async function measureLayoutColumns(ctx) {
+    return ctx.evalJs(`(() => {
+        const width = selector => {
+            const element = document.querySelector(selector);
+            if (element === null) {
+                return 0;
+            }
+            const rect = element.getBoundingClientRect();
+            return Math.round(rect.width);
+        };
+        return {
+            palette: width('.scratch-palette'),
+            workspace: width('.scratch-workspace'),
+            code: width('.code-panel')
+        };
+    })()`);
+}
+
+/**
+ * 读某个元素的 display（隐藏判定用）。
+ *
+ * @param {Record<string, Function | unknown[]>} ctx - 截图上下文。
+ * @param {string} selector - CSS 选择器。
+ * @returns {Promise<string>} Display 值；元素不存在时为 'missing'。
+ */
+async function readDisplay(ctx, selector) {
+    return ctx.evalJs(`(() => {
+        const element = document.querySelector(${JSON.stringify(selector)});
+        if (element === null) {
+            return 'missing';
+        }
+        return getComputedStyle(element).display;
+    })()`);
+}
+
+/**
+ * 从导航栏「布局」下拉里点一项。
+ *
+ * @param {Record<string, Function | unknown[]>} ctx - 截图上下文。
+ * @param {string} label - 菜单项文案。
+ * @returns {Promise<void>} 点击完成。
+ */
+async function clickLayoutMenuItem(ctx, label) {
+    await ctx.clickText('.editor-nav__actions', '布局');
+    await ctx.waitFor(`document.querySelector('.editor-nav__menu') !== null`, '布局下拉');
+    await ctx.sleep(200);
+    await ctx.clickText('.editor-nav__menu', label);
+    await ctx.sleep(500);
+}
+
+/**
+ * 状态 182：调色板分隔条拖宽（调色板变宽、画布变窄）。
+ *
+ * @param {Record<string, Function | unknown[]>} ctx - 截图上下文。
+ * @returns {Promise<void>} 完成。
+ */
+async function captureLayoutPaletteWide(ctx) {
+    await prepareLayoutEditor(ctx);
+    const before = await measureLayoutColumns(ctx);
+    ctx.note(`拖前：调色板 ${before.palette}px，画布 ${before.workspace}px`);
+    await dragSeparatorBy(ctx, '.workspace-separator--palette', 80);
+    const after = await measureLayoutColumns(ctx);
+    ctx.assert(
+        after.palette >= before.palette + 60,
+        `调色板应变宽：${before.palette} → ${after.palette}`
+    );
+    ctx.assert(
+        after.workspace <= before.workspace - 60,
+        `画布应变窄：${before.workspace} → ${after.workspace}`
+    );
+    ctx.note(`拖后：调色板 ${after.palette}px，画布 ${after.workspace}px`);
+    await ctx.capture('182-layout-palette-wide.png');
+}
+
+/**
+ * 状态 183：代码分隔条左拖（代码面板变宽）。
+ *
+ * @param {Record<string, Function | unknown[]>} ctx - 截图上下文。
+ * @returns {Promise<void>} 完成。
+ */
+async function captureLayoutCodeNarrow(ctx) {
+    await prepareLayoutEditor(ctx);
+    await ctx.click('.scratch-code-toggle');
+    await ctx.waitFor(`document.querySelector('.code-panel') !== null`, '代码侧栏');
+    await ctx.sleep(600);
+    const before = await measureLayoutColumns(ctx);
+    ctx.note(`拖前：代码面板 ${before.code}px`);
+    await dragSeparatorBy(ctx, '.workspace-separator--code', -80);
+    const after = await measureLayoutColumns(ctx);
+    ctx.assert(after.code >= before.code + 60, `代码面板应变宽：${before.code} → ${after.code}`);
+    ctx.note(`拖后：代码面板 ${after.code}px`);
+    await ctx.capture('183-layout-code-wide.png');
+}
+
+/**
+ * 状态 184：收起调色板列（整列隐藏、画布左移让位）。
+ *
+ * @param {Record<string, Function | unknown[]>} ctx - 截图上下文。
+ * @returns {Promise<void>} 完成。
+ */
+async function captureLayoutPaletteCollapsed(ctx) {
+    await prepareLayoutEditor(ctx);
+    const before = await measureLayoutColumns(ctx);
+    await clickLayoutMenuItem(ctx, '调色板');
+    const display = await readDisplay(ctx, '.scratch-palette');
+    ctx.assert(display === 'none', `调色板列应为 display:none，实际 ${display}`);
+    const after = await measureLayoutColumns(ctx);
+    ctx.assert(after.palette === 0, `调色板列宽度应为 0，实际 ${after.palette}`);
+    ctx.assert(
+        after.workspace >= before.workspace + 60,
+        `画布应变宽让位：${before.workspace} → ${after.workspace}`
+    );
+    ctx.note(`收起后：画布 ${before.workspace}px → ${after.workspace}px`);
+    await ctx.capture('184-layout-palette-collapsed.png');
+}
+
+/**
+ * 状态 185：展开调色板列（恢复原宽）。
+ *
+ * @param {Record<string, Function | unknown[]>} ctx - 截图上下文。
+ * @returns {Promise<void>} 完成。
+ */
+async function captureLayoutPaletteRestored(ctx) {
+    await prepareLayoutEditor(ctx);
+    const before = await measureLayoutColumns(ctx);
+    await clickLayoutMenuItem(ctx, '调色板');
+    await clickLayoutMenuItem(ctx, '调色板');
+    const display = await readDisplay(ctx, '.scratch-palette');
+    ctx.assert(display !== 'none', `调色板列应恢复显示，实际 display=${display}`);
+    const after = await measureLayoutColumns(ctx);
+    ctx.assert(
+        Math.abs(after.palette - before.palette) <= 2,
+        `调色板列应恢复原宽：${before.palette} → ${after.palette}`
+    );
+    ctx.note(`恢复后：调色板 ${after.palette}px（收起前 ${before.palette}px）`);
+    await ctx.capture('185-layout-palette-restored.png');
+}
+
+/**
+ * 状态 186：收起舞台列（整列隐藏、编辑列变宽）。
+ *
+ * @param {Record<string, Function | unknown[]>} ctx - 截图上下文。
+ * @returns {Promise<void>} 完成。
+ */
+async function captureLayoutStageCollapsed(ctx) {
+    await prepareLayoutEditor(ctx);
+    const before = await ctx.evalJs(`(() => {
+        const element = document.querySelector('.scratch-editor');
+        return element === null ? 0 : Math.round(element.getBoundingClientRect().width);
+    })()`);
+    await clickLayoutMenuItem(ctx, '舞台');
+    const display = await readDisplay(ctx, '.scratch-stage-column');
+    ctx.assert(display === 'none', `舞台列应为 display:none，实际 ${display}`);
+    const after = await ctx.evalJs(`(() => {
+        const element = document.querySelector('.scratch-editor');
+        return element === null ? 0 : Math.round(element.getBoundingClientRect().width);
+    })()`);
+    ctx.assert(after >= before + 60, `编辑列应变宽：${before} → ${after}`);
+    ctx.note(`编辑列 ${before}px → ${after}px`);
+    await ctx.capture('186-layout-stage-collapsed.png');
+}
+
+/**
+ * 状态 187：展开舞台列（恢复原宽）。
+ *
+ * @param {Record<string, Function | unknown[]>} ctx - 截图上下文。
+ * @returns {Promise<void>} 完成。
+ */
+async function captureLayoutStageRestored(ctx) {
+    await prepareLayoutEditor(ctx);
+    const before = await ctx.evalJs(`(() => {
+        const element = document.querySelector('.scratch-editor');
+        return element === null ? 0 : Math.round(element.getBoundingClientRect().width);
+    })()`);
+    await clickLayoutMenuItem(ctx, '舞台');
+    await clickLayoutMenuItem(ctx, '舞台');
+    const display = await readDisplay(ctx, '.scratch-stage-column');
+    ctx.assert(display !== 'none', `舞台列应恢复显示，实际 display=${display}`);
+    const after = await ctx.evalJs(`(() => {
+        const element = document.querySelector('.scratch-editor');
+        return element === null ? 0 : Math.round(element.getBoundingClientRect().width);
+    })()`);
+    ctx.assert(Math.abs(after - before) <= 2, `编辑列应恢复原宽：${before} → ${after}`);
+    ctx.note(`恢复后：编辑列 ${after}px（收起前 ${before}px）`);
+    await ctx.capture('187-layout-stage-restored.png');
+}
+
+/**
+ * 状态 188：导航栏「布局」下拉展开态（三个列开关）。
+ *
+ * @param {Record<string, Function | unknown[]>} ctx - 截图上下文。
+ * @returns {Promise<void>} 完成。
+ */
+async function captureLayoutMenu(ctx) {
+    await prepareLayoutEditor(ctx);
+    await ctx.clickText('.editor-nav__actions', '布局');
+    await ctx.waitFor(`document.querySelector('.editor-nav__menu') !== null`, '布局下拉');
+    await ctx.sleep(400);
+    const items = await ctx.textsOf('.editor-nav__menu .menu__item');
+    ctx.assert(items.length === 3, `布局下拉应有 3 项，实际 ${items.length}`);
+    // 默认态：调色板与舞台展开，代码面板默认关闭（codeViewOpen 初值 false）。
+    const states = await ctx.evalJs(
+        `Array.from(document.querySelectorAll('.editor-nav__menu .menu__item')).map(
+            item => item.getAttribute('aria-checked')
+        )`
+    );
+    ctx.assert(
+        states.join(',') === 'true,false,true',
+        `默认态勾选应为 调色板开/代码关/舞台开，实际 ${states.join(',')}`
+    );
+    ctx.note(`菜单项：${JSON.stringify(items)}，勾选：${states.join(',')}`);
+    await ctx.capture('188-layout-menu.png');
+}
+
+/**
+ * 状态 189：触屏模式下分隔条命中区（总宽 48px、调色板侧画布只占 2px、共享边界居中）。
+ *
+ * @param {Record<string, Function | unknown[]>} ctx - 截图上下文。
+ * @returns {Promise<void>} 完成。
+ */
+async function captureSeparatorTouchHit(ctx) {
+    await enterTouchEditor(ctx, DEFAULT_VIEWPORT);
+    const palette = await ctx.evalJs(`(() => {
+        const separator = document.querySelector('.workspace-separator--palette');
+        const column = document.querySelector('.scratch-palette');
+        if (separator === null || column === null) {
+            return null;
+        }
+        const hit = separator.getBoundingClientRect();
+        const edge = column.getBoundingClientRect();
+        return {
+            hitWidth: Math.round(hit.width),
+            canvasSide: Math.round(hit.right - edge.right)
+        };
+    })()`);
+    ctx.assert(palette !== null, '找不到调色板分隔条');
+    ctx.assert(palette.hitWidth === 48, `触屏命中区总宽应为 48px，实际 ${palette.hitWidth}px`);
+    ctx.assert(
+        palette.canvasSide === 2,
+        `调色板分隔条的画布侧应只占 2px，实际 ${palette.canvasSide}px`
+    );
+    ctx.note(`触屏命中区：总宽 ${palette.hitWidth}px，画布侧 ${palette.canvasSide}px`);
+    // 窄视口进覆盖态：面板左缘与调色板右缘同一条边界，代码分隔条居中。
+    await setViewport(ctx, CODE_OVERLAY_VIEWPORT);
+    await ctx.sleep(900);
+    await ctx.click('.scratch-code-toggle');
+    await ctx.waitFor(
+        `document.querySelector('.code-panel--overlay') !== null`,
+        '覆盖态代码面板',
+        STATE_TIMEOUT_MS
+    );
+    await ctx.sleep(600);
+    const shared = await ctx.evalJs(`(() => {
+        const separator = document.querySelector('.workspace-separator--code');
+        const panel = document.querySelector('.code-panel');
+        const paletteSeparator = document.querySelector('.workspace-separator--palette');
+        if (separator === null || panel === null) {
+            return null;
+        }
+        const hit = separator.getBoundingClientRect();
+        const edge = panel.getBoundingClientRect();
+        return {
+            hitWidth: Math.round(hit.width),
+            centerOffset: Math.round(hit.left + hit.width / 2 - edge.left),
+            paletteHidden: paletteSeparator === null
+        };
+    })()`);
+    ctx.assert(shared !== null, '找不到覆盖态代码分隔条');
+    ctx.assert(shared.hitWidth === 48, `共享边界命中区总宽应为 48px，实际 ${shared.hitWidth}px`);
+    ctx.assert(
+        Math.abs(shared.centerOffset) <= 1,
+        `共享边界的命中区应居中，实际偏移 ${shared.centerOffset}px`
+    );
+    ctx.assert(shared.paletteHidden, '共享边界时调色板分隔条应隐藏');
+    ctx.note(`共享边界：命中区 ${shared.hitWidth}px，中心偏移 ${shared.centerOffset}px`);
+    await ctx.capture('189-separator-touch-hit.png');
+    await leaveTouchMode(ctx);
+}
+
+/**
  * 状态清单（序号与文件名固定，供逐期对比）。
  */
 const STATES = [
@@ -4033,7 +4681,7 @@ const STATES = [
     {
         index: 160,
         slug: 'codeview-panel-open',
-        title: '代码侧栏打开（固定头+脚本）',
+        title: '代码侧栏打开（横幅+import+脚本）',
         run: captureCodeviewPanelOpen
     },
     {
@@ -4143,6 +4791,72 @@ const STATES = [
         slug: 'sound-record-unsupported',
         title: '录制弹窗环境不支持态',
         run: captureSoundRecordUnsupported
+    },
+    {
+        index: 179,
+        slug: 'snap-indicator',
+        title: '拖拽吸附中（黄色发光 + 插入标记）',
+        run: ctx => captureSnapIndicator(ctx, '179-snap-indicator.png')
+    },
+    {
+        index: 180,
+        slug: 'split-stack',
+        title: '堆叠中段拖出拆开',
+        run: ctx => captureSplitStack(ctx, '180-split-stack.png')
+    },
+    {
+        index: 181,
+        slug: 'hat-snap',
+        title: '帽子块吸到散落堆叠顶上',
+        run: ctx => captureHatSnap(ctx, '181-hat-snap.png')
+    },
+    {
+        index: 182,
+        slug: 'layout-palette-wide',
+        title: '调色板分隔条拖宽',
+        run: captureLayoutPaletteWide
+    },
+    {
+        index: 183,
+        slug: 'layout-code-wide',
+        title: '代码分隔条拖宽',
+        run: captureLayoutCodeNarrow
+    },
+    {
+        index: 184,
+        slug: 'layout-palette-collapsed',
+        title: '调色板列收起',
+        run: captureLayoutPaletteCollapsed
+    },
+    {
+        index: 185,
+        slug: 'layout-palette-restored',
+        title: '调色板列展开',
+        run: captureLayoutPaletteRestored
+    },
+    {
+        index: 186,
+        slug: 'layout-stage-collapsed',
+        title: '舞台列收起',
+        run: captureLayoutStageCollapsed
+    },
+    {
+        index: 187,
+        slug: 'layout-stage-restored',
+        title: '舞台列展开',
+        run: captureLayoutStageRestored
+    },
+    {
+        index: 188,
+        slug: 'layout-menu',
+        title: '导航栏「布局」下拉',
+        run: captureLayoutMenu
+    },
+    {
+        index: 189,
+        slug: 'separator-touch-hit',
+        title: '触屏分隔条命中区',
+        run: captureSeparatorTouchHit
     }
 ];
 
@@ -4746,7 +5460,8 @@ async function clickGreenFlag(ctx) {
  * @returns {Promise<void>} 完成。
  */
 async function switchLocaleViaMenu(ctx, optionLabel, expectedLang) {
-    await ctx.click('.editor-nav__dropdown > .editor-nav__item');
+    // 按菜单身份定位设置下拉：本轮新增了「布局」下拉，取第一个会点开布局菜单。
+    await ctx.click('.editor-nav__dropdown[data-nav-menu="settings"] > .editor-nav__item');
     await ctx.waitFor(`document.querySelector('.editor-nav__menu') !== null`, '设置菜单');
     await ctx.clickText('.editor-nav__menu', optionLabel);
     await ctx.waitFor(
@@ -5510,7 +6225,9 @@ async function captureResponsive1024(ctx) {
     await ensureEditor(ctx);
     await setViewport(ctx, {width: 1024, height: 800});
     const labelCount = await ctx.evalJs(`document.querySelectorAll('.editor-nav__label').length`);
-    const settingsText = await ctx.textOf('.editor-nav__dropdown > .editor-nav__item');
+    const settingsText = await ctx.textOf(
+        '.editor-nav__dropdown[data-nav-menu="settings"] > .editor-nav__item'
+    );
     const overflow = await ctx.evalJs(`document.documentElement.scrollWidth`);
     ctx.assert(overflow <= 1025, `1024 下不应横向溢出，实际 ${overflow}`);
     ctx.note(`1024：.editor-nav__label 数 ${labelCount}；设置按钮文本「${settingsText}」`);
@@ -6141,7 +6858,9 @@ async function captureEditorEnMusicDropdown(ctx) {
 async function captureEditorZhRestored(ctx) {
     await ensureEditor(ctx);
     await switchLocaleViaMenu(ctx, '简体中文', 'zh-CN');
-    const nav = await ctx.textOf('.editor-nav__dropdown > .editor-nav__item');
+    const nav = await ctx.textOf(
+        '.editor-nav__dropdown[data-nav-menu="settings"] > .editor-nav__item'
+    );
     ctx.assert(nav.includes('设置'), `切回中文后设置按钮文本不符：${nav}`);
     const tabs = await ctx.textsOf('.scratch-tab');
     ctx.assert(
@@ -7284,7 +8003,7 @@ async function readCodePanelFullText(ctx) {
 }
 
 /**
- * 状态 160：代码侧栏打开（固定头 + 脚本 + 行号）。
+ * 状态 160：代码侧栏打开（横幅 + import + 脚本 + 行号）。
  *
  * @param {Record<string, Function | unknown[]>} ctx - 截图上下文。
  * @returns {Promise<void>} 完成。
@@ -7303,13 +8022,12 @@ async function captureCodeviewPanelOpen(ctx) {
     ctx.assert(label === 'Sprite1', `代码侧栏文件名应为 Sprite1，实际「${label}」`);
     const rows = await ctx.evalJs(`document.querySelectorAll('.code-panel__row').length`);
     ctx.assert(rows > 5, `代码侧栏行数过少：${rows}`);
-    ctx.note('分段滚动收集全文（固定头 + 脚本正文）');
+    ctx.note('分段滚动收集全文（横幅 + import + 脚本正文）');
     const fullText = await readCodePanelFullText(ctx);
-    ctx.assert(
-        fullText.includes('本文件由 Tesslo 依据积木自动生成') &&
-            fullText.includes('interface TessloRuntime'),
-        '代码固定头缺失'
-    );
+    ctx.assert(fullText.includes('本文件由 Tesslo 依据积木自动生成'), '代码横幅缺失');
+    ctx.assert(fullText.includes("from './tesslo-runtime'"), '代码缺少运行时 import 行');
+    // 运行时契约已独立成模块，角色文件不再内联接口声明。
+    ctx.assert(!fullText.includes('interface TessloRuntime'), '角色文件不应再内联运行时接口声明');
     ctx.assert(fullText.includes('moveSteps'), `脚本正文缺少 moveSteps`);
     ctx.assert(fullText.includes('// @b:'), '脚本正文缺少块 ID 锚点注释');
     ctx.note(`文件 ${label}；行数 ${rows}`);
@@ -8179,7 +8897,9 @@ const STATE_GROUP_RANGES = Object.freeze([
     ['touch', 164, 167],
     ['paint', 168, 171],
     ['device', 172, 175],
-    ['permission', 176, 178]
+    ['permission', 176, 178],
+    ['workspace', 179, 181],
+    ['layout', 182, 189]
 ]);
 
 /**
@@ -8220,7 +8940,8 @@ const EDITOR_DEPENDENT_STATES = new Set([
     80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 103, 104, 105,
     108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 129, 132, 133, 134,
     135, 136, 137, 138, 139, 140, 141, 142, 143, 146, 147, 148, 149, 151, 152, 153, 154, 155, 158,
-    159, 160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 176, 177, 178
+    159, 160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 176, 177, 178, 179, 180, 181,
+    182, 183, 184, 185, 186, 187, 188, 189
 ]);
 
 /**
