@@ -65,6 +65,29 @@ function hasFixedColumnCount(rule: string): boolean {
     return false;
 }
 
+/**
+ * 取出命中某个选择器的规则声明（选择器按逗号分项后逐项精确匹配）。
+ *
+ * @param source - Scss 源文本。
+ * @param selector - 选择器（如 `.scratch-stop`）。
+ * @returns 命中的声明文本；多条规则以换行拼接，没有命中时返回空串。
+ */
+function sliceRuleDeclarations(source: string, selector: string): string {
+    const hits: string[] = [];
+    for (const block of source.split('}')) {
+        const brace = block.indexOf('{');
+        if (brace === -1) {
+            continue;
+        }
+        const head = block.slice(0, brace).replace(/\/\*[\s\S]*?\*\//g, '');
+        const selectors = head.split(',').map(part => part.trim());
+        if (selectors.includes(selector)) {
+            hits.push(block.slice(brace + 1));
+        }
+    }
+    return hits.join('\n');
+}
+
 test('FB-2：积木比例恒为 0.675，缩放系数只有一个且不随窗口宽变化', async () => {
     assert.equal(ZOOM_BASE, 0.675);
     const blockCanvas = await readSource('apps/ui/src/editor/BlockCanvas.vue');
@@ -126,6 +149,24 @@ test('FB-11：窄档单列下限 11rem，与宽档 clamp 分支并存', async ()
     assert.ok(gridStart !== -1);
     const gridRule = narrow.slice(gridStart, narrow.indexOf('}', gridStart));
     assert.ok(!hasFixedColumnCount(gridRule));
+});
+
+test('GAP-S01：绿旗/停止绑定激活态 class，停止常态 opacity .5、激活态恢复不透明', async () => {
+    const editorView = await readSource('apps/ui/src/editor/EditorView.vue');
+    const stageStyles = await readSource('apps/ui/src/styles/_stage.scss');
+    // 模板：绿旗与停止都绑激活态 class；绿旗另带 aria-pressed（停止不是开关，不带）。
+    assert.ok(editorView.includes("'scratch-flag--active': controlState.flagActive"));
+    assert.ok(editorView.includes("'scratch-stop--active': controlState.stopActive"));
+    assert.ok(editorView.includes(':aria-pressed="controlState.flagActive"'));
+    // 样式：停止常态半透明，激活态恢复不透明。
+    const stopRule = sliceRuleDeclarations(stageStyles, '.scratch-stop');
+    assert.ok(stopRule.includes('opacity: 0.5;'));
+    const stopActiveRule = sliceRuleDeclarations(stageStyles, '.scratch-stop--active');
+    assert.ok(stopActiveRule.includes('opacity: 1;'));
+    // 绿旗激活底色用 looks-transparent；两按钮悬停底色用 looks-light。
+    const flagActiveRule = sliceRuleDeclarations(stageStyles, '.scratch-flag--active');
+    assert.ok(flagActiveRule.includes('background-color: var(--t-looks-transparent);'));
+    assert.ok(stageStyles.includes('background-color: var(--t-looks-light-transparent);'));
 });
 
 test('工作区布局：三条栅格模板都走 --palette-track / --code-width（宽档与窄档同口径）', async () => {

@@ -22,15 +22,12 @@
         grid-template-columns: 3.75rem var(--palette-track) minmax(0, 1fr);
     }
 
+    /* 舞台列宽随舞台自适应（C03 / V3）：不再锁死列宽，列宽由舞台盒内容决定；
+       舞台超出列宽时由 .scratch-stage 的 max-width:100% + aspect-ratio 等比收窄。 */
     .scratch-stage-column {
-        width: 25rem;
-        flex-basis: 25rem;
+        width: auto;
+        flex-basis: auto;
         padding: 0 0.5rem 0.5rem;
-    }
-
-    .scratch-stage {
-        width: 23rem;
-        height: 17.25rem;
     }
 
     .scratch-sprite-info__grid {
@@ -48,16 +45,11 @@
         min-height: 30rem;
     }
 
+    /* 竖排：舞台列落到积木区下方并占满整行；舞台盒尺寸不在此覆盖。 */
     .scratch-stage-column {
         width: 100%;
         flex-basis: auto;
         border-left: 0;
-    }
-
-    .scratch-stage {
-        width: min(100%, 29.5rem);
-        height: auto;
-        aspect-ratio: 4 / 3;
     }
 }
 

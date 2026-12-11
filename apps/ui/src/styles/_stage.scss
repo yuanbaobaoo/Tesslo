@@ -3,11 +3,13 @@
    stage-header.css / stage.css / turbo-mode.css；底部区在 _sprite-selector.scss。 */
 @use 'mixins' as *;
 
-/* 舞台列宽随内容（舞台）伸缩：master .stage-and-target-wrapper 的 flex-basis:0 语义。 */
+/* 舞台列宽随内容（舞台）伸缩：master .stage-and-target-wrapper 的 flex-basis:0 语义。
+   列可收缩（flex-shrink:1）+ min-width:0：空间不足时列宽先让位，舞台盒再由
+   .scratch-stage 的 max-width:100% 等比收窄，杜绝舞台横向溢出列宽。 */
 .scratch-stage-column {
     display: flex;
     flex-direction: column;
-    flex-shrink: 0;
+    flex: 0 1 auto;
     min-width: 0;
     min-height: 0;
     padding: 0 0.5rem 0.5rem;
@@ -47,10 +49,34 @@
     font-size: var(--t-font-size-lg);
 }
 
+/* 停止常态半透明（上游 stop-all.css：opacity .5），运行中恢复不透明。 */
 .scratch-stop {
     padding: 0.5rem;
     color: var(--t-red-primary);
     font-size: var(--t-font-size-lg);
+    opacity: 0.5;
+}
+
+/* 悬停底色用 looks-light（上游 green-flag.css / stop-all.css 的 hover 态）。 */
+.scratch-flag:hover:not(:disabled),
+.scratch-stop:hover:not(:disabled) {
+    background-color: var(--t-looks-light-transparent);
+}
+
+/* 绿旗激活：常驻 looks-transparent（上游 .green-flag.is-active）。 */
+.scratch-flag--active {
+    background-color: var(--t-looks-transparent);
+}
+
+/* 激活态底色不被悬停/按压覆盖。 */
+.scratch-flag--active:hover:not(:disabled),
+.scratch-flag--active:active:not(:disabled) {
+    background-color: var(--t-looks-transparent);
+}
+
+/* 停止激活：恢复不透明（上游 .stop-all.is-active）。 */
+.scratch-stop--active {
+    opacity: 1;
 }
 
 /* 加速徽标（turbo-mode.css：图标 + 加粗橙字小标签，跟在停止按钮后）。 */
@@ -182,10 +208,16 @@
     flex-shrink: 0;
     align-self: center;
     overflow: hidden;
+    /* 盒模型：content-box —— 描边不计入内容盒，border-box = 内容 + 2px（FB-1）。 */
+    box-sizing: content-box;
+    /* 宽度取缩放档上限（内联 stageBoxStyle），列宽收窄时按 4:3 等比收窄；
+       高度不写死（height:auto + aspect-ratio），禁止非等比拉伸（FB-1）。 */
+    max-width: 100%;
+    height: auto;
+    aspect-ratio: 4 / 3;
     border: 1px solid var(--t-ui-black-transparent);
     border-radius: var(--t-radius-lg);
     background: var(--t-ui-white);
-    box-sizing: content-box;
     touch-action: none;
 }
 
@@ -227,6 +259,11 @@
     bottom: 0;
     /* 显式高度：防内容/比例把 used 高度顶离视口底 */
     height: calc(100vh - 2.75rem);
+    /* 全屏必须重置基类的等比约束：基类 4/3 叠加这里的显式高度会把 used 宽度
+       顶成「高度 × 4/3」，容器不再按 left/right inset 拉伸，右侧会露出编辑器；
+       宽度上限同理重置，容器才能按 inset 铺满视口、画布在容器内居中。 */
+    aspect-ratio: auto;
+    max-width: none;
     z-index: var(--t-z-sticky);
     display: flex;
     align-items: center;

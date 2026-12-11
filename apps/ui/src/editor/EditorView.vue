@@ -15,6 +15,7 @@ import {desktopProjects, type DesktopGitAvailability, type DesktopGitInfo} from 
 import tessloLogo from '../assets/tesslo-logo.png';
 import {Player, type PlayerState} from '../stage/player.ts';
 import {rotationCenterUpdate} from '../stage/project-skins.ts';
+import {resolveControlState, type ControlState} from '../stage/run-state.ts';
 import CodePanel from '../codeview/CodePanel.vue';
 import {codeFileNameOf, emitTargetFile, type EmitHints} from '../codeview/emit-ts.ts';
 import BlockCanvas from './BlockCanvas.vue';
@@ -337,6 +338,8 @@ const state = ref<PlayerState>({
     listsFull: true,
     lists: []
 });
+// 绿旗/停止按钮的激活态（上游 scratch-gui 口径：存在未结束的脚本线程即为运行中）
+const controlState = ref<ControlState>({flagActive: false, stopActive: false});
 // 载入错误
 const failure = ref('');
 // 初始工程；坏 JSON 或缺少 targets 时保留失败标记，save-gate 会拒绝写回
@@ -1327,15 +1330,15 @@ const fullscreenStageStyle = computed(() => {
     };
 });
 /**
- * 舞台容器样式：非全屏时 CSS 尺寸随比例缩放；全屏时容器由 inset 铺满， 尺寸内联改挂在 canvas 上（否则会覆盖 fixed 的左右拉伸）。
+ * 舞台容器样式：非全屏时宽度取缩放档**上限**（不写死高度，列宽被收窄时由 CSS 的 max-width:100% + aspect-ratio:4/3 等比收窄）；全屏时容器由 fixed
+ * inset 铺满， 尺寸内联改挂在 canvas 上（否则会覆盖 fixed 的左右拉伸）。
  */
 const stageBoxStyle = computed(() => {
     if (stageFullscreen.value) {
         return {};
     }
     return {
-        width: `${STAGE_UNIT_WIDTH * stageScale.value}px`,
-        height: `${STAGE_UNIT_HEIGHT * stageScale.value}px`
+        width: `${STAGE_UNIT_WIDTH * stageScale.value}px`
     };
 });
 /**
@@ -5207,6 +5210,7 @@ onMounted(async () => {
     try {
         player = new Player(element, next => {
             state.value = next;
+            refreshControlState();
         });
         await player.load(props.projectJson, props.assets);
         player.start();
@@ -5316,6 +5320,17 @@ onBeforeUnmount(() => {
 });
 
 /**
+ * 刷新绿旗/停止按钮的激活态。
+ *
+ * 判据取核心的实时未结束线程数（core/src/abi/tick.rs 的 tesslo_running_threads），不用帧缓存的 threadCount。
+ */
+function refreshControlState(): void {
+    const session = player?.getCoreSession() ?? null;
+    const activeThreads = session === null ? 0 : session.activeThreadCount();
+    controlState.value = resolveControlState(activeThreads);
+}
+
+/**
  * 绿旗：普通点击启动；Shift+点击切换加速且不启动（master green-flag 容器行为）。
  *
  * @param event - 点击事件。
@@ -5404,6 +5419,7 @@ const stop = (): void => {
     player?.stop();
     // 停止后把运行期列表回写工程，保存时一并落盘。
     syncRuntimeLists();
+    refreshControlState();
 };
 
 /**
@@ -9416,6 +9432,8 @@ const changeRotationStyle = (style: string): void => {
                         <button
                             type="button"
                             class="scratch-flag"
+                            :class="{'scratch-flag--active': controlState.flagActive}"
+                            :aria-pressed="controlState.flagActive"
                             :aria-label="t('editor.stageControls.greenFlag')"
                             @click="handleFlagClick"
                         >
@@ -9428,6 +9446,7 @@ const changeRotationStyle = (style: string): void => {
                         <button
                             type="button"
                             class="scratch-stop"
+                            :class="{'scratch-stop--active': controlState.stopActive}"
                             :aria-label="t('editor.stageControls.stop')"
                             @click="stop"
                         >

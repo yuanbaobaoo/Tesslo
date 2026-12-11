@@ -28,6 +28,23 @@ const TOKEN_READ_RE = /readTokenColor\(\s*['"](--t-[a-z0-9-]+)['"]\s*\)/g;
 // block-color.ts 通过字符串拼接 var(${token})，裸令牌名也要算引用。
 const BLOCK_TOKEN_RE = /--t-block-[a-z]+/g;
 
+// —— 舞台尺寸门禁（FB-1 / GAP-R02 / GAP-R03）——
+// ≤1200 断点曾把舞台列锁死 25rem、把 .scratch-stage 写死 23rem×17.25rem：
+// 前者让 480 档舞台横向溢出列宽（右侧被裁、左侧压到积木区），后者在全屏时
+// 反而生效，把 fixed 铺满的舞台压成 368×276。
+const STAGE_RESPONSIVE_RELATIVE = path.join('styles', '_responsive.scss');
+const STAGE_RELATIVE = path.join('styles', '_stage.scss');
+// 舞台列的历史锁宽值（25rem = 400px）。
+const LEGACY_STAGE_COLUMN_BASIS = '25rem';
+// 舞台本体必须声明的等比约束与盒模型。
+const STAGE_ASPECT_RATIO_RE = /aspect-ratio\s*:\s*4\s*\/\s*3/;
+const STAGE_MAX_WIDTH_RE = /max-width\s*:\s*100%/;
+const STAGE_BOX_SIZING_RE = /box-sizing\s*:\s*(?:content-box|border-box)/;
+// 全屏舞台必须重置基类的等比约束与宽度上限：基类 4/3 叠加全屏显式高度会把
+// used 宽度顶成「高度 × 4/3」，容器不再按 fixed inset 铺满视口。
+const FULLSCREEN_ASPECT_RATIO_RESET_RE = /aspect-ratio\s*:\s*auto/;
+const FULLSCREEN_MAX_WIDTH_RESET_RE = /max-width\s*:\s*none/;
+
 /**
  * 一条门禁结果。
  */
@@ -201,6 +218,220 @@ function mergeGroups(groups: readonly Map<string, Finding[]>[]): Map<string, Fin
 }
 
 /**
+ * 一条样式规则（选择器列表 + 声明文本）。
+ */
+interface StyleRule {
+    /**
+     * 规则头在源文本中的起始偏移。
+     */
+    readonly offset: number;
+    /**
+     * 选择器列表（逗号分隔后逐项 trim）。
+     */
+    readonly selectors: readonly string[];
+    /**
+     * 声明文本（已去注释）。
+     */
+    readonly declarations: string;
+}
+
+/**
+ * 读文件；文件不存在时返回 null（自测用的临时扫描根可能缺文件）。
+ *
+ * @param file - 文件绝对路径。
+ * @returns 文件文本；不存在时返回 null。
+ */
+async function readOptionalFile(file: string): Promise<string | null> {
+    try {
+        return await readFile(file, 'utf8');
+    } catch (error) {
+        const code = (error as {code?: string}).code;
+        if (code === 'ENOENT') {
+            return null;
+        }
+        throw error;
+    }
+}
+
+/**
+ * 找到与开括号配对的闭括号位置。
+ *
+ * @param source - 源文本。
+ * @param open - 开括号下标。
+ * @returns 闭括号下标；找不到时返回 -1。
+ */
+function findClosingBrace(source: string, open: number): number {
+    let depth = 0;
+    for (let index = open; index < source.length; index++) {
+        const char = source[index];
+        if (char === '{') {
+            depth++;
+        } else if (char === '}') {
+            depth--;
+            if (depth === 0) {
+                return index;
+            }
+        }
+    }
+    return -1;
+}
+
+/**
+ * 解析源文本中的规则块（含 @media 内与嵌套层的规则）。
+ *
+ * @param source - 已去注释的源文本。
+ * @param base - 当前文本在整份文件中的起始偏移。
+ * @returns 规则列表。
+ */
+function parseStyleRules(source: string, base = 0): StyleRule[] {
+    const rules: StyleRule[] = [];
+    let cursor = 0;
+    while (cursor < source.length) {
+        const open = source.indexOf('{', cursor);
+        if (open === -1) {
+            break;
+        }
+        const close = findClosingBrace(source, open);
+        if (close === -1) {
+            break;
+        }
+        const head = source.slice(cursor, open);
+        // 声明里可能夹着嵌套规则：选择器从最后一个分号/闭括号之后开始取。
+        const selectorStart = Math.max(head.lastIndexOf(';'), head.lastIndexOf('}')) + 1;
+        const selector = head.slice(selectorStart).trim();
+        const inner = source.slice(open + 1, close);
+        if (selector !== '' && !selector.startsWith('@')) {
+            rules.push({
+                offset: base + cursor + selectorStart,
+                selectors: selector.split(',').map(part => part.trim()),
+                declarations: inner
+            });
+        }
+        rules.push(...parseStyleRules(inner, base + open + 1));
+        cursor = close + 1;
+    }
+    return rules;
+}
+
+/**
+ * 计算文本偏移所在行号（1 起）。
+ *
+ * @param text - 源文本。
+ * @param offset - 字符偏移。
+ * @returns 行号。
+ */
+function lineOfOffset(text: string, offset: number): number {
+    let line = 1;
+    for (let index = 0; index < offset && index < text.length; index++) {
+        if (text[index] === '\n') {
+            line++;
+        }
+    }
+    return line;
+}
+
+/**
+ * 舞台尺寸门禁：断点不得覆盖舞台盒尺寸、不得锁死舞台列宽；舞台本体必须声明等比约束。
+ *
+ * @param scanRoot - 扫描根。
+ * @param errors - 错误分组（按文件）。
+ */
+async function checkStageSizes(scanRoot: string, errors: Map<string, Finding[]>): Promise<void> {
+    const responsiveFile = path.join(scanRoot, STAGE_RESPONSIVE_RELATIVE);
+    const stageFile = path.join(scanRoot, STAGE_RELATIVE);
+    const responsive = await readOptionalFile(responsiveFile);
+    if (responsive !== null) {
+        const code = stripComments(responsive);
+        const lines = code.split(/\r?\n/);
+        const legacyColumnRe = new RegExp(
+            `(?:width|flex-basis)\\s*:\\s*${LEGACY_STAGE_COLUMN_BASIS}`
+        );
+        for (const rule of parseStyleRules(code)) {
+            const line = lineOfOffset(code, rule.offset);
+            const snippet = (lines[line - 1] ?? '').trim().slice(0, 160);
+            if (rule.selectors.includes('.scratch-stage')) {
+                if (/(?:^|;)\s*(?:width|height)\s*:/.test(rule.declarations)) {
+                    addFinding(errors, responsiveFile, {
+                        line,
+                        message:
+                            '响应式断点不得覆盖舞台盒尺寸（宽度上限由缩放档给出，高度由 aspect-ratio 决定）',
+                        snippet
+                    });
+                }
+            }
+            if (rule.selectors.includes('.scratch-stage-column')) {
+                if (legacyColumnRe.test(rule.declarations)) {
+                    addFinding(errors, responsiveFile, {
+                        line,
+                        message: '舞台列宽不得锁死（应随舞台盒自适应）',
+                        snippet
+                    });
+                }
+            }
+        }
+    }
+    const stage = await readOptionalFile(stageFile);
+    if (stage !== null) {
+        const code = stripComments(stage);
+        const lines = code.split(/\r?\n/);
+        const stageRules = parseStyleRules(code);
+        const rule = stageRules.find(item => item.selectors.includes('.scratch-stage'));
+        if (rule === undefined) {
+            addFinding(errors, stageFile, {
+                line: 1,
+                message: '缺少 .scratch-stage 规则（舞台盒必须声明等比约束）',
+                snippet: '.scratch-stage'
+            });
+            return;
+        }
+        const line = lineOfOffset(code, rule.offset);
+        const snippet = (lines[line - 1] ?? '').trim().slice(0, 160);
+        const missing = (message: string): void => {
+            addFinding(errors, stageFile, {line, message, snippet});
+        };
+        if (!STAGE_ASPECT_RATIO_RE.test(rule.declarations)) {
+            missing('.scratch-stage 必须声明 aspect-ratio: 4 / 3（舞台恒 4:3）');
+        }
+        if (!STAGE_MAX_WIDTH_RE.test(rule.declarations)) {
+            missing('.scratch-stage 必须声明 max-width: 100%（不溢出舞台列内容宽）');
+        }
+        if (!STAGE_BOX_SIZING_RE.test(rule.declarations)) {
+            missing('.scratch-stage 必须显式声明盒模型（content-box / border-box）');
+        }
+        // 全屏规则必须重置等比与宽度上限，否则固定高度的容器不再按 inset 铺满视口。
+        const fullscreenRule = stageRules.find(item =>
+            item.selectors.includes('.scratch-stage--fullscreen')
+        );
+        if (fullscreenRule === undefined) {
+            addFinding(errors, stageFile, {
+                line: 1,
+                message: '缺少 .scratch-stage--fullscreen 规则（全屏舞台必须重置等比约束）',
+                snippet: '.scratch-stage--fullscreen'
+            });
+        } else {
+            const fullscreenLine = lineOfOffset(code, fullscreenRule.offset);
+            const fullscreenSnippet = (lines[fullscreenLine - 1] ?? '').trim().slice(0, 160);
+            if (!FULLSCREEN_ASPECT_RATIO_RESET_RE.test(fullscreenRule.declarations)) {
+                addFinding(errors, stageFile, {
+                    line: fullscreenLine,
+                    message:
+                        '.scratch-stage--fullscreen 必须重置 aspect-ratio: auto（否则显式高度把宽度顶成 4:3，容器不铺满视口）',
+                    snippet: fullscreenSnippet
+                });
+            }
+            if (!FULLSCREEN_MAX_WIDTH_RESET_RE.test(fullscreenRule.declarations)) {
+                addFinding(errors, stageFile, {
+                    line: fullscreenLine,
+                    message:
+                        '.scratch-stage--fullscreen 必须重置 max-width: none（否则宽度上限拦不住铺满视口）',
+                    snippet: fullscreenSnippet
+                });
+            }
+        }
+    }
+}
+
+/**
  * 主流程：扫描、比对令牌、输出汇总并设置退出码。
  */
 async function main(): Promise<void> {
@@ -209,6 +440,7 @@ async function main(): Promise<void> {
     const importants = new Map<string, Finding[]>();
     const cssErrors = new Map<string, Finding[]>();
     const undefinedErrors = new Map<string, Finding[]>();
+    const stageErrors = new Map<string, Finding[]>();
     const deadWarnings = new Map<string, Finding[]>();
     const references = new Set<string>();
     const allFiles = await listFiles(scanRoot);
@@ -227,6 +459,8 @@ async function main(): Promise<void> {
         const content = await readFile(file, 'utf8');
         scanTextFile(file, content, scanRoot, colors, importants, references);
     }
+
+    await checkStageSizes(scanRoot, stageErrors);
 
     const tokenContent = await readFile(tokensFile, 'utf8');
     const definitions = new Set<string>();
@@ -262,25 +496,30 @@ async function main(): Promise<void> {
         (sum, list) => sum + list.length,
         0
     );
-    const errorCount = colorCount + importantCount + cssCount + undefinedCount;
+    const stageCount = [...stageErrors.values()].reduce((sum, list) => sum + list.length, 0);
+    const errorCount = colorCount + importantCount + cssCount + undefinedCount + stageCount;
     const deadCount = [...deadWarnings.values()].reduce((sum, list) => sum + list.length, 0);
 
     if (errorCount === 0) {
         const names = [...deadWarnings.values()].flat().map(finding => finding.snippet);
         const suffix = names.length === 0 ? '' : `（${names.join('、')}）`;
         console.log(
-            `扫描 ${scannedFiles.length} 个文件：颜色 0，未定义 0，死令牌 ${deadCount} 个 WARN${suffix}`
+            `扫描 ${scannedFiles.length} 个文件：颜色 0，未定义 0，舞台尺寸 0，` +
+                `死令牌 ${deadCount} 个 WARN${suffix}`
         );
         return;
     }
 
-    printGroups(mergeGroups([colors, importants, cssErrors, undefinedErrors]), 'ERROR');
+    printGroups(
+        mergeGroups([colors, importants, cssErrors, undefinedErrors, stageErrors]),
+        'ERROR'
+    );
     printGroups(deadWarnings, 'WARN');
     console.log('');
     console.log(
         `扫描 ${scannedFiles.length} 个文件：ERROR ${errorCount} 处（颜色 ${colorCount}，` +
-            `!important ${importantCount}，非法 .css ${cssCount}，未定义 ${undefinedCount}），` +
-            `WARN ${deadCount} 处`
+            `!important ${importantCount}，非法 .css ${cssCount}，未定义 ${undefinedCount}，` +
+            `舞台尺寸 ${stageCount}），WARN ${deadCount} 处`
     );
     process.exitCode = 1;
 }
